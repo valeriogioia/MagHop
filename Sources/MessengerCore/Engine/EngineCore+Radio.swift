@@ -34,6 +34,10 @@ struct EngineRadio {
         /// Whether the servers have the text now. The radio then only helps out
         /// (`EngineCore.sendBesideServers(at:)`).
         var isWithServers = false
+        /// Where a message that needs a link stands; nil for one that fits a packet.
+        var step: RadioLinkStep?
+        /// Links asked for on its behalf, those of earlier runs of the app included.
+        var linkRequests = 0
         /// Whether its packet is longer than the airtime limit ever allows with these settings.
         var isTooLong = false
         /// When the first of the copies that count for the present path left.
@@ -45,7 +49,8 @@ struct EngineRadio {
         func leftBehind(limit: Int) -> Text {
             var text = self
             text.waiting = nil
-            text.isExhausted = isExhausted || copies >= limit
+            text.step = nil
+            text.isExhausted = isExhausted || copies >= limit || linkRequests >= EngineCore.radioLinkRequests
             text.isWithServers = true
             return text
         }
@@ -101,6 +106,12 @@ struct EngineRadio {
     var confirmations: [Data: Int] = [:]
     var confirmationOrder: [Data] = []
 
+    /// Our own link, when one is open or being opened.
+    var link: RadioLink?
+    /// The message for which a link request is being prepared.
+    var openingLink: UUID?
+    /// The time of the links that others opened.
+    var responderClock = RadioLinkClock()
     /// The settings the paths, searches and answers belong to.
     var heardWith: RNodeSettings?
 
@@ -132,6 +143,7 @@ struct EngineRadio {
         guard texts[id]?.isExhausted == true else { return false }
         texts[id]?.isExhausted = false
         texts[id]?.copies = EngineCore.radioCopies - 1
+        texts[id]?.linkRequests = EngineCore.radioLinkRequests - 1
         texts[id]?.firstLeftAt = nil
         texts[id]?.waitsUntil = nil
         unconfirmedSince[id] = .distantPast
@@ -175,6 +187,7 @@ struct StoredText {
 /// The radio is used for a text only when no server can carry it: none is connected, or none knows
 /// the recipient and the radio does. The text then follows its own rules here and none of those for
 /// servers: three copies at most, with waits that follow the settings, and no repeats in between.
+/// What does not fit a packet goes over a link, see `EngineCore+RadioLinks.swift`.
 /// What goes out, and how often, is in one place, so that it can be read like the rules themselves.
 extension EngineCore {
     /// The radio in the path table of `EngineRadio`.
@@ -263,8 +276,10 @@ extension EngineCore {
             guard running else { return }
             receiveByRadio(packet)
         case .handedOver(let copy, let leavesAt):
+            radioLinkPacketLeft(copy, at: leavesAt)
             radioTook(copy, leavesAt: leavesAt)
         case .dropped(let copy):
+            radioLinkPacketLeft(copy, at: now())
             radioDropped(copy)
         case .waiting(let until):
             radio?.status.yield(.waitingForAirtime(until: until))
@@ -283,6 +298,7 @@ extension EngineCore {
         guard let current = radio else { return }
         let texts = current.texts.keys.filter(isOnRadio)
         earlierRadio = current
+        dropRadioLinks()
         radio = nil
         current.status.yield(.off(failure))
         current.status.finish()
@@ -303,7 +319,7 @@ extension EngineCore {
     /// Profile photos and statuses always wait for a server. A reaction or a receipt goes once, and
     /// only to somebody whose key is known: nobody is looked for because of it.
     func goesByRadio(_ message: OutboundMessage) -> Bool {
-        guard let radio, radio.settings != nil, radio.maySend, fitsOnePacket(message) else { return false }
+        guard let radio, radio.settings != nil, radio.maySend, fitsOnePacket(message) || fitsRadioLink(message) else { return false }
         let text = radioText(message.id)
         guard !text.isExhausted, !text.isTooLong else { return false }
         switch message.radioUse {
@@ -318,17 +334,20 @@ extension EngineCore {
             && radio.router.path(to: message.destination, at: now()) != nil
     }
 
-    /// Whether a message can only go by a server although the radio is on: it is no text of one packet,
-    /// it is too long for the airtime limit, or the radio may not send on its channel.
+    /// Whether a message can only go by a server although the radio is on: it is too long for the airtime
+    /// limit, a file that the user did not send by radio, or the radio may not send on its channel.
     func needsServer(_ message: OutboundMessage) -> Bool {
         guard let radio, radio.settings != nil else { return false }
-        return !radio.maySend || message.radioUse == .never || !fitsOnePacket(message) || radio.texts[message.id]?.isTooLong == true
+        return !radio.maySend || message.radioUse == .never || !(fitsOnePacket(message) || fitsRadioLink(message)) || radio.texts[message.id]?.isTooLong == true
     }
 
     /// The way of a text by radio, also of one whose copies left before a restart of the app.
     private func radioText(_ id: UUID) -> EngineRadio.Text {
         if let text = radio?.texts[id] { return text }
         let copies = radio?.port.store.record.copies?[id]?.count ?? 0
+        if let message = outbound[id], !fitsOnePacket(message) {
+            return EngineRadio.Text(isExhausted: copies >= Self.radioLinkRequests, linkRequests: copies)
+        }
         return EngineRadio.Text(copies: copies, isExhausted: copies >= Self.radioCopies)
     }
 
@@ -389,10 +408,12 @@ extension EngineCore {
         }
     }
 
-    /// The state of a text whose first copy waits for airtime; nil for any other. A text that went
-    /// out before stays Sent while a further copy waits.
-    func airtimeState(of id: UUID) -> OutboundAttemptState? {
-        guard isOnRadio(id), let radio, let text = radio.texts[id], text.copies == 0, let copy = text.waiting,
+    /// The state of a message on a link by radio, or of a text whose first copy waits for airtime; nil
+    /// for any other. A text that went out before stays Sent while a further copy waits.
+    func radioState(of id: UUID) -> OutboundAttemptState? {
+        guard isOnRadio(id), let radio, let text = radio.texts[id] else { return nil }
+        if let step = text.step, let message = outbound[id] { return radioLinkState(of: message, step: step) }
+        guard text.copies == 0, let copy = text.waiting,
               case .later(let until) = radio.port.wait(of: copy) else { return nil }
         return .waitingForAirtime(until: until)
     }
@@ -413,8 +434,10 @@ extension EngineCore {
         }
         text.waitsUntil = nil
         radio?.texts[id] = text
-        guard peers.entry(for: message.destination) != nil else {
-            // Without its key nothing can be sealed for it.
+        let needsLink = !fitsOnePacket(message)
+        guard peers.entry(for: message.destination) != nil,
+              !needsLink || radio?.router.path(to: message.destination, at: now()) != nil else {
+            // Without its key nothing can be sealed for it, and a link is too long for a guess.
             searchByRadio(message.destination)
             outbound[id]?.phase = .waitingForPath(deadline: message.deadline)
             if !message.waitingReported {
@@ -434,6 +457,10 @@ extension EngineCore {
                 return
             }
             prepareStamp(id, cost: cost)
+            return
+        }
+        if needsLink {
+            advanceByRadioLink(id)
             return
         }
         let isFirst = text.copies == 0
@@ -562,6 +589,7 @@ extension EngineCore {
         for id in outboundOrder where isOnRadio(id) { tickRadioText(id, at: time) }
         offerToRadio()
         guard radio?.maySend == true else { return }
+        tickRadioLinks(at: time)
         sendBesideServers(at: time)
         searchForWaiting(at: time)
         announceByRadio(at: time)
@@ -571,7 +599,7 @@ extension EngineCore {
     /// relay stored.
     private var unconfirmedTexts: [(id: UUID, destination: Data)] {
         outboundOrder.compactMap { id in
-            guard let message = outbound[id], message.radioUse == .text, fitsOnePacket(message) else { return nil }
+            guard let message = outbound[id], message.radioUse == .text, fitsOnePacket(message) || fitsRadioLink(message) else { return nil }
             return (id, message.destination)
         } + storedTexts.map { ($0.key, $0.value.destination) }
     }
@@ -591,6 +619,8 @@ extension EngineCore {
         for (id, destination) in texts where !isOnRadio(id) && isDueByRadio(id, at: time) {
             // Without a server a text on its way goes the ordinary way.
             guard canWrite || outbound[id] == nil, outbound[id]?.phase != .sending else { continue }
+            // What needs a link takes one way only: by radio when the servers do not find the recipient.
+            if let message = outbound[id], !fitsOnePacket(message) { continue }
             sendBesideServers(id, to: destination, at: time)
         }
     }
@@ -624,7 +654,7 @@ extension EngineCore {
 
     /// Ends the copies of a text. A path that carried three of them without any answer is dropped, so
     /// that the next search may find another one.
-    private func useUpRadioCopies(of id: UUID, to destination: Data) {
+    func useUpRadioCopies(of id: UUID, to destination: Data) {
         log("MESSAGE \(id): no confirmation by radio after \(radio?.texts[id]?.copies ?? 0) copies")
         radio?.texts[id]?.isExhausted = true
         let firstLeftAt = radio?.texts[id]?.firstLeftAt ?? .distantPast
@@ -669,6 +699,10 @@ extension EngineCore {
         case .waitingForPath:
             // A server that came back may know the recipient.
             guard canWrite else { return }
+        case .sending where radio?.texts[id]?.step != nil:
+            // One that has no link yet goes to a server that can take it.
+            guard case .waiting? = radio?.texts[id]?.step, !goesByRadio(message) else { return }
+            radio?.texts[id]?.step = nil
         case .sending:
             // A copy that still waits for its turn is not needed when a server can take the text.
             guard !goesByRadio(message), let copy = radio?.texts[id]?.waiting else { return }
@@ -708,6 +742,7 @@ extension EngineCore {
         case .accept, .acceptRepeatedAnnounce: break
         default: return
         }
+        if radio?.maySend == true, receiveOnRadioLink(packet, at: time) || receiveOnRadioResponder(packet, at: time) { return }
         switch packet.packetType {
         case .announce:
             learnByRadio(packet, at: time)
@@ -732,12 +767,12 @@ extension EngineCore {
                 receiveMessageByRadio(packet, at: time)
             }
         case .linkRequest:
-            if packet.destinationHash == ownDestination { log("RADIO <  link request: links by radio come later") }
+            break
         }
     }
 
     /// Keeps the measured time of an answer. Contacts beyond the memory start again from the calculation.
-    private func noteRadioAnswer(from destination: Data, after seconds: TimeInterval) {
+    func noteRadioAnswer(from destination: Data, after seconds: TimeInterval) {
         guard var patience = radio?.patience else { return }
         if patience[destination] == nil, patience.count >= Self.radioMemory { patience = [:] }
         patience[destination, default: RadioPatience()].noteAnswer(after: seconds)

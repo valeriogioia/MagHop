@@ -27,9 +27,10 @@ extension EngineCore {
         }
     }
 
-    /// When the next resource that arrives asks for missing parts.
+    /// When the next resource that arrives asks for missing parts. Links by radio have a time of their own
+    /// (`RadioLinkClock`), and the tick is fast enough for them.
     private var nextPartDeadline: Date? {
-        (responders.values.compactMap(\.nextPartDeadline) + links.values.compactMap(\.initiator.transfers?.nextPartDeadline)).min()
+        (responders.filter { $0.key != Self.radioInterface }.values.compactMap(\.nextPartDeadline) + links.values.compactMap(\.initiator.transfers?.nextPartDeadline)).min()
     }
 
     /// Runs the timers of the links whose parts are overdue. Returns the seconds to sleep, or nil when

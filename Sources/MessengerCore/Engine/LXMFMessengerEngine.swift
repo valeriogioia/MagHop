@@ -103,6 +103,12 @@ public final class LXMFMessengerEngine: MessengerEngine {
         await core.setKnownContacts(destinations)
     }
 
+    /// Lets these messages go by our radio although they carry files, also before they are sent. Files
+    /// that the user did not choose the radio for wait for a server.
+    func sendByRadio(_ ids: Set<UUID>) async {
+        await core.sendByRadio(ids)
+    }
+
     /// Connects new servers, closes removed ones, and reconnects one whose address changed,
     /// without touching the others.
     public func updateServers(_ servers: [ServerEndpoint]) async {

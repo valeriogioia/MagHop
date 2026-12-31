@@ -154,6 +154,19 @@ final class RadioPort: @unchecked Sendable {
         }
     }
 
+    /// Whether the budget has room for `airtime` seconds of one use now, sent in one go.
+    func room(for use: RadioBudget.Use, airtime: TimeInterval) -> RadioBudget.Decision {
+        queue.sync {
+            guard let reading = line.reading else { return .now }
+            let time = time()
+            let decision = store.record.budget.decision(
+                for: use, airtime: airtime, limit: RadioBand.dutyCycle(for: reading.settings), radio: reading.report, at: time
+            )
+            guard case .later(let until?) = decision else { return decision }
+            return .later(now().addingTimeInterval(until.timeIntervalSince(time)))
+        }
+    }
+
     /// Whether a packet waits for airtime, and until when if that is known for it.
     func wait(of id: UUID) -> RadioBudget.Decision {
         queue.sync {
