@@ -196,16 +196,7 @@ struct MyProfileView: View {
             cropView(session)
                 .standsAboveMeasuredFold()
         }
-        .fullScreenCover(isPresented: showsStatusEditor(isPhone: true)) {
-            // It splits at the fold by itself (`DuoFoldingPage`).
-            statusEditor
-                .measuresDuoFold()
-                .modifier(TestedDuoPoseFrame())
-        }
-        .sheet(isPresented: showsStatusEditor(isPhone: false)) {
-            // Over the profile, as the panel of the iPad board.
-            statusEditor
-        }
+        .personalStatusEditor(isPresented: $editsStatus) { statusEditor }
         #else
         .sheet(item: $cropping) { session in
             cropView(session)
@@ -478,13 +469,6 @@ struct MyProfileView: View {
             }
         }
     }
-
-    #if os(iOS)
-    /// Whether the editor is open in the presentation of iPhone, or in the one of iPad.
-    private func showsStatusEditor(isPhone: Bool) -> Binding<Bool> {
-        Binding(get: { editsStatus && MagHopDevice.isPhone == isPhone }, set: { editsStatus = $0 })
-    }
-    #endif
 
     /// The Personal status editor; Save and Cancel both close it.
     private var statusEditor: some View {

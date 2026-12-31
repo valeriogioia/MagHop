@@ -25,6 +25,12 @@ struct PrivacySettingsView: View {
     /// the switch on the Mac backups screen, which saves the choice under this key.
     @AppStorage(DeviceBackupSettings.defaultsKey) private var backupsIncludeChats = false
 
+    #if os(iOS)
+    /// Whether the status editor is open at Status privacy.
+    @ViewState private var choosesStatusAudience = false
+    @Environment(\.isDuo) private var isDuo
+    #endif
+
     /// The layout of the window: on iPhone the media switch comes last, as on its board.
     @Environment(\.windowLayout) private var windowLayout
 
@@ -95,6 +101,24 @@ struct PrivacySettingsView: View {
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Profile")
             RowGroup {
+                #if os(iOS)
+                if isDuo {
+                    // The board of iPhone Duo; the others have it in the profile alone.
+                    Button {
+                        choosesStatusAudience = true
+                    } label: {
+                        CardRow(
+                            systemImage: "bubble.left", title: "Status privacy", showsChevron: true, value: model.ownStatus.audience.title
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Who can see your personal status")
+                    .personalStatusEditor(isPresented: $choosesStatusAudience) {
+                        PersonalStatusEditor(model: model, choosesAudience: true) { choosesStatusAudience = false }
+                    }
+                    Divider().magHopGroupDividerInsets(leading: 56)
+                }
+                #endif
                 ProfilePhotoAudienceRow(model: model)
             }
         }

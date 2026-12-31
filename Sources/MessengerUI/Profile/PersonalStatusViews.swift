@@ -55,6 +55,7 @@ struct PersonalStatusEditor: View {
     @ViewState private var width: CGFloat = 0
     @Environment(\.isDuo) private var isDuo
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     /// Creates the editor on the saved status, or on `text` and Status privacy for screenshots.
     init(model: MessengerModel, text: String? = nil, choosesAudience: Bool = false, close: @escaping () -> Void) {
@@ -175,6 +176,8 @@ struct PersonalStatusEditor: View {
                     .accessibilityHint(draft.saveDescription)
                     .padding(.horizontal, MagHopStyle.screenInset)
                     .padding(.vertical, 8)
+                    // Opaque with Reduce Transparency.
+                    .background(MagHopSurface.background.opacity(reduceTransparency ? 1 : 0.94))
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -191,12 +194,23 @@ struct PersonalStatusEditor: View {
             isTyping = false
             choosesAudience = true
         } label: {
-            CardRow(
-                systemImage: draft.audience.symbol(.editor),
-                title: draft.audience.title,
-                subtitle: isDuo ? draft.audience.wideSummary : draft.audience.summary,
-                showsChevron: !showsChoicesBeside
-            )
+            VStack(alignment: .leading, spacing: 0) {
+                if typeSize.isAccessibilitySize {
+                    // Above large text, which needs the whole line.
+                    Image(systemName: draft.audience.symbol(.editor))
+                        .font(.system(size: 24))
+                        .foregroundStyle(MagHopThemedStyle.accent)
+                        .padding(.leading, 16)
+                        .padding(.top, 14)
+                }
+                CardRow(
+                    systemImage: typeSize.isAccessibilitySize ? nil : draft.audience.symbol(.editor),
+                    title: draft.audience.title,
+                    subtitle: isDuo ? draft.audience.wideSummary : draft.audience.summary,
+                    showsChevron: !showsChoicesBeside
+                )
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!showsChoicesBeside)
@@ -261,6 +275,25 @@ struct PersonalStatusEditor: View {
         }
     }
 }
+
+#if os(iOS)
+extension View {
+    /// Presents the Personal status editor: over the whole display on iPhone, where it splits at the
+    /// fold of a Duo by itself (`DuoFoldingPage`), and as a sheet on iPad.
+    func personalStatusEditor(isPresented: Binding<Bool>, @ViewBuilder editor: @escaping () -> some View) -> some View {
+        /// Whether the editor is open in the presentation of iPhone, or in the one of iPad.
+        func isOpen(onPhone: Bool) -> Binding<Bool> {
+            Binding(get: { isPresented.wrappedValue && MagHopDevice.isPhone == onPhone }, set: { isPresented.wrappedValue = $0 })
+        }
+        return fullScreenCover(isPresented: isOpen(onPhone: true)) {
+            editor()
+                .measuresDuoFold()
+                .modifier(TestedDuoPoseFrame())
+        }
+        .sheet(isPresented: isOpen(onPhone: false), content: editor)
+    }
+}
+#endif
 
 #if os(macOS)
 /// Personal status on the Mac (`status-edit`, `status-privacy` and `status-clear` boards,
@@ -551,17 +584,24 @@ struct StatusAudienceRow: View {
     let style: Style
     let select: () -> Void
 
-    /// The whole row as one target.
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The whole row as one target. Large text has the symbol above it and the whole line.
     var body: some View {
         let isPanel = style == .panel
+        let isLarge = typeSize.isAccessibilitySize && !isPanel
+        let symbol = Image(systemName: audience.symbol(isPanel ? .panel : .choices))
+            .font(.system(size: isPanel ? 16 : isLarge ? 24 : 18))
+            .foregroundStyle(MagHopThemedStyle.accent)
         Button(action: select) {
             HStack(alignment: isPanel ? .center : .top, spacing: 12) {
-                Image(systemName: audience.symbol(isPanel ? .panel : .choices))
-                    .font(isPanel ? .system(size: 16) : .body)
-                    .foregroundStyle(MagHopThemedStyle.accent)
-                    .frame(width: isPanel ? 20 : 26)
-                    .padding(.top, isPanel ? 0 : 2)
+                if !isLarge {
+                    symbol
+                        .frame(width: isPanel ? 20 : 26)
+                        .padding(.top, isPanel ? 0 : 2)
+                }
                 VStack(alignment: .leading, spacing: 3) {
+                    if isLarge { symbol }
                     Text(audience.title)
                         .font(isPanel ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                         .foregroundStyle(.primary)
@@ -573,7 +613,7 @@ struct StatusAudienceRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Image(systemName: isPanel ? (isSelected ? "largecircle.fill.circle" : "circle") : "checkmark")
-                    .font(isPanel ? .system(size: 17) : .body.weight(.semibold))
+                    .font(isPanel ? .system(size: 17) : isLarge ? .system(size: 24, weight: .semibold) : .body.weight(.semibold))
                     .foregroundStyle(isPanel && !isSelected ? AnyShapeStyle(.secondary) : AnyShapeStyle(MagHopThemedStyle.accent))
                     .opacity(isPanel || isSelected ? 1 : 0)
                     .padding(.top, isPanel ? 0 : 2)
