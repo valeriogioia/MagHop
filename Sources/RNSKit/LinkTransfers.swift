@@ -68,6 +68,9 @@ public struct LinkTransfers: Sendable {
         /// LXMF sources whose incoming resources are dropped unproved once complete (see
         /// `LXMFSourceFilter`). Responses to our own requests are never filtered.
         public var refusedSources: LXMFSourceFilter
+        /// Whether incoming resources ask for lost parts as soon as the sender shows that it waits
+        /// (`ResourceReceiver.asksAgainEarly`). For links by radio.
+        public var asksAgainEarly: Bool
 
         /// Creates a configuration.
         public init(
@@ -81,7 +84,8 @@ public struct LinkTransfers: Sendable {
             minimumReceiptTimeout: TimeInterval = 1,
             minimumSegmentWait: TimeInterval = 30,
             largePacketTimeout: TimeInterval = 8,
-            refusedSources: LXMFSourceFilter = LXMFSourceFilter()
+            refusedSources: LXMFSourceFilter = LXMFSourceFilter(),
+            asksAgainEarly: Bool = false
         ) {
             self.acceptsResources = acceptsResources
             self.maximumResourceSize = max(0, min(maximumResourceSize, ResourceTransfer.maximumSegmentedSize))
@@ -94,6 +98,7 @@ public struct LinkTransfers: Sendable {
             self.minimumSegmentWait = max(0, minimumSegmentWait)
             self.largePacketTimeout = max(0, largePacketTimeout)
             self.refusedSources = refusedSources
+            self.asksAgainEarly = asksAgainEarly
         }
     }
 
@@ -848,7 +853,7 @@ public struct LinkTransfers: Sendable {
         let hash = advertisement.hash
         if var receiver = incoming[hash] {
             // RNS.Resource.accept ignores an advertisement for a resource already in transfer. We ask
-            // again when the sender got no request yet.
+            // again by radio when the sender got no request yet.
             let packets = receiver.handleRepeatedAdvertisement(at: now)
             incoming[hash] = receiver
             guard packets.isEmpty else {
@@ -902,7 +907,8 @@ public struct LinkTransfers: Sendable {
                 receiver = try ResourceReceiver(
                     advertisement: advertisement, cipher: cipher, mtu: mtu, linkRTT: rtt,
                     establishmentCost: establishmentCost, maximumSize: limit,
-                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses, at: now
+                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses,
+                    asksAgainEarly: configuration.asksAgainEarly, at: now
                 )
             } catch {
                 refusal = error
@@ -987,7 +993,8 @@ public struct LinkTransfers: Sendable {
                 receiver = try ResourceReceiver(
                     advertisement: advertisement, cipher: cipher, mtu: mtu, linkRTT: rtt,
                     establishmentCost: establishmentCost, maximumSize: assembly.limit,
-                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses, at: now
+                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses,
+                    asksAgainEarly: configuration.asksAgainEarly, at: now
                 )
             } catch {
                 failure = error
