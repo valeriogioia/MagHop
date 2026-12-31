@@ -205,6 +205,12 @@ enum MessengerBootstrap {
             FileScreenshot.action = SharedScreenshot(screen: options.screen)?.fileAction
             try store.flush()
         }
+        if options.useMockEngine, let board = RadioSendBoard(screen: options.screen) {
+            // Maya Chen's conversation of the boards about files and our radio.
+            RadioSendBoard.seed(store, now: Date())
+            RadioSendScreenshot.requested = board
+            try store.flush()
+        }
         if options.useMockEngine, let screenshot = FileScreenshot(screen: options.screen) {
             // One message with files from Maya Chen or Alex Rivera (File details boards).
             screenshot.seed(store, now: Date())
@@ -263,8 +269,12 @@ enum MessengerBootstrap {
         #endif
         let model = MessengerModel(engine: engine, store: store)
         #if DEBUG
-        model.radio = EngineFactory.makeRadio(engine: engine)
-        model.radio?.connectSaved()
+        if options.useMockEngine, RadioSendBoard(screen: options.screen) != nil {
+            RadioSendBoard.addRadio(to: model)
+        } else {
+            model.radio = EngineFactory.makeRadio(engine: engine)
+            model.radio?.connectSaved()
+        }
         #endif
         // Reports go to the report service, signed with the identity; the mock never sends.
         #if DEBUG
@@ -354,6 +364,9 @@ enum LaunchActions {
             await board.prepare(model)
         }
         if options.useMockEngine, let board = SharedContactBoard(screen: options.screen) {
+            await board.prepare(model)
+        }
+        if options.useMockEngine, let board = RadioSendBoard(screen: options.screen) {
             await board.prepare(model)
         }
         if options.useMockEngine, let screenshot = SafetyScreenshot(screen: options.screen) {
@@ -492,6 +505,13 @@ enum LaunchActions {
         }
         return false
     }
+}
+
+/// The board about files and our radio that the open chat plays (`--screen radio-send-…`).
+@MainActor
+enum RadioSendScreenshot {
+    /// The board, until the chat played it.
+    static var requested: RadioSendBoard?
 }
 
 /// The pull to refresh states that `--screen` opens in Chats with the mock engine, for

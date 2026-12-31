@@ -279,6 +279,9 @@ struct MacHomeView: View {
         if options.useMockEngine, VideoScreenshot(screen: options.screen) != nil {
             return DemoVideos.maya
         }
+        if options.useMockEngine, let board = RadioSendBoard(screen: options.screen), board != .connection {
+            return RadioSendBoard.peer
+        }
         #endif
         if !options.resetData, let destination = Data(hex: savedConversation), destination.count == 16 {
             return destination

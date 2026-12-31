@@ -27,7 +27,7 @@ extension MockMessengerEngine: AttachmentSending {
     ) async {
         record(.sendAttachments(id: id, to: destination, content: content, attachments: attachments, directOnly: directOnly))
         emit(.outbound(id: id, status: .queued))
-        guard behavior == .demo else { return }
+        guard behavior == .demo, scenario != .radioSend else { return }
         let total = MessageSizing.packedLength(content: content, attachments: attachments)
         let lowered = content.lowercased()
         if lowered.contains("large") {

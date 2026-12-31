@@ -930,6 +930,17 @@ struct ChatView: View {
 
     /// Opens the confirmation or the report step of a screenshot (`--screen safety-…`).
     private func openScreenshotState() async {
+        #if DEBUG
+        if RadioSendScreenshot.requested?.pressesSend == true {
+            // `--screen radio-send-question`: Send is pressed once the radio is the only way.
+            RadioSendScreenshot.requested = nil
+            for _ in 0 ..< 60 where model.radioFileQuestion(caption: draft, draft: wholeDraft) == nil {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            send(sendDirectly: false)
+            return
+        }
+        #endif
         guard let screenshot = safetyScreenshot else { return }
         if let request = screenshot.chatRequest {
             try? await Task.sleep(nanoseconds: 900_000_000)
@@ -1397,6 +1408,10 @@ struct ChatView: View {
     /// chat is open, and takes the question back when it has an answer: a server is there again.
     private func askAboutRadio() {
         let pending = model.radioDecision(in: destination)
+        #if DEBUG
+        // `--screen radio-send-review`: the question was closed before.
+        if RadioSendScreenshot.requested?.keepsQuestionClosed == true, let id = pending?.id { radioAsked.insert(id) }
+        #endif
         if let asked = attach.radioQuestion?.messageID, asked != pending?.id { attach.radioQuestion = nil }
         guard isOnScreen, let id = pending?.id, !radioAsked.contains(id) else { return }
         reviewRadio(id)
