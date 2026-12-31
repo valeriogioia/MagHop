@@ -95,4 +95,14 @@ extension MessengerModel {
     public var overallPhase: ConnectionPhase {
         radio?.isReady == true ? .connected : connectionPhase
     }
+
+    /// Tells the engine who is no stranger by radio: the saved contacts and everybody the user wrote
+    /// to, from the saved data. The engine itself leaves out who is blocked.
+    func shareKnownContacts() async {
+        guard radio != nil, let engine = engine as? LXMFMessengerEngine else { return }
+        let writtenTo = peers.lazy.filter(\.hasConversation).map(\.destination).filter { peer in
+            self.store.messages(with: peer).contains { $0.direction == .outbound }
+        }
+        await engine.setKnownContacts(savedContacts.union(writtenTo))
+    }
 }

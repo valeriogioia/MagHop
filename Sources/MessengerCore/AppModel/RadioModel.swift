@@ -71,6 +71,8 @@ public final class RadioModel {
     /// The chosen radio.
     public private(set) var configuration: RadioConfiguration?
 
+    /// Called when a radio was chosen or forgotten.
+    @ObservationIgnored var onChoice: (@MainActor () -> Void)?
     @ObservationIgnored private let engine: LXMFMessengerEngine
     @ObservationIgnored private let store: RadioStore
     @ObservationIgnored private let file: URL
@@ -123,6 +125,7 @@ public final class RadioModel {
         self.configuration = configuration
         save()
         connect()
+        onChoice?()
     }
 
     /// Connects the chosen radio now, without waiting for the next try.
@@ -144,6 +147,7 @@ public final class RadioModel {
             await earlier?.value
             await engine.stopRadio()
         }
+        onChoice?()
     }
 
     // MARK: - Connection

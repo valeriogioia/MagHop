@@ -140,6 +140,41 @@ struct RadioModelTests {
         bench.finish()
     }
 
+    /// The servers go and the radio stays: the engine runs on, also after a restart of the app, and stops
+    /// when the radio is forgotten too.
+    @Test func outlivesTheServers() async throws {
+        let bench = Bench()
+        let directory = try TemporaryDirectory()
+        let engine = MockMessengerEngine(ownDestination: Fixture.destination(0x99), maximumContentLength: 20)
+        let store = try MessengerStore(directory: directory.url)
+        store.updateSettings(AppSettings(endpoint: NodeEndpoint(host: "127.0.0.1", port: 4242), displayName: "Me"))
+        let model = MessengerModel(engine: engine, store: store)
+        let radio = bench.model()
+        model.radio = radio
+        await model.launch()
+        radio.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        await bench.turnOn(1)
+        #expect(await until { model.overallPhase == .connected })
+        let servers = ServersModel(model: model)
+        await servers.disconnectAll()
+        #expect(model.isEngineRunning && !model.settings.connectionEnabled)
+        #expect(engine.calls.last == .updateServers([]))
+        #expect(model.overallPhase == .connected && model.connectionPhase != .connected)
+
+        let again = MessengerModel(engine: engine, store: store)
+        again.radio = radio
+        await again.launch()
+        #expect(again.isEngineRunning)
+        #expect(engine.calls.contains { if case .start(let endpoint, _, _) = $0 { endpoint.host.isEmpty } else { false } })
+        await ServersModel(model: again).connectAll()
+        #expect(again.settings.connectionEnabled)
+        #expect(engine.calls.contains { if case .start(let endpoint, _, _) = $0 { !endpoint.host.isEmpty } else { false } })
+        await ServersModel(model: again).disconnectAll()
+        radio.remove()
+        #expect(await until { !again.isEngineRunning })
+        bench.finish()
+    }
+
     /// Discarding the model turns the radio off: the engine of another identity needs it.
     @Test func letsGoOfTheRadio() async {
         let bench = Bench()
