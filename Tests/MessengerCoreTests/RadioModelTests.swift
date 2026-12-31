@@ -212,6 +212,13 @@ struct RadioModelTests {
         #expect(large.message == "The transfer would time out while the radio is paused. MagHop can wait up to 24 hours for a server.")
         let alone = RadioFileQuestion(item: .file, size: 40_000, isTooLarge: true, hasServer: false)
         #expect(alone.cancelTitle == "Back to draft" && alone.message.hasSuffix("Your draft is saved."))
+        // Seconds after Send it still says 24 hours.
+        for (seconds, words) in [
+            (86_390, "24 hours"), (65_000, "18 hours"), (5_000, "1 hour"), (3_590, "59 minutes"), (61, "1 minute"), (5, "1 minute")
+        ] {
+            let sent = RadioFileQuestion(item: .file, size: 2_000, isTooLarge: false, hasServer: true, remaining: TimeInterval(seconds))
+            #expect(sent.message.hasSuffix("You can wait up to \(words) for a server instead."))
+        }
         #expect(model.radioFileQuestion(caption: "", draft: AttachmentDraft()) == nil)
 
         let peer = Fixture.destination(1)

@@ -54,11 +54,12 @@ public struct RadioFileQuestion: Equatable, Sendable {
     /// The answer that sends nothing and keeps the draft.
     public var cancelTitle: String { isTooLarge && !hasServer ? isRetry ? "Back to chat" : "Back to draft" : "Cancel" }
 
-    /// How long the message can wait for a server, rounded down.
+    /// How long the message can wait for a server: to the nearest hour, so that it still says 24 hours
+    /// just after Send, and in minutes below one hour.
     private var waitText: String {
         guard let remaining, remaining < 24 * 3600 else { return "24 hours" }
-        let hours = Int(remaining / 3600)
-        if hours > 0 { return hours == 1 ? "1 hour" : "\(hours) hours" }
+        let hours = Int((remaining / 3600).rounded())
+        if remaining >= 3600 { return hours == 1 ? "1 hour" : "\(hours) hours" }
         let minutes = max(1, Int(remaining / 60))
         return minutes == 1 ? "1 minute" : "\(minutes) minutes"
     }

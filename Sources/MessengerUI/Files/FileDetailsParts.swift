@@ -24,7 +24,7 @@ struct FileOpenerHost: ViewModifier {
             }
             .quickLookPreview($opener.quickLookFile)
             #if os(iOS)
-            .modifier(FileQuestionAlert(opener: opener))
+            .modifier(AccentedAlert(alert: FileQuestionAlert(opener: opener)))
             #endif
             .onDisappear {
                 opener.cancel()
@@ -40,21 +40,10 @@ struct FileOpenerHost: ViewModifier {
 /// "Open this file?" in a system alert on iPhone, with Cancel as its default button.
 private struct FileQuestionAlert: ViewModifier {
     let opener: FileOpener
-    @Environment(\.magHopTheme) private var theme
-    @Environment(\.colorScheme) private var scheme
 
-    /// The app's accent.
-    private var accent: Color {
-        theme == .pop ? theme.palette(for: scheme).accent : MagHopStyle.accent
-    }
-
-    /// The screen under the alert. The system fills the default button with the UIKit tint, which
-    /// is the accent of the asset catalog, and would draw its label in the SwiftUI tint on top:
-    /// so the alert gets the accent as its UIKit tint and no SwiftUI tint, and the screen keeps
-    /// its own.
+    /// The screen under the alert.
     func body(content: Content) -> some View {
         content
-            .tint(accent)
             .alert(
                 FileOpenQuestion.title,
                 isPresented: Binding(
@@ -68,10 +57,6 @@ private struct FileQuestionAlert: ViewModifier {
                 Button(FileOpenQuestion.confirm) { opener.confirm() }
             } message: { question in
                 Text(verbatim: question.message)
-            }
-            .tint(nil)
-            .onChange(of: accent, initial: true) {
-                UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = UIColor(accent)
             }
     }
 }

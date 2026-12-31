@@ -768,6 +768,8 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     ///   - recipientName: The recipient's name, for the status of a direct attempt.
     ///   - transfer: The transfer line shown under the message, so that the status is that of its
     ///     receipt.
+    ///   - radioDecision: What has to be decided before it goes by our radio.
+    ///   - radioName: The name of our radio, for the route of a message that waits for it.
     public init(
         message: StoredMessage,
         now: Date,
@@ -779,7 +781,8 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         attempt: OutboundAttemptState? = nil,
         recipientName: String? = nil,
         transfer: OutboundTransferState? = nil,
-        radioDecision: RadioFileQuestion? = nil
+        radioDecision: RadioFileQuestion? = nil,
+        radioName: String? = nil
     ) {
         let state = message.delivery ?? .queued
         let waitsForAirtime = if case .waitingForAirtime? = attempt { state.isStoppable } else { false }
@@ -798,7 +801,7 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         )
         status = receipt.text
         statusKind = receipt.kind
-        route = OutboundRouteText.text(for: message)
+        route = OutboundRouteText.text(for: message, attempt: attempt, radioName: radioName)
         confirmation = OutboundConfirmationInfo(
             message: message, now: now, calendar: calendar, locale: locale, relayName: relayName, receiptSupport: receiptSupport,
             receiptsAvailableSince: receiptsAvailableSince
