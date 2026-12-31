@@ -265,6 +265,9 @@ public final class MessengerModel {
     /// `ContactEvidence.lastInbound(in:)`); a missing key is computed on demand.
     @ObservationIgnored private var inboundEvidence: [Data: Date?] = [:]
 
+    /// The radio of this device; nil where none can be used.
+    @ObservationIgnored public var radio: RadioModel?
+
     @ObservationIgnored let engine: any MessengerEngine
     @ObservationIgnored let store: MessengerStore
     /// On-device voice note transcription of this identity (RM-088): its transcripts live

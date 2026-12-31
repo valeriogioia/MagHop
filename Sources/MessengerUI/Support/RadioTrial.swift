@@ -4,6 +4,7 @@
 
 #if DEBUG
 import Foundation
+import MessengerCore
 import RNSKit
 
 /// The radio settings as typed in the radio trial. Debug builds only.
@@ -104,6 +105,17 @@ struct RadioTrialReport: Equatable {
             + "CR 4/\(settings.codingRate), \(settings.txPower) dBm, airtime limit \(Double(settings.longAirtimeLimit) / 100) % per hour"
     }
 
+    /// Where the radio for messages stands, in one line.
+    static func text(_ state: RadioModel.State) -> String {
+        switch state {
+        case .off: "Off"
+        case .connecting: "Connecting"
+        case .connected(let settings): "On, \(settings.txPower) dBm"
+        case .failed(let failure, let retryAt):
+            "Failed: \(failure)" + (retryAt.map { ", again at \($0.formatted(date: .omitted, time: .standard))" } ?? "")
+        }
+    }
+
     /// A code in hexadecimal.
     private static func hex(_ code: UInt8?) -> String {
         code.map { String(format: "0x%02X", $0) } ?? "unknown"
@@ -111,7 +123,8 @@ struct RadioTrialReport: Equatable {
 }
 
 /// Finds a radio, sets it, and listens. It never hands a packet to the radio, and nothing it hears
-/// reaches the messaging engine. Debug builds only.
+/// reaches the messaging engine; for messages the screen hands the radio to `RadioModel` instead.
+/// Debug builds only.
 @MainActor
 @Observable
 final class RadioTrial {
@@ -126,7 +139,6 @@ final class RadioTrial {
     private(set) var bluetooth = BLERadioLink.Availability.unknown
     private(set) var isSearching = false
     private(set) var isConnected = false
-    @ObservationIgnored private var bluetoothRadios: BluetoothRadios?
     @ObservationIgnored private var search: Task<Void, Never>?
     @ObservationIgnored private var connection: RadioConnection?
 
@@ -181,12 +193,12 @@ final class RadioTrial {
         connection?.stop()
     }
 
-    /// The access to Bluetooth, created at the first use.
-    private func nearby() -> BluetoothRadios {
-        if let bluetoothRadios { return bluetoothRadios }
-        let created = BluetoothRadios()
-        bluetoothRadios = created
-        return created
+    /// The access to Bluetooth, which asks the system at the first use.
+    private func nearby() -> BluetoothRadios { EngineFactory.bluetoothRadios }
+
+    /// The radio `way` leads to, with the typed values, for messages.
+    func configuration(_ way: RadioConfiguration.Way) -> RadioConfiguration? {
+        form.settings.map { RadioConfiguration(way: way, settings: $0) }
     }
 
     /// Sets the radio on this transport and follows it to the end.

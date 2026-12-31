@@ -70,6 +70,27 @@ enum EngineFactory {
         )
     }()
 
+    #if DEBUG
+    /// The access to Bluetooth radios, one for the process. The system is asked at the first use.
+    static let bluetoothRadios = BluetoothRadios()
+    /// The airtime of our radio. It is about the air, not the identity, so one store serves every engine.
+    private static let radioStore = radioDirectory.map { RadioStore(file: $0.appendingPathComponent("airtime.json")) }
+    private static let radioDirectory = try? MessengerStore.defaultDirectory(name: "Radio")
+
+    /// The radio of this device for `engine`, not connected yet. Debug builds only, until the
+    /// screens for it exist.
+    @MainActor
+    static func makeRadio(engine: any MessengerEngine) -> RadioModel? {
+        guard let engine = engine as? LXMFMessengerEngine, let radioDirectory, let radioStore else { return nil }
+        return RadioModel(engine: engine, directory: radioDirectory, store: radioStore) { way in
+            switch way {
+            case .bluetooth(let id, _): bluetoothRadios.transport(to: id)
+            case .wifi(let host, let port): TCPRadioTransport(host: host, port: port)
+            }
+        }
+    }
+    #endif
+
     /// Waits until the engine has its announce stamp (for up to an hour) and saves it when it
     /// differs from the saved one.
     private static func saveStamp(of engine: LXMFMessengerEngine, to file: URL, unlessEqualTo saved: Data?) {
@@ -241,6 +262,10 @@ enum MessengerBootstrap {
         let engine = EngineFactory.makeEngine(identity: identity, directory: directory, activity: activity.handler)
         #endif
         let model = MessengerModel(engine: engine, store: store)
+        #if DEBUG
+        model.radio = EngineFactory.makeRadio(engine: engine)
+        model.radio?.connectSaved()
+        #endif
         // Reports go to the report service, signed with the identity; the mock never sends.
         #if DEBUG
         model.reportSubmitter = options.useMockEngine

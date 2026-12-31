@@ -156,7 +156,7 @@ struct SettingsView: View {
             #if DEBUG
             // Not on the boards, so not in the mock runs that are compared with them.
             if !MessengerLaunchOptions.current.useMockEngine {
-                section("Development") { RadioTrialRow() }
+                section("Development") { RadioTrialRow(radio: model.radio) }
             }
             #endif
 

@@ -3,6 +3,7 @@
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
 #if DEBUG
+import MessengerCore
 import RNSKit
 import SwiftUI
 
@@ -11,6 +12,10 @@ import SwiftUI
 struct RadioTrialView: View {
     @ViewState private var trial = RadioTrial()
     @ViewState private var host = ""
+    /// Whether the radio tapped next carries messages, instead of only listening.
+    @ViewState private var isForMessages = false
+    /// The radio the engine uses.
+    let radio: RadioModel?
     @Environment(\.dismiss) private var dismiss
 
     /// The settings to type, the radios, and what the connected one says.
@@ -18,8 +23,9 @@ struct RadioTrialView: View {
         NavigationStack {
             Form {
                 settings
-                if trial.isConnected { connected } else { choice }
-                result
+                if let radio { messages(radio) }
+                if trial.isConnected { connected } else if radio?.configuration == nil { choice }
+                if radio?.configuration == nil { result }
             }
             .formStyle(.grouped)
             .navigationTitle("Radio trial")
@@ -46,9 +52,39 @@ struct RadioTrialView: View {
         } header: {
             Text("Settings of the other radio")
         } footer: {
-            Text(trial.form.settings == nil ? "Fill in every value to connect." : "This trial only listens. It sends no packets.")
+            Text(trial.form.settings == nil ? "Fill in every value to connect."
+                : isForMessages ? "The next radio carries messages, and announces you to everybody who hears it."
+                : "This trial only listens. It sends no packets.")
+        }
+        .disabled(trial.isConnected || radio?.configuration != nil)
+    }
+
+    /// The radio that carries messages, or the choice to use the next one for them.
+    private func messages(_ radio: RadioModel) -> some View {
+        Section("Messages by radio") {
+            if let configuration = radio.configuration {
+                LabeledContent("Status", value: RadioTrialReport.text(radio.state))
+                LabeledContent("Asked for", value: RadioTrialReport.text(configuration.settings))
+                if let reduction = radio.powerReduction {
+                    LabeledContent("Power", value: "\(reduction.confirmed) instead of \(reduction.requested) dBm")
+                }
+                if let wait = radio.airtimeWait {
+                    LabeledContent("Airtime used up", value: wait.until.map { "until \($0.formatted(date: .omitted, time: .standard))" } ?? "time unknown")
+                }
+                Button("Stop using this radio", role: .destructive) { radio.remove() }
+            } else {
+                Toggle("Use the next radio for messages", isOn: $isForMessages)
+            }
         }
         .disabled(trial.isConnected)
+    }
+
+    /// Connects a radio: for messages, or to listen only.
+    private func connect(_ way: RadioConfiguration.Way, listen: () -> Void) {
+        guard isForMessages, let radio else { return listen() }
+        guard let configuration = trial.configuration(way) else { return }
+        trial.stopSearch()
+        radio.use(configuration)
     }
 
     /// The search over Bluetooth and the address for Wi-Fi.
@@ -60,7 +96,7 @@ struct RadioTrialView: View {
             if trial.isSearching { LabeledContent("Bluetooth", value: "\(trial.bluetooth)") }
             ForEach(trial.radios) { radio in
                 Button {
-                    trial.connect(to: radio)
+                    connect(.bluetooth(id: radio.id, name: radio.name)) { trial.connect(to: radio) }
                 } label: {
                     LabeledContent(radio.name, value: radio.rssi.map { "\($0) dBm" } ?? "Connected to this device")
                 }
@@ -69,7 +105,10 @@ struct RadioTrialView: View {
         }
         Section("Wi-Fi") {
             field("Address of the radio", $host)
-            Button("Connect") { trial.connect(host: host) }
+            Button("Connect") {
+                let address = host.trimmingCharacters(in: .whitespaces)
+                connect(.wifi(host: address, port: TCPRadioTransport.defaultPort)) { trial.connect(host: address) }
+            }
                 .disabled(trial.form.settings == nil || host.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
@@ -120,6 +159,7 @@ struct RadioTrialView: View {
 
 /// The row at the end of Settings that opens the radio trial.
 struct RadioTrialRow: View {
+    let radio: RadioModel?
     @ViewState private var isShown = false
 
     /// The button and its sheet.
@@ -130,7 +170,7 @@ struct RadioTrialRow: View {
             }
             .buttonStyle(.plain)
         }
-        .sheet(isPresented: $isShown) { RadioTrialView() }
+        .sheet(isPresented: $isShown) { RadioTrialView(radio: radio) }
     }
 }
 #endif
