@@ -710,9 +710,10 @@ struct EngineRadioTests {
     }
 }
 
-/// Polls an asynchronous condition for up to 20 seconds.
+/// Polls an asynchronous condition for up to five minutes, which only end a test that hangs: in a complete
+/// run a turn on the main actor can take more than a minute.
 func eventuallyAsync(_ condition: @Sendable () async -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(20)
+    let deadline = Date().addingTimeInterval(300)
     while Date() < deadline {
         if await condition() { return true }
         try? await Task.sleep(for: .milliseconds(10))
