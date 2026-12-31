@@ -8,8 +8,8 @@ import RNSKit
 /// What must outlive the app for our radio to stay within its rules: the airtime of the last hour,
 /// and when it last carried our announce.
 ///
-/// It is about the air and not about an identity, so it is kept apart from the identity's data and
-/// stays when the identity is replaced. Each packet is written down as soon as the radio took it. A
+/// The airtime is about the air and not about an identity, so it is kept apart from the identity's data
+/// and stays when the identity is replaced; what belongs to the identity goes (`forgetIdentity()`). Each packet is written down as soon as the radio took it. A
 /// file that cannot be read counts as an hour used up: a restart must never give a fresh budget.
 ///
 /// It also has the clock of the budget. While the app runs that clock follows the time since the device
@@ -20,6 +20,9 @@ public final class RadioStore: @unchecked Sendable {
     /// What is saved.
     struct Record: Codable, Equatable, Sendable {
         var budget = RadioBudget()
+        /// The address that the next four values belong to. A record without it is that of the address
+        /// that uses the radio next.
+        var owner: Data?
         /// When the radio last carried our announce.
         var announcedAt: Date?
         /// When it last carried our answer to a path request.
@@ -31,6 +34,15 @@ public final class RadioStore: @unchecked Sendable {
         var copies: [UUID: Copies]?
         /// When this was written.
         var written: Moment?
+
+        /// Forgets what belongs to an identity. The airtime stays.
+        mutating func forgetIdentity() {
+            owner = nil
+            announcedAt = nil
+            answeredAt = nil
+            latestEmission = nil
+            copies = nil
+        }
     }
 
     /// How often the radio carried a message.
@@ -135,6 +147,20 @@ public final class RadioStore: @unchecked Sendable {
     func release(_ port: RadioPort) {
         lock.withLock {
             if self.port === port { self.port = nil }
+        }
+    }
+
+    /// Forgets what belongs to the identity, which was deleted or replaced.
+    public func forgetIdentity() {
+        update { $0.forgetIdentity() }
+    }
+
+    /// Goes on for an address. What belongs to another one is forgotten: nobody heard the new one yet.
+    func serve(_ address: Data) {
+        guard record.owner != address else { return }
+        update { record in
+            if record.owner != nil { record.forgetIdentity() }
+            record.owner = address
         }
     }
 

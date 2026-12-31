@@ -437,6 +437,8 @@ actor EngineCore {
     let createdAt: Date
     /// Radios used so far, to number them.
     var radioCount = 0
+    /// Whether no radio may be used any more, see `retireRadio()`.
+    var isRadioRetired = false
     /// The messages that the user sent again: they may go by radio at once.
     var renewedByUser: Set<UUID> = []
 

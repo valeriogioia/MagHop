@@ -108,6 +108,11 @@ struct EngineRadioLinkTests {
         #expect(states.firstIndex { if case .sent = $0 { true } else { false } } ?? 99 < states.count - 1)
         #expect(await air.own.engine.core.radio?.link != nil)
         #expect(await air.own.engine.core.radio?.link?.initiator.rtt ?? 0 >= 1)
+        // Both ends ask early for what the air lost; links over servers do not.
+        #expect(await air.own.engine.core.radio?.link?.initiator.transfers?.configuration.asksAgainEarly == true)
+        let responder = await air.other.engine.core.responders[EngineCore.radioInterface]
+        #expect(responder?.sessions.values.allSatisfy(\.transfers.configuration.asksAgainEarly) == true && responder?.sessions.isEmpty == false)
+        #expect(!LinkResponder(identity: TestKeys.peer).asksAgainEarly && !LinkTransfers.Configuration().asksAgainEarly)
         await air.pass(70)
         #expect(await air.own.engine.core.radio?.link == nil)
         #expect(await air.other.engine.core.responders[EngineCore.radioInterface]?.sessions.isEmpty == true)

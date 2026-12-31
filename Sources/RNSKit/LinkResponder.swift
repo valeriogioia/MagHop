@@ -314,6 +314,8 @@ public struct LinkResponder: Sendable {
     /// (`LinkTransfers.Event.largePacketsLost`). A request does not tell who sent it, so this
     /// holds for every new link of the responder.
     public var defaultMTUUntil: Date?
+    /// Whether the resources of new links ask early for lost parts, see `LinkTransfers.Configuration`.
+    public var asksAgainEarly = false
     /// Seconds new links get the default MTU after large packets were lost.
     public static let defaultMTUPeriod: TimeInterval = 600
     /// Ids of links that closed, oldest first.
@@ -585,7 +587,8 @@ public struct LinkResponder: Sendable {
                     acceptsResources: !rejectResources,
                     maximumResourceSize: maximumResourceSize,
                     provesDataPackets: proveDataPackets,
-                    refusedSources: refusedSources
+                    refusedSources: refusedSources,
+                    asksAgainEarly: asksAgainEarly
                 )
             )
         )

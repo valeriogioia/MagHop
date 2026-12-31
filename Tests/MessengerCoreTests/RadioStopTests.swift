@@ -157,9 +157,14 @@ struct RadioStopTests {
         settings.connectionEnabled = false
         store.updateSettings(settings)
         let line = FakeLine(clock: clock)
-        let radio = RadioModel(engine: engine, directory: folder.url.appendingPathComponent("radio"), store: RadioStore()) { _ in line }
+        let kept = RadioStore(record: .init(
+            owner: engine.ownDestination, answeredAt: clock.now(), latestEmission: clock.now(), copies: [UUID(): .init(count: 3, at: clock.now())]
+        ))
+        kept.update { $0.budget.record(.text, airtime: 1, at: clock.now()) }
+        let radio = RadioModel(engine: engine, directory: folder.url.appendingPathComponent("radio"), store: kept) { _ in line }
         let model = MessengerModel(engine: engine, store: store)
         model.radio = radio
+        model.radioStore = kept
         let secrets = InMemoryKeychain()
         try secrets.writeSecret(TestKeys.engine.privateKey, account: "radio-stop")
         model.enableIdentityDeletion(IdentityRemoval(
@@ -184,7 +189,49 @@ struct RadioStopTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(line.sent.isEmpty)
-        await engine.core.stopRadio()
+        #expect(await eventuallyAsync { await engine.core.radio == nil })
+        // What the radio keeps knows nothing of the identity any more, only of the air.
+        let record = kept.record
+        #expect(record.owner == nil && record.announcedAt == nil && record.answeredAt == nil && record.latestEmission == nil)
+        #expect(record.copies == nil && record.budget.used(at: clock.now()) == 1)
+
+        // The model of the old identity may still try to connect. It gets nothing, and the next identity
+        // keeps the radio, and announces itself at once.
+        let next = LXMFMessengerEngine(
+            identity: TestKeys.peer, announceStamp: TestKeys.peerStamp, configuration: testConfiguration(), now: clock.now
+        )
+        await next.core.start(servers: [], displayName: "Next", knownPeers: [])
+        let nextLine = FakeLine(clock: clock)
+        _ = await next.core.useRadio(nextLine, store: kept)
+        nextLine.say(.session(.ready(EngineRadioTests.settings)))
+        #expect(await eventuallyAsync { await next.core.isRadioReady })
+        let lateLine = FakeLine(clock: clock)
+        var statuses: [RadioStatus] = []
+        for await status in await engine.core.useRadio(lateLine, store: kept) { statuses.append(status) }
+        #expect(statuses == [.off(nil)] && lateLine.state.withLock { $0.continuation == nil })
+        #expect(!nextLine.state.withLock { $0.isStopped })
+        for _ in 0 ..< 15 {
+            await clock.step()
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        #expect(await eventually { nextLine.sent.compactMap { try? Packet(raw: $0) }.contains { $0.packetType == .announce } })
+        #expect(kept.record.owner == next.ownDestination)
+        await next.core.stopRadio()
+        await next.stop()
+    }
+
+    /// What the radio kept for one address does not hold for another one, also when nobody cleared it.
+    @Test func forgetsAnotherAddress() {
+        let time = Date(timeIntervalSince1970: 1000)
+        let store = RadioStore(record: .init(announcedAt: time, latestEmission: time, copies: [UUID(): .init(count: 1, at: time)]))
+        store.update { $0.budget.record(.text, airtime: 1, at: time) }
+        let (first, second) = (Data(repeating: 1, count: 16), Data(repeating: 2, count: 16))
+        // A file from before the owner was written is that of the present address.
+        store.serve(first)
+        #expect(store.record.announcedAt == time && store.record.owner == first)
+        store.serve(second)
+        #expect(store.record.announcedAt == nil && store.record.latestEmission == nil && store.record.copies == nil)
+        #expect(store.record.owner == second && store.record.budget.used(at: time) == 1)
     }
 
     // MARK: - One connection at a time

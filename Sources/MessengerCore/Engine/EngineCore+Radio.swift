@@ -271,6 +271,11 @@ extension EngineCore {
         let number = radioCount
         let port = RadioPort(line: line, store: store, now: now)
         let (stream, status) = AsyncStream<RadioStatus>.makeStream()
+        guard !isRadioRetired else {
+            status.yield(.off(nil))
+            status.finish()
+            return stream
+        }
         let closeBy = ContinuousClock.now + .seconds(Self.radioCloseTime)
         while let earlier = store.reserve(for: port) {
             earlier.stop()
@@ -284,6 +289,7 @@ extension EngineCore {
                 return stream
             }
         }
+        store.serve(ownDestination)
         if !running { port.pause() }
         var router = InterfaceRouter(configuration: .messenger, localTransportID: transportID)
         router.addInterface(Self.radioInterface)
@@ -304,6 +310,15 @@ extension EngineCore {
         guard let current = radio else { return }
         current.port.stop()
         leaveRadio(nil)
+    }
+
+    /// Turns the radio off for good: the identity of this engine is gone. An app model that still tries to
+    /// connect for it gets nothing, and cannot take the radio from the next identity.
+    func retireRadio() {
+        isRadioRetired = true
+        stopRadio()
+        earlierRadio = nil
+        storedTexts = [:]
     }
 
     /// Keeps the radio connected but lets nothing leave any more, because the engine stops: what waited

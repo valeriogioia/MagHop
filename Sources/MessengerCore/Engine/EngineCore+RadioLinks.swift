@@ -139,7 +139,8 @@ extension EngineCore {
         Task { [weak self] in
             let initiator = try? await LinkInitiator.open(
                 destinationHash: destination, destinationPublicKey: peer.recipient.publicKey, linkCost: peer.linkCost,
-                nextHop: nextHop, hops: hops, mtu: LinkRequest.defaultMTU, establishmentTimeout: timeout, clock: clock
+                nextHop: nextHop, hops: hops, mtu: LinkRequest.defaultMTU, establishmentTimeout: timeout,
+                configuration: LinkTransfers.Configuration(asksAgainEarly: true), clock: clock
             )
             await self?.radioLinkPrepared(initiator, for: id, to: destination, number: number)
         }
@@ -388,6 +389,7 @@ extension EngineCore {
                 maximumResourceSize: configuration.maximumIncomingResourceSize, largeResourceBudget: configuration.maximumLargeIncomingBytes
             )
             responder.refusedSources = refusedSources
+            responder.asksAgainEarly = true
             responders[Self.radioInterface] = responder
         }
         guard responders[Self.radioInterface]?.isAddressed(packet) == true, let linkTime = radio?.responderClock.time(at: time) else { return false }

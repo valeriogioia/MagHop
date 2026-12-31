@@ -84,6 +84,9 @@ public struct ResourceReceiver: Sendable {
     private let partSize: Int
     /// The RTT of the link, in seconds.
     private let linkRTT: TimeInterval
+    /// Whether it asks for lost parts as soon as the sender shows that it waits, and not only after our own
+    /// wait, as over a server: by radio a sender gives up before that.
+    private let asksAgainEarly: Bool
     /// Largest data size of this resource or segment after decompression.
     private let maximumSize: Int
     private var parts: [Data?]
@@ -133,6 +136,7 @@ public struct ResourceReceiver: Sendable {
     ///   - previousWindow: The window of the previous transfer on the link, if any.
     ///   - previousExpectedRate: The rate of the previous transfer on the link, if any.
     ///   - previousLosses: The losses of the previous transfers on the link.
+    ///   - asksAgainEarly: Whether to ask for lost parts as soon as the sender shows that it waits.
     ///   - now: The time of reception.
     /// - Throws: `ResourceFailure` when the advertisement is refused.
     public init(
@@ -145,6 +149,7 @@ public struct ResourceReceiver: Sendable {
         previousWindow: Int? = nil,
         previousExpectedRate: Double? = nil,
         previousLosses: ResourceLossHistory = ResourceLossHistory(),
+        asksAgainEarly: Bool = false,
         at now: Date
     ) throws(ResourceFailure) {
         try advertisement.validateSegmentFields()
@@ -170,6 +175,7 @@ public struct ResourceReceiver: Sendable {
         self.cipher = cipher
         self.partSize = partSize
         self.linkRTT = linkRTT
+        self.asksAgainEarly = asksAgainEarly
         self.partCount = partCount
         self.maximumSize = segmentLimit
         parts = [Data?](repeating: nil, count: partCount)
@@ -202,7 +208,7 @@ public struct ResourceReceiver: Sendable {
     ///
     /// - Returns: The part request, or nothing when parts arrived already or the request is recent.
     public mutating func handleRepeatedAdvertisement(at now: Date) -> [Data] {
-        guard state == .transferring, receivedCount == 0, let requestSentAt,
+        guard asksAgainEarly, state == .transferring, receivedCount == 0, let requestSentAt,
               now.timeIntervalSince(requestSentAt) >= linkRTT else { return [] }
         return repeatRequest(at: now)
     }
@@ -214,7 +220,7 @@ public struct ResourceReceiver: Sendable {
     ///
     /// - Returns: The part request, or nothing when parts may still be on their way.
     public mutating func handleProofQuery(at now: Date) -> [Data] {
-        guard state == .transferring,
+        guard asksAgainEarly, state == .transferring,
               now.timeIntervalSince(lastActivity) >= max(linkRTT, flow.smoothedRTT, flow.longestGap) else { return [] }
         return repeatRequest(at: now)
     }
@@ -377,7 +383,10 @@ public struct ResourceReceiver: Sendable {
             retriesUsed: ResourceTransfer.maximumRetries - retriesLeft
         )
         if !waitingForHashmap, outstandingParts > 0, roundArrival != nil,
-           let silence = flow.silenceTimeout(outstandingBytes: outstandingBytes, lastPartArrived: !isRepeat && roundLastIndex.map { parts[$0] != nil } ?? false) {
+           let silence = flow.silenceTimeout(
+               outstandingBytes: outstandingBytes, lastPartArrived: !isRepeat && roundLastIndex.map { parts[$0] != nil } ?? false,
+               needsRhythm: !asksAgainEarly
+           ) {
             wait = min(wait, silence)
         }
         return lastActivity.addingTimeInterval(wait)

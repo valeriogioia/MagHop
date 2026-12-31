@@ -59,6 +59,11 @@ extension LXMFMessengerEngine {
         await core.renewRadioAttempts(of: id, to: destination)
     }
 
+    /// Turns the radio off for good, after the identity was deleted or replaced.
+    func retireRadio() async {
+        await core.retireRadio()
+    }
+
     /// Turns the radio off. Its texts wait for the servers.
     public func stopRadio() async {
         await core.stopRadio()
