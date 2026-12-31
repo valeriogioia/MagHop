@@ -319,7 +319,7 @@ extension EngineCore {
     /// Profile photos and statuses always wait for a server. A reaction or a receipt goes once, and
     /// only to somebody whose key is known: nobody is looked for because of it.
     func goesByRadio(_ message: OutboundMessage) -> Bool {
-        guard let radio, radio.settings != nil, radio.maySend, fitsOnePacket(message) || fitsRadioLink(message) else { return false }
+        guard let radio, radio.settings != nil, radio.maySend, fitsRadio(message) else { return false }
         let text = radioText(message.id)
         guard !text.isExhausted, !text.isTooLong else { return false }
         switch message.radioUse {
@@ -338,7 +338,7 @@ extension EngineCore {
     /// limit, a file that the user did not send by radio, or the radio may not send on its channel.
     func needsServer(_ message: OutboundMessage) -> Bool {
         guard let radio, radio.settings != nil else { return false }
-        return !radio.maySend || message.radioUse == .never || !(fitsOnePacket(message) || fitsRadioLink(message)) || radio.texts[message.id]?.isTooLong == true
+        return !radio.maySend || message.radioUse == .never || !fitsRadio(message) || radio.texts[message.id]?.isTooLong == true
     }
 
     /// The way of a text by radio, also of one whose copies left before a restart of the app.
@@ -599,7 +599,7 @@ extension EngineCore {
     /// relay stored.
     private var unconfirmedTexts: [(id: UUID, destination: Data)] {
         outboundOrder.compactMap { id in
-            guard let message = outbound[id], message.radioUse == .text, fitsOnePacket(message) || fitsRadioLink(message) else { return nil }
+            guard let message = outbound[id], message.radioUse == .text, fitsRadio(message) else { return nil }
             return (id, message.destination)
         } + storedTexts.map { ($0.key, $0.value.destination) }
     }
@@ -679,7 +679,7 @@ extension EngineCore {
 
     /// Keeps a text that a relay stored, for the radio.
     func keepStoredText(_ message: OutboundMessage) {
-        guard radio != nil || earlierRadio != nil, message.radioUse == .text, fitsOnePacket(message) else { return }
+        guard radio != nil || earlierRadio != nil, message.radioUse == .text, fitsOnePacket(message), isChosenForRadio(message) else { return }
         if storedTexts.count >= Self.radioMemory, let oldest = storedTexts.min(by: { $0.value.deadline < $1.value.deadline })?.key {
             storedTexts[oldest] = nil
         }

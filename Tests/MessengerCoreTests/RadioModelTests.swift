@@ -217,17 +217,17 @@ struct RadioModelTests {
         let peer = Fixture.destination(1)
         for byRadio in [true, false] {
             #expect(await model.send("", attachments: draft(2000), sendDirectly: false, byRadio: byRadio, to: peer) == .sent)
-            #expect(store.messages(with: peer).last?.sendsByRadio == (byRadio ? true : nil))
+            #expect(store.messages(with: peer).last?.radioChoice == RadioChoice(isByRadio: byRadio, settings: byRadio ? Self.settings : nil))
         }
         let again = try MessengerStore(directory: directory.url)
-        #expect(again.messages(with: peer).map(\.sendsByRadio) == [true, nil])
+        #expect(again.messages(with: peer).map(\.radioChoice?.isByRadio) == [true, false])
         // Try again asks again, and the new answer counts.
         let first = try #require(store.messages(with: peer).first).id
         #expect(await model.stopSending(messageID: first))
         let retried = try #require(model.radioFileQuestion(retrying: first))
         #expect(retried.isRetry && !retried.isTooLarge && retried.size != nil && retried.item == .file)
         #expect(await model.retry(messageID: first, byRadio: false))
-        #expect(store.messages(with: peer).first?.sendsByRadio == nil)
+        #expect(store.messages(with: peer).first?.radioChoice == RadioChoice(isByRadio: false))
         let old = RadioFileQuestion(item: .file, size: 40_000, isTooLarge: true, hasServer: false, isRetry: true)
         #expect(old.cancelTitle == "Back to chat" && !old.message.contains("draft"))
         model.handle(.connection(.connected))

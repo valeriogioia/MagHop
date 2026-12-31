@@ -124,7 +124,16 @@ public final class MessengerModel {
     /// The saved settings.
     public internal(set) var settings: AppSettings
     /// The latest connection state reported by the engine.
-    public private(set) var connection: ConnectionStatus = .disconnected
+    public private(set) var connection: ConnectionStatus = .disconnected {
+        didSet { followServers() }
+    }
+    /// Whether no server was connected for a while, so that our radio stands in for them (see
+    /// `radioDecision(for:)`).
+    public internal(set) var isWithoutServer = false
+    /// Waits before `isWithoutServer`: a short interruption asks nobody anything.
+    @ObservationIgnored var serverGrace: Task<Void, Never>?
+    /// Seconds before `isWithoutServer`.
+    @ObservationIgnored var serverGraceTime = EngineCore.radioServerGrace
     /// Known peers in display order (see `PeerOrdering`).
     public private(set) var peers: [StoredPeer] = []
     /// The position of each destination in `peers`, built on first use after `peers` changes:
@@ -761,6 +770,7 @@ public final class MessengerModel {
         pruneStrangersIfDue()
         expirePreparations()
         resumeInterruptedVideos()
+        restartServerGrace()
         await reconcileReachability()
         guard isEngineRunning, settings.isComplete, settings.connectionEnabled else { return }
         for server in engineServers where connectionPhase(of: server.id) == .localNetworkDenied {
@@ -1237,7 +1247,7 @@ public final class MessengerModel {
         if let stored = store.outboundMessage(id: messageID), isBlocked(stored.peer) {
             return false
         }
-        guard let message = store.resetForRetry(id: messageID, byRadio: byRadio, now: now()) else { return false }
+        guard let message = store.resetForRetry(id: messageID, radioChoice: radioChoice(byRadio: byRadio), now: now()) else { return false }
         saveNow()
         reloadConversation(message.peer)
         outboundTransfers[messageID] = nil

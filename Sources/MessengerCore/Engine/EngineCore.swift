@@ -421,8 +421,8 @@ actor EngineCore {
     var radio: EngineRadio?
     /// The latest radio, once it is gone: the next one goes on with what it did and heard.
     var earlierRadio: EngineRadio?
-    /// The messages with files that the user chose to send by radio.
-    var radioFiles: Set<UUID> = []
+    /// The messages with files that the user chose to send by radio, with the settings of the radio then.
+    var radioFiles: [UUID: RNodeSettings] = [:]
     /// Reactions and receipts that went by radio: they never go twice.
     /// Texts that a relay stored and nobody confirmed yet, for the radio.
     var storedTexts: [UUID: StoredText] = [:]
@@ -2915,7 +2915,7 @@ actor EngineCore {
     func finish(_ id: UUID, keep: Bool = false) {
         guard let message = outbound.removeValue(forKey: id) else { return }
         outboundOrder.removeAll { $0 == id }
-        radioFiles.remove(id)
+        radioFiles[id] = nil
         if keep, message.storedOn != nil {
             keepStoredText(message)
         } else {

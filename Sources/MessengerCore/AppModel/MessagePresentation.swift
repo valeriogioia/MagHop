@@ -50,6 +50,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
         case preparingMedia
         /// Ready, but it waits for the answer to "Send directly?".
         case directChoice
+        /// Ready, but it waits for the decision about our radio.
+        case radioChoice
     }
 
     /// The state of the receipt.
@@ -96,6 +98,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
     ///     (`MessengerModel.attemptState(for:)`): a direct attempt it reports as running takes the
     ///     place of the stored state; the rest is told under an interrupted transfer or a failed
     ///     attempt.
+    ///   - radioDecision: What has to be decided before it goes by our radio
+    ///     (`MessengerModel.radioDecision(for:)`).
     public init(
         message: StoredMessage,
         recipientName: String? = nil,
@@ -104,9 +108,14 @@ public struct DeliveryReceipt: Equatable, Sendable {
         locale: Locale = .current,
         chosenRelayName: String? = nil,
         transfer: OutboundTransferState? = nil,
-        attempt: OutboundAttemptState? = nil
+        attempt: OutboundAttemptState? = nil,
+        radioDecision: RadioFileQuestion? = nil
     ) {
         let state = message.delivery ?? .queued
+        if let radioDecision {
+            self.init(kind: .radioChoice, text: radioDecision.title, note: radioDecision.message, canRetry: false)
+            return
+        }
         if let preparation = message.preparation, let own = Self.receipt(of: preparation, state: state) {
             self = own
             return
@@ -769,7 +778,8 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         receiptsAvailableSince: Date? = nil,
         attempt: OutboundAttemptState? = nil,
         recipientName: String? = nil,
-        transfer: OutboundTransferState? = nil
+        transfer: OutboundTransferState? = nil,
+        radioDecision: RadioFileQuestion? = nil
     ) {
         let state = message.delivery ?? .queued
         let waitsForAirtime = if case .waitingForAirtime? = attempt { state.isStoppable } else { false }
@@ -784,7 +794,7 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         sent = MessageInfo.describeRelative(message.date, now: now, calendar: calendar, locale: locale)
         let receipt = DeliveryReceipt(
             message: message, recipientName: recipientName, now: now, calendar: calendar, locale: locale, transfer: transfer,
-            attempt: attempt
+            attempt: attempt, radioDecision: radioDecision
         )
         status = receipt.text
         statusKind = receipt.kind

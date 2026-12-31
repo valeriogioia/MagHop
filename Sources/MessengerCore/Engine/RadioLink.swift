@@ -100,4 +100,11 @@ enum RadioLinkEstimate {
         // The last packet closes the link.
         return request + 2 * measure + content
     }
+
+    /// Whether a message of `size` bytes takes longer with other settings than with those that the user
+    /// chose the radio with, so that the choice does not count any more.
+    static func isLonger(size: Int, with settings: RNodeSettings, than chosen: RNodeSettings) -> Bool {
+        guard let now = airtime(size: size, settings: settings), let then = airtime(size: size, settings: chosen) else { return true }
+        return now > then
+    }
 }

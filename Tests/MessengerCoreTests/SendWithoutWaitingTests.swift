@@ -488,8 +488,8 @@ extension VideoModelTests {
             #expect(run.sent.isEmpty)
         }
 
-        @Test("Sent by radio before its size was known, and too large: it stops, and only Wait for server sends it")
-        func tooLargeForRadio() async throws {
+        /// A run whose radio is on, without any server for a while.
+        private func runByRadio() async throws -> (run: Run, radio: RadioModel, line: FakeLine) {
             let run = try Run()
             let clock = ManualClock()
             let line = FakeLine(clock: clock)
@@ -498,27 +498,91 @@ extension VideoModelTests {
             )
             let radio = RadioModel(engine: engine, directory: run.directory.url.appendingPathComponent("radio"), store: RadioStore()) { _ in line }
             run.model.radio = radio
+            run.model.serverGraceTime = 0.05
             await run.model.launch()
-            let settings = RNodeSettings(frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
-            radio.use(RadioConfiguration(way: .wifi(host: "radio.local", port: 7633), settings: settings))
+            radio.use(RadioConfiguration(way: .wifi(host: "radio.local", port: 7633), settings: Self.radioSettings))
             try await run.wait("the radio connects") { line.state.withLock { $0.continuation != nil } }
-            line.say(.session(.ready(settings)))
+            line.say(.session(.ready(Self.radioSettings)))
             try await run.wait("the radio is on") { radio.canSend }
+            try await run.wait("no server for a while") { run.model.isWithoutServer }
+            return (run, radio, line)
+        }
 
-            try await run.attachVideo()
-            let draft = run.model.attachmentDraft(for: Self.peer)
-            let question = try #require(run.model.radioFileQuestion(caption: "", draft: draft))
-            #expect(question.item == .video && question.size == nil && !question.isTooLarge)
-            #expect(await run.model.send("", attachments: draft, sendDirectly: false, byRadio: true, to: Self.peer) == .sent)
-            let message = try #require(run.messages.last)
-            await run.preparer.end(size: 60_000)
-            try await run.wait("it stops") { run.message(message.id)?.delivery?.isRetryable == true }
-            #expect(run.message(message.id)?.delivery == .failed(reason: "File too large for radio"))
-            #expect(run.sent.isEmpty)
+        /// SF8 at 125 kHz in a band of 1 %.
+        private static let radioSettings = RNodeSettings(frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
 
-            #expect(run.model.radioFileQuestion(retrying: message.id)?.isTooLarge == true)
-            #expect(await run.model.retry(messageID: message.id, byRadio: false))
-            #expect(run.sent.count == 1 && run.message(message.id)?.sendsByRadio == nil)
+        @Test("Sent by radio before its size was known, and too large: it waits for a decision, and Cancel gives the draft back")
+        func tooLargeForRadio() async throws {
+            let (run, _, _) = try await runByRadio()
+            for isCancelled in [false, true] {
+                try await run.attachVideo()
+                let draft = run.model.attachmentDraft(for: Self.peer)
+                let question = try #require(run.model.radioFileQuestion(caption: "", draft: draft))
+                #expect(question.item == .video && question.size == nil && !question.isTooLarge)
+                #expect(await run.model.send("Lake", attachments: draft, sendDirectly: false, byRadio: true, to: Self.peer) == .sent)
+                let message = try #require(run.messages.last)
+                #expect(run.model.radioDecision(in: Self.peer) == nil)
+                await run.preparer.end(size: 60_000)
+                try await run.wait("it asks") { run.model.radioDecision(in: Self.peer)?.id == message.id }
+                let asked = try #require(run.message(message.id))
+                let decision = try #require(run.model.radioDecision(for: asked))
+                #expect(decision.isTooLarge && decision.message.hasSuffix("MagHop can wait up to 24 hours for a server."))
+                #expect(asked.delivery == .queued)
+                let receipt = DeliveryReceipt(message: asked, now: run.clock.time, radioDecision: decision)
+                #expect(receipt.kind == .radioChoice && receipt.text == "File too large for radio" && !receipt.canRetry)
+                #expect(await run.model.decideAboutRadio(messageID: message.id, byRadio: true) == false)
+                if isCancelled {
+                    run.model.setDraft("Newer", for: Self.peer)
+                    #expect(await run.model.editDraft(messageID: message.id) == .occupied)
+                    #expect(run.model.radioDecision(for: asked) != nil)
+                    run.model.setDraft("", for: Self.peer)
+                    #expect(await run.model.editDraft(messageID: message.id) == .restored)
+                    #expect(run.message(message.id) == nil && run.model.draft(for: Self.peer) == "Lake")
+                    #expect(run.model.attachmentDraft(for: Self.peer).video != nil)
+                    #expect(run.engine.calls.contains { if case .stopSending(message.id) = $0 { true } else { false } })
+                } else {
+                    #expect(await run.model.decideAboutRadio(messageID: message.id, byRadio: false))
+                    #expect(run.message(message.id)?.radioChoice == RadioChoice(isByRadio: false))
+                    #expect(run.model.radioDecision(in: Self.peer) == nil)
+                }
+            }
+        }
+
+        @Test("Sent with a server that stays away: it asks on this message, and the server's return ends the question")
+        func asksOnceTheServersAreGone() async throws {
+            let (run, radio, line) = try await runByRadio()
+            run.model.handle(.connection(.connected))
+            #expect(!run.model.isWithoutServer)
+            var draft = AttachmentDraft()
+            draft.addFile(name: "a.bin", data: Data(count: 2000))
+            #expect(await run.model.send("", attachments: draft, sendDirectly: false, to: Self.peer) == .sent)
+            let id = try #require(run.messages.last).id
+            #expect(run.model.radioDecision(in: Self.peer) == nil)
+
+            run.model.serverGraceTime = 0.2
+            run.model.handle(.connection(.connecting))
+            #expect(run.model.radioDecision(in: Self.peer) == nil)
+            try await run.wait("it asks") { run.model.radioDecision(in: Self.peer)?.id == id }
+            run.clock.time += 5 * 3600 + 60
+            let question = try #require(run.model.radioDecision(in: Self.peer)?.question)
+            #expect(!question.isTooLarge && question.message.hasSuffix("You can wait up to 18 hours for a server instead."))
+            #expect(run.model.radioDecision(in: Fixture.destination(0x43)) == nil)
+            run.model.handle(.connection(.connected))
+            #expect(run.model.radioDecision(in: Self.peer) == nil)
+
+            // Chosen for the radio. With slower settings the message asks again, with faster ones it does not.
+            run.model.serverGraceTime = 0.05
+            run.model.handle(.connection(.connecting))
+            try await run.wait("it asks again") { run.model.radioDecision(in: Self.peer)?.id == id }
+            #expect(await run.model.decideAboutRadio(messageID: id, byRadio: true))
+            #expect(run.model.radioDecision(in: Self.peer) == nil)
+            for (factor, asks) in [(UInt8(9), true), (7, false)] {
+                var settings = Self.radioSettings
+                settings.spreadingFactor = factor
+                line.say(.session(.ready(settings)))
+                try await run.wait("the radio changed") { radio.state == .connected(settings) }
+                #expect((run.model.radioDecision(in: Self.peer) != nil) == asks)
+            }
         }
 
         @Test("Over the relay limit: the message asks, also after a restart, and goes directly only with a yes")

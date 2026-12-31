@@ -195,10 +195,10 @@ extension MessengerModel {
     /// accepted and stored at once, and leaves when it is ready (see
     /// `MessengerModel+Preparation`). Its size is decided then.
     ///
-    /// - Parameter byRadio: Whether the user chose Send by radio (`radioFileQuestion(caption:draft:)`).
-    ///   Without it our radio does not carry the message.
+    /// - Parameter byRadio: The answer to `radioFileQuestion(caption:draft:)`; nil when nothing was
+    ///   asked. Without a yes our radio does not carry the message.
     @discardableResult
-    public func send(_ text: String, attachments draft: AttachmentDraft, sendDirectly: Bool, byRadio: Bool = false, to destination: Data) async
+    public func send(_ text: String, attachments draft: AttachmentDraft, sendDirectly: Bool, byRadio: Bool? = nil, to destination: Data) async
         -> AttachmentSendResult {
         var draft = draft
         guard !draft.isEmpty else {
@@ -242,7 +242,7 @@ extension MessengerModel {
         }
         let stored = store.addOutbound(
             id: id, to: destination, text: body, at: sentAt, attachments: records, encodedSize: decision.total,
-            sendsDirectly: sendDirectly ? true : nil, sendsByRadio: byRadio ? true : nil, reply: reference.reply, requestsReceipt: receiptChoiceOfNewMessages
+            sendsDirectly: sendDirectly ? true : nil, radioChoice: radioChoice(byRadio: byRadio), reply: reference.reply, requestsReceipt: receiptChoiceOfNewMessages
         )
         finishReply(for: destination)
         attachmentDrafts[destination] = nil

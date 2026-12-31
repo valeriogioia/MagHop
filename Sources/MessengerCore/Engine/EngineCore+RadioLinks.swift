@@ -21,18 +21,30 @@ extension EngineCore {
 
     // MARK: - Whether
 
-    /// See `LXMFMessengerEngine.sendByRadio(_:)`.
-    func sendByRadio(_ ids: Set<UUID>) {
-        radioFiles.formUnion(ids)
+    /// See `LXMFMessengerEngine.setRadioChoice(_:for:)`.
+    func setRadioChoice(_ settings: RNodeSettings?, for id: UUID) {
+        radioFiles[id] = settings
         if radio?.settings != nil { tickRadio(at: now()) }
     }
 
-    /// Whether a message that does not fit one packet may go over a link by radio: the hour's budget
-    /// can hold all of it, and the user chose the radio for a file. How long a file takes is not
-    /// known before it was measured with real radios, so none goes without asking.
-    func fitsRadioLink(_ message: OutboundMessage) -> Bool {
-        guard message.radioUse == .text, radioFiles.contains(message.id) || !Self.carriesFile(message.message),
-              let settings = radio?.settings, let airtime = radioLinkAirtime(of: message) else { return false }
+    /// Whether a message can go by radio now: in one packet, or over a link. One with a file goes only
+    /// when the user chose the radio for it, however small it is.
+    func fitsRadio(_ message: OutboundMessage) -> Bool {
+        isChosenForRadio(message) && (fitsOnePacket(message) || fitsRadioLink(message))
+    }
+
+    /// Whether a message has no file, or the user chose the radio for it with settings that were not
+    /// faster. How long a file takes is not known before it was measured with real radios, so none goes
+    /// without asking.
+    func isChosenForRadio(_ message: OutboundMessage) -> Bool {
+        guard Self.carriesFile(message.message) else { return true }
+        guard let chosen = radioFiles[message.id], let settings = radio?.settings else { return false }
+        return !RadioLinkEstimate.isLonger(size: packedSize(of: message.id), with: settings, than: chosen)
+    }
+
+    /// Whether the hour's budget can hold all of a message that does not fit one packet.
+    private func fitsRadioLink(_ message: OutboundMessage) -> Bool {
+        guard message.radioUse == .text, let settings = radio?.settings, let airtime = radioLinkAirtime(of: message) else { return false }
         return RadioBudget.fits(airtime, for: .transfer, limit: RadioBand.dutyCycle(for: settings))
     }
 

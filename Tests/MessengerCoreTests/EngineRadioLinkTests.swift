@@ -168,7 +168,7 @@ struct EngineRadioLinkTests {
         let core = air.own.engine.core
         let time = air.clock.now()
         let ids = [UUID(), UUID(), UUID()]
-        await air.own.engine.sendByRadio([ids[1], ids[2]])
+        for id in ids[1 ... 2] { await air.own.engine.setRadioChoice(Self.settings, for: id) }
         for (id, size) in zip(ids, [1000, 1500, 40_000]) {
             let file = LXMFAttachmentFields(files: [.init(name: "a.bin", data: Data((0 ..< size).map { _ in UInt8.random(in: 0 ... 255) }))])
             await core.send(id: id, to: PeerFactory.destination, content: "", sentAt: time, retryUntil: time.addingTimeInterval(86_400), attachments: file)
@@ -178,7 +178,13 @@ struct EngineRadioLinkTests {
         #expect(await core.outbound[ids[0]]?.reportedAttempt == .waitingForServer)
         #expect(await core.outbound[ids[2]]?.reportedAttempt == .waitingForServer)
         #expect(air.requests == 1)
-        await air.own.engine.sendByRadio([ids[0]])
+        // Chosen with faster settings: it would take longer now, so the choice does not count.
+        var faster = Self.settings
+        faster.spreadingFactor = 7
+        await air.own.engine.setRadioChoice(faster, for: ids[0])
+        await air.pass(5)
+        #expect(await core.outbound[ids[0]]?.reportedAttempt == .waitingForServer)
+        await air.own.engine.setRadioChoice(Self.settings, for: ids[0])
         await air.pass(60)
         #expect(Self.isDelivered(ids[0], air.own.events))
         await air.finish()
