@@ -107,6 +107,106 @@ struct RadioModelTests {
         bench.finish()
     }
 
+    /// Another radio takes the place of the first one only once it is on, and not before.
+    @Test func replacesTheRadioOnceTheNewOneIsOn() async {
+        let bench = Bench()
+        let model = bench.model()
+        var choices = 0
+        model.onChoice = { choices += 1 }
+        let first = RadioConfiguration(way: Self.way, settings: Self.settings)
+        let second = RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode 1A2B"), settings: Self.settings)
+        model.use(first)
+        await bench.turnOn(1)
+        #expect(await until { model.isReady })
+        choices = 0
+        model.replace(with: second)
+        #expect(model.configuration == first && model.candidate?.isTrying == true && !model.isApplying)
+        #expect(bench.model().configuration == first)
+        #expect(await until { bench.lines.first?.reading == nil })
+        await bench.turnOn(2)
+        #expect(await until { model.isReady && model.candidate == nil })
+        #expect(model.configuration == second && choices == 1)
+        #expect(bench.model().configuration == second)
+        bench.finish()
+    }
+
+    /// A radio that does not come on leaves the earlier one, which is connected again. The reason stays
+    /// until the attempt is given up.
+    @Test func goesBackToTheEarlierRadio() async {
+        let bench = Bench()
+        let model = bench.model()
+        let first = RadioConfiguration(way: Self.way, settings: Self.settings)
+        let second = RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode 1A2B"), settings: Self.settings)
+        model.use(first)
+        await bench.turnOn(1)
+        #expect(await until { model.isReady })
+        model.replace(with: second)
+        await bench.say(.closed(.pairingFailed), on: 2)
+        #expect(await until { model.candidate?.failure == .transport(.pairingFailed) })
+        await bench.turnOn(3)
+        #expect(await until { model.isReady })
+        #expect(model.configuration == first && model.problem == nil)
+        #expect(model.candidateProblem?.action == .tryAgain)
+        model.cancelReplacement()
+        #expect(model.candidate == nil && model.isReady && bench.lines.count == 3)
+
+        // Given up while it is being connected: the earlier one is connected again.
+        model.replace(with: second)
+        #expect(await until { bench.lines.count == 4 })
+        model.cancelReplacement()
+        await bench.turnOn(5)
+        #expect(await until { model.isReady })
+        #expect(model.configuration == first && bench.model().configuration == first)
+        bench.finish()
+    }
+
+    /// The first radio is not saved until it was on, and leaves nothing behind when it fails. Bluetooth
+    /// that comes back tries it again.
+    @Test func savesTheFirstRadioOnceItIsOn() async throws {
+        let bench = Bench()
+        let model = bench.model()
+        let radio = RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode 1A2B"), settings: Self.settings)
+        model.replace(with: radio)
+        #expect(model.presentation == nil)
+        await bench.say(.closed(.bluetoothOff), on: 1)
+        #expect(await until { model.candidate?.failure == .transport(.bluetoothOff) && model.state == .off })
+        #expect(model.configuration == nil && model.presentation == nil && bench.model().configuration == nil)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(bench.lines.count == 1)
+        model.bluetoothReturned()
+        await bench.turnOn(2)
+        #expect(await until { model.isReady })
+        #expect(model.configuration == radio && bench.model().configuration == radio)
+
+        model.remove()
+        model.replace(with: radio)
+        #expect(await until { bench.lines.count == 3 })
+        model.cancelReplacement()
+        #expect(model.state == .off && model.configuration == nil)
+        #expect(await until { bench.lines[2].reading == nil })
+        bench.finish()
+    }
+
+    /// The firmware may answer over Wi-Fi only a moment after Bluetooth ended, so that change is tried
+    /// twice.
+    @Test func triesWiFiTwiceAfterBluetooth() async {
+        let bench = Bench()
+        let model = bench.model()
+        model.pauseAfterBluetooth = 0.01
+        let wifi = RadioConfiguration(way: Self.way, settings: Self.settings)
+        model.use(RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode 1A2B"), settings: Self.settings))
+        await bench.turnOn(1)
+        #expect(await until { model.isReady })
+        model.replace(with: wifi)
+        await bench.say(.session(.failed(.notDetected)), on: 2)
+        bench.lines[1].say(.closed(nil))
+        #expect(await until { bench.lines.count == 3 })
+        #expect(model.candidate?.isTrying == true)
+        await bench.turnOn(3)
+        #expect(await until { model.isReady && model.configuration == wifi })
+        bench.finish()
+    }
+
     /// The row of each state, and the note with a time only while that time is ahead.
     @Test func describesTheRadio() {
         let bluetooth = RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode 1A2B"), settings: Self.settings)

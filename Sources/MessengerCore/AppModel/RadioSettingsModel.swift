@@ -68,15 +68,27 @@ public final class RadioSettingsModel {
         if let settings = radio.draft ?? radio.configuration?.settings { show(settings) }
     }
 
+    /// Opens the settings for a radio that is still to be connected: those of the present one, or the
+    /// default profile of the design, Medium Fast. The frequency stays empty then: only the user knows
+    /// that of the network, and what is allowed there.
+    init(newOn radio: RadioModel) {
+        self.radio = radio
+        if let settings = radio.configuration?.settings {
+            show(settings)
+        } else {
+            (bandwidth, spreadingFactor, codingRate, txPower) = (250_000, 9, 5, 14)
+        }
+    }
+
     /// The settings as typed; nil while the frequency is no number or out of range.
     public var settings: RNodeSettings? {
-        guard let hertz = Self.hertz(frequency), var settings = radio.configuration?.settings else { return nil }
-        settings.frequency = hertz
-        settings.bandwidth = bandwidth
-        settings.spreadingFactor = spreadingFactor
-        settings.codingRate = codingRate
-        settings.txPower = txPower
-        return settings.invalidFields.isEmpty ? settings : nil
+        guard let hertz = Self.hertz(frequency) else { return nil }
+        let settings = RNodeSettings(
+            frequency: hertz, bandwidth: bandwidth, txPower: txPower, spreadingFactor: spreadingFactor, codingRate: codingRate
+        )
+        guard settings.invalidFields.isEmpty else { return nil }
+        // With the airtime limit of the band.
+        return RadioConfiguration(way: .wifi(host: "", port: 0), settings: settings).settings
     }
 
     /// The bandwidths to choose from, with the present one.
@@ -118,7 +130,7 @@ public final class RadioSettingsModel {
     /// Whether the fields differ from what the radio has, or from what it confirmed last.
     public var isChanged: Bool {
         guard let settings else { return true }
-        return RadioConfiguration(way: .wifi(host: "", port: 0), settings: settings).settings != radio.configuration?.settings
+        return settings != radio.configuration?.settings
     }
 
     /// Whether Apply is on the screen: something changed, or the radio did not take the settings over.
@@ -181,7 +193,7 @@ public final class RadioSettingsModel {
     // MARK: - Numbers
 
     /// A frequency in MHz with at least three decimals: "868.650".
-    nonisolated static func megahertz(_ hertz: UInt32) -> String {
+    public nonisolated static func megahertz(_ hertz: UInt32) -> String {
         let decimals = String(format: "%06d", hertz % 1_000_000)
         let kept = max(3, decimals.count - decimals.reversed().prefix { $0 == "0" }.count)
         return "\(hertz / 1_000_000).\(decimals.prefix(kept))"

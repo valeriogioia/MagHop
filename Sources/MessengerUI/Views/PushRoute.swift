@@ -14,16 +14,26 @@ import SwiftUI
 struct PushRoute {
     /// Adds the route to the path of the stack.
     let push: (MainRoute) -> Void
+    /// Changes the path of the stack.
+    private let change: ((inout [MainRoute]) -> Void) -> Void
 
-    /// Runs `push` for every route.
-    init(push: @escaping (MainRoute) -> Void) {
+    /// Runs `push` for every route, and leaves screens in `path`, if there is one.
+    init(leavingIn path: Binding<[MainRoute]>? = nil, push: @escaping (MainRoute) -> Void) {
         self.push = push
+        change = { if let path { $0(&path.wrappedValue) } }
     }
 
     /// Adds the routes to `path`. A second tap during the push does not open the same screen twice.
     init(on path: Binding<[MainRoute]>) {
-        push = { route in
+        self.init(leavingIn: path) { route in
             if path.wrappedValue.last != route { path.wrappedValue.append(route) }
+        }
+    }
+
+    /// Goes back over the last screens for as long as `isLeft` holds, in one step.
+    func leave(while isLeft: (MainRoute) -> Bool) {
+        change { path in
+            path = Array(path.reversed().drop(while: isLeft).reversed())
         }
     }
 

@@ -2,10 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
-// Debug builds only, until the feature ships. A build that contains CoreBluetooth needs a usage text,
-// and App Review would see a permission that nothing uses.
-#if DEBUG
-import CoreBluetooth
 import Foundation
 
 /// An RNode radio that Bluetooth found nearby, or that is connected to this device already.
@@ -16,6 +12,13 @@ public struct NearbyRadio: Sendable, Equatable, Identifiable {
     public let name: String
     /// Signal strength in dBm, or nil for a radio that is connected already.
     public let rssi: Int?
+
+    /// Creates the description of a radio.
+    public init(id: UUID, name: String, rssi: Int?) {
+        self.id = id
+        self.name = name
+        self.rssi = rssi
+    }
 }
 
 /// What a search for radios tells.
@@ -25,6 +28,11 @@ public enum RadioScanEvent: Sendable, Equatable {
     /// A radio, again when its name or signal changes.
     case found(NearbyRadio)
 }
+
+// Debug builds only, until the feature ships. A build that contains CoreBluetooth needs a usage text,
+// and App Review would see a permission that nothing uses.
+#if DEBUG
+import CoreBluetooth
 
 /// Bluetooth LE as this device offers it: searches for RNode radios and connects to them.
 ///

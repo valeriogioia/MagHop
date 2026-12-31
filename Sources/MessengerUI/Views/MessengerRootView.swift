@@ -341,6 +341,8 @@ enum MainRoute: Hashable {
     case serverDetail(UUID)
     /// Radio settings, from Connection.
     case radio
+    /// A step of the setup of a radio, from Connection or Radio settings.
+    case radioSetup(RadioSetupModel.Step)
     /// My profile: the photo, the display name and the photo audience, from the settings.
     case myProfile
     /// Who can see my profile photo, from Privacy or My profile.
@@ -498,7 +500,7 @@ struct HomeView: View {
             .standsAboveMeasuredFold()
         } else {
             mainScreens
-            .environment(\.pushRoute, PushRoute(push: push))
+            .environment(\.pushRoute, PushRoute(leavingIn: $path, push: push))
             .environment(\.savedContactReturn, path.contains(.contacts) ? SavedContactReturn(show: showSavedContact) : nil)
             .onAppear {
                 guard path.isEmpty else { return }
@@ -1298,7 +1300,7 @@ struct HomeView: View {
             guard ActivePeerScreenshot(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
         case let screen? where options.useMockEngine && RadioBoard(screen: screen) != nil:
-            return RadioBoard(screen: screen)?.showsSettings == true ? [.connection, .radio] : [.connection]
+            return [.connection] + (RadioBoard(screen: screen)?.routes ?? [])
         case let screen? where options.useMockEngine && PeerSearchBoard(screen: screen) != nil:
             guard PeerSearchBoard(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
@@ -1661,7 +1663,9 @@ struct HomeView: View {
                 servers: ServersModel(model: model), serverID: id, parent: path.contains(.connection) ? "Connection" : "Servers"
             )
         case .radio:
-            if let radio = model.radio { RadioSettingsView(radio: radio) }
+            if let setup = model.radioSetup { RadioSettingsView(setup: setup) }
+        case .radioSetup(let step):
+            if let setup = model.radioSetup { RadioSetupView(setup: setup, step: step) }
         case .offlineDelivery:
             OfflineDeliveryView(model: model, navigation: relayNavigation)
         case .chooseRelay:

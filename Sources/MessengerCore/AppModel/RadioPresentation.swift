@@ -32,13 +32,22 @@ public struct RadioPresentation: Equatable, Sendable {
     /// Why the radio is away. It stays while a new attempt runs.
     public let problem: RadioProblem?
 
+    /// The name of a radio, or its address when it is reached over Wi-Fi.
+    public static func name(of way: RadioConfiguration.Way) -> String {
+        switch way {
+        case .bluetooth(_, let name): name
+        case .wifi(let host, _): host
+        }
+    }
+
     /// Describes a radio in a state.
     public init(_ configuration: RadioConfiguration, state: RadioModel.State, problem: RadioProblem? = nil) {
         let way: String
         switch configuration.way {
-        case .bluetooth(_, let name): (self.name, way, isWiFi) = (name, "Bluetooth LE", false)
-        case .wifi(let host, _): (name, way, isWiFi) = (host, "Wi-Fi", true)
+        case .bluetooth: (way, isWiFi) = ("Bluetooth LE", false)
+        case .wifi: (way, isWiFi) = ("Wi-Fi", true)
         }
+        name = Self.name(of: configuration.way)
         self.problem = problem
         switch state {
         case .connected(let settings):

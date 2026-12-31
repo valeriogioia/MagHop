@@ -215,10 +215,10 @@ struct MacHomeView: View {
         if options.useMockEngine, let board = RadioBoard(screen: options.screen) {
             state.settingsPane = .connection
             openSettings()
-            if board.showsSettings {
+            if !board.routes.isEmpty {
                 Task {
                     try? await Task.sleep(for: .seconds(2))
-                    state.settingsPathRequest = [.radio]
+                    state.settingsPathRequest = board.routes
                 }
             }
         }

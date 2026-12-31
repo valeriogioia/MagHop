@@ -71,4 +71,30 @@ struct MacRemoveServerSheet: View {
         }
     }
 }
+
+/// Remove radio? on the Mac, like Remove server?.
+struct MacRemoveRadioSheet: View {
+    /// The radio's name.
+    let name: String
+    /// Removes the radio.
+    let remove: () -> Void
+    /// Closes the sheet.
+    let close: () -> Void
+
+    /// The title, the message and the actions.
+    var body: some View {
+        MacSettingsPanel(title: "Remove radio?") {
+            MacSettingsPanelNote(text: "Remove \(name) from this device? Chats and contacts will stay here.")
+        } actions: {
+            Button("Cancel", action: close)
+                .buttonStyle(.macPanel(.plain))
+                .keyboardShortcut(.cancelAction)
+            Button("Remove radio", role: .destructive) {
+                close()
+                remove()
+            }
+            .buttonStyle(.macPanel(.danger))
+        }
+    }
+}
 #endif

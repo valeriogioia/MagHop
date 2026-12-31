@@ -63,6 +63,17 @@ public final class RadioModel {
         public let until: Date?
     }
 
+    /// Another radio, or another way to the same one, on trial: it takes the place of the chosen one
+    /// only once it is on (`replace(with:)`).
+    public struct Candidate: Equatable, Sendable {
+        public let configuration: RadioConfiguration
+        /// Why it did not come on; nil while it is being connected.
+        public internal(set) var failure: RadioFailure?
+
+        /// Whether it is being connected now.
+        public var isTrying: Bool { failure == nil }
+    }
+
     /// Seconds before each new try to connect; the last one repeats.
     nonisolated static let retryDelays: [TimeInterval] = [5, 15, 30, 60]
 
@@ -93,6 +104,13 @@ public final class RadioModel {
     public private(set) var applyFailure: RadioFailure?
     /// Whether the radio is asked for new settings now.
     public private(set) var isApplying = false
+    /// The radio on trial, until it is on or given up.
+    public private(set) var candidate: Candidate?
+    /// Finds radios over Bluetooth; nil where the build or the device has none. Calling it may make the
+    /// system ask for the permission.
+    @ObservationIgnored public var search: (@MainActor () -> AsyncStream<RadioScanEvent>)?
+    /// Seconds before a radio on trial is asked a second time (see `connect(changingTo:)`).
+    @ObservationIgnored var pauseAfterBluetooth: TimeInterval = 3
 
     /// Called when a radio was chosen or forgotten.
     @ObservationIgnored var onChoice: (@MainActor () -> Void)?
@@ -159,6 +177,7 @@ public final class RadioModel {
 
     /// Chooses a radio, saves the choice and connects.
     public func use(_ configuration: RadioConfiguration) {
+        candidate = nil
         self.configuration = configuration
         isConfirmed = false
         failure = nil
@@ -168,12 +187,30 @@ public final class RadioModel {
         onChoice?()
     }
 
+    /// Tries another radio, or another way to the same one. It is saved once it is on, in place of the
+    /// earlier one; if it does not come on, the earlier one is connected again and the reason is in
+    /// `candidate`. The earlier connection ends first: a radio answers one device over one way.
+    public func replace(with configuration: RadioConfiguration) {
+        discardDraft()
+        candidate = Candidate(configuration: configuration)
+        connect(changingTo: configuration)
+    }
+
+    /// Gives up the radio on trial. The earlier one goes on, or is connected again.
+    public func cancelReplacement() {
+        guard let candidate else { return }
+        self.candidate = nil
+        guard candidate.isTrying else { return }
+        if configuration != nil { connect() } else { turnOff() }
+    }
+
     /// Asks the chosen radio for other settings. Once it confirmed them they are saved. When it does not,
     /// the radio goes back to the earlier ones, if it had confirmed those; the new ones stay in `draft`
     /// and the reason in `applyFailure`.
     public func apply(_ settings: RNodeSettings) {
         guard var configuration else { return }
         configuration.settings = settings
+        candidate = nil
         discardDraft()
         if isConfirmed {
             connect(changingTo: configuration)
@@ -199,6 +236,9 @@ public final class RadioModel {
 
     /// Bluetooth can be used again: connects now when the radio waited only for that.
     public func bluetoothReturned() {
+        if let candidate, candidate.failure == .transport(.bluetoothOff) || candidate.failure == .transport(.notAllowed) {
+            return replace(with: candidate.configuration)
+        }
         guard case .failed(let failure, _) = state, failure == .transport(.bluetoothOff) || failure == .transport(.notAllowed) else { return }
         connect()
     }
@@ -206,17 +246,25 @@ public final class RadioModel {
     /// The app is in front again, perhaps from the settings of the system: asks once more for a
     /// permission that was missing.
     public func checkPermission() {
+        if let candidate, candidate.failure == .transport(.notAllowed) { return replace(with: candidate.configuration) }
         guard case .failed(.transport(.notAllowed), _) = state else { return }
         connect()
     }
 
     /// Turns the radio off and forgets it. The airtime it used still counts.
     public func remove() {
+        candidate = nil
         configuration = nil
         isConfirmed = false
         failure = nil
         discardDraft()
         save()
+        turnOff()
+        onChoice?()
+    }
+
+    /// Ends the connection.
+    private func turnOff() {
         let earlier = run
         earlier?.cancel()
         runNumber += 1
@@ -228,27 +276,33 @@ public final class RadioModel {
             await earlier?.value
             await stop()
         }
-        onChoice?()
     }
 
     // MARK: - Connection
 
     /// Connects the chosen radio, and again after a failure that may pass.
     ///
-    /// - Parameter change: The same radio with other settings to try first.
+    /// The firmware of a radio answers only over Bluetooth until it noticed that this connection ended.
+    /// So a change from Bluetooth to Wi-Fi gets a second attempt.
+    ///
+    /// - Parameter change: The same radio with other settings to try first, or the one on trial.
     private func connect(changingTo change: RadioConfiguration? = nil) {
-        guard let configuration else { return }
+        let configuration = configuration
+        guard let first = change ?? configuration else { return }
+        var leavesBluetooth = false
+        if isReady, case .bluetooth = configuration?.way, case .wifi = change?.way { leavesBluetooth = true }
         let earlier = run
         earlier?.cancel()
         runNumber += 1
         let number = runNumber
         clear()
-        isApplying = change != nil
+        isApplying = change != nil && candidate == nil
         state = .connecting
-        run = Task { [weak self, open, delays] in
+        run = Task { [weak self, open, stop, delays, pauseAfterBluetooth, leavesBluetooth] in
             // One radio takes one connection: the earlier one must be gone.
             await earlier?.value
-            var asked = change ?? configuration
+            var asked = first
+            var isSecondAttemptDue = leavesBluetooth
             var failures = 0
             while !Task.isCancelled {
                 guard self != nil else { return }
@@ -261,7 +315,17 @@ public final class RadioModel {
                 }
                 // Ended without a failure: somebody turned it off or took its place.
                 guard !Task.isCancelled, let failure else { return }
-                if self?.keepsEarlierSettings(asked.settings, after: failure, number: number) == true {
+                if isSecondAttemptDue, failure.isTemporary || failure == .session(.notDetected) {
+                    isSecondAttemptDue = false
+                    try? await Task.sleep(for: .seconds(pauseAfterBluetooth))
+                    continue
+                }
+                if self?.keepsEarlierRadio(after: failure, number: number) == true {
+                    guard let configuration else { return await stop() }
+                    asked = configuration
+                    continue
+                }
+                if let configuration, self?.keepsEarlierSettings(asked.settings, after: failure, number: number) == true {
                     asked = configuration
                     continue
                 }
@@ -288,21 +352,33 @@ public final class RadioModel {
             // The radio may have less power than it was asked for. Other values may only be rounded.
             var confirmed = asked
             confirmed.settings.txPower = settings.txPower
-            guard !isConfirmed || configuration != confirmed else { break }
+            let isReplacement = candidate?.isTrying == true
+            if isReplacement { candidate = nil }
+            guard isReplacement || !isConfirmed || configuration != confirmed else { break }
             configuration = confirmed
             isConfirmed = true
             save()
+            if isReplacement { onChoice?() }
         case .powerReduced(let reduction): powerReduction = reduction
         case .waitingForAirtime(let until): airtimeWait = AirtimeWait(until: until)
         case .resumed: airtimeWait = nil
         case .off(let failure):
             clear()
             if failure == nil {
+                candidate = nil
                 state = .off
                 self.failure = nil
                 isApplying = false
             }
         }
+    }
+
+    /// Whether the radio on trial failed, so that the earlier one, if any, goes on.
+    private func keepsEarlierRadio(after failure: RadioFailure, number: Int) -> Bool {
+        guard runNumber == number, candidate?.isTrying == true else { return false }
+        candidate?.failure = failure
+        state = configuration == nil ? .off : .connecting
+        return true
     }
 
     /// Whether the radio goes back to its earlier settings, because it did not confirm `settings`.

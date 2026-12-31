@@ -11,11 +11,12 @@ extension RadioModel {
     /// permission. Debug builds only.
     ///
     /// - Parameters:
+    ///   - configuration: The chosen radio; nil for none yet.
     ///   - statuses: What the radio says at each connection, by its number from zero and by the settings
     ///     it is asked for.
     ///   - delay: Seconds before it says so, from the second connection on.
     public static func demo(
-        _ configuration: RadioConfiguration, delay: TimeInterval = 1, statuses: @escaping @MainActor (Int, RNodeSettings) -> [RadioStatus]
+        _ configuration: RadioConfiguration?, delay: TimeInterval = 1, statuses: @escaping @MainActor (Int, RNodeSettings) -> [RadioStatus]
     ) -> RadioModel {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("demo-radio-\(UUID().uuidString)")
         var count = 0
@@ -33,7 +34,7 @@ extension RadioModel {
             }
             return stream
         } stop: {}
-        model.use(configuration)
+        if let configuration { model.use(configuration) }
         return model
     }
 }

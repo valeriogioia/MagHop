@@ -78,7 +78,7 @@ enum EngineFactory {
     private static let radioDirectory = try? MessengerStore.defaultDirectory(name: "Radio")
 
     /// The radio of this device for `engine`, not connected yet. Debug builds only, until the
-    /// screens for it exist.
+    /// feature ships.
     @MainActor
     static func makeRadio(engine: any MessengerEngine) -> RadioModel? {
         guard let engine = engine as? LXMFMessengerEngine, let radioDirectory, let radioStore else { return nil }
@@ -92,6 +92,7 @@ enum EngineFactory {
             guard availability == .on else { return }
             Task { @MainActor in radio?.bluetoothReturned() }
         }
+        radio.search = { bluetoothRadios.search() }
         return radio
     }
     #endif

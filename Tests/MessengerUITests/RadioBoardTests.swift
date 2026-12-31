@@ -22,7 +22,7 @@ struct RadioBoardTests {
     }
 
     /// Every board of a problem shows its sentence, and its action brings the radio back.
-    @Test(arguments: RadioBoard.allCases.filter { $0.failure != nil })
+    @Test(arguments: RadioBoard.allCases.filter { $0.failure != nil && !$0.isWithoutRadio })
     func recovers(_ board: RadioBoard) async throws {
         let radio = board.radio()
         #expect(await until { radio.problem != nil })

@@ -32,6 +32,8 @@ struct ConnectionOverviewView: View {
     /// Whether the Mac layout ends with Disconnect and Open chats; false in the sheet, whose
     /// Done goes back to the chats and whose bar has Disconnect.
     private let offersOpenChats: Bool
+    /// Whether the radio can be added and changed here; false in the first setup, which needs a server.
+    private let offersRadio: Bool
 
     @ViewState private var servers: ServersModel
     /// What a row of the active peers opens.
@@ -56,16 +58,19 @@ struct ConnectionOverviewView: View {
     ///   - openChats: Leaves for the chat list.
     ///   - editServer: Opens the server form.
     ///   - offersOpenChats: Whether the Mac layout ends with Disconnect and Open chats.
+    ///   - offersRadio: Whether the radio can be added and changed here.
     init(
         model: MessengerModel,
         openChats: @escaping () -> Void,
         editServer: @escaping () -> Void,
-        offersOpenChats: Bool = true
+        offersOpenChats: Bool = true,
+        offersRadio: Bool = true
     ) {
         _model = Bindable(model)
         self.openChats = openChats
         self.editServer = editServer
         self.offersOpenChats = offersOpenChats
+        self.offersRadio = offersRadio
         _servers = ViewState(initialValue: ServersModel(model: model))
         _peers = ViewState(initialValue: ActivePeerActionsModel(contacts: .shared(for: model)))
         _search = ViewState(initialValue: ActivePeerSearchModel(contacts: .shared(for: model)))
@@ -135,8 +140,8 @@ struct ConnectionOverviewView: View {
                 }
                 AnnounceReceiptLine(model: model, now: now)
             }
-            if let radio = model.radio, let presentation = radio.presentation {
-                routesSection(radio: radio, presentation: presentation, now: now)
+            if let setup = radioSetup {
+                routesSection(setup: setup, now: now)
             } else {
                 serversSection(now: now)
             }
@@ -223,7 +228,7 @@ struct ConnectionOverviewView: View {
     private func serversSummary(phase: ConnectionPhase, now: Date) -> String? {
         let (connected, total) = model.connectedServerCount
         // With a radio, the TCP servers row has the count.
-        guard total > 1, model.radio?.configuration == nil else { return nil }
+        guard total > 1, radioSetup == nil else { return nil }
         let summary = "Connected to \(connected) of \(total) servers"
         guard phase == .connected else { return summary }
         let count = servers.activePeers(now: now).count
@@ -260,9 +265,12 @@ struct ConnectionOverviewView: View {
         }
     }
 
+    /// The setup of the radio, where the device can use one and the screen offers it.
+    private var radioSetup: RadioSetupModel? { offersRadio ? model.radioSetup : nil }
+
     /// The servers and our radio in one card (`mvp-connection-radio`): the servers behind one row,
-    /// the radio under it.
-    private func routesSection(radio: RadioModel, presentation: RadioPresentation, now: Date) -> some View {
+    /// the radio, or Add radio, under it.
+    private func routesSection(setup: RadioSetupModel, now: Date) -> some View {
         let connected = model.connectedServerCount.connected
         let phase = model.connectionPhase
         return RowGroup {
@@ -277,7 +285,7 @@ struct ConnectionOverviewView: View {
             }
             .buttonStyle(.plain)
             Divider().magHopGroupDividerInsets(leading: 56)
-            RadioRows(radio: radio, presentation: presentation, now: now)
+            RadioRows(setup: setup, now: now)
         }
         // The note under the radio follows the corners of the card.
         .clipShape(RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
@@ -393,11 +401,11 @@ struct ConnectionOverviewView: View {
         return SettingsPaneScroll(title: "Connection", keepsHeight: search.isEditing || !search.text.isEmpty) {
             paneHero(phase: phase, now: now)
             paneServers(now: now)
-            if let radio = model.radio, let presentation = radio.presentation {
+            if let setup = radioSetup {
                 VStack(alignment: .leading, spacing: 8) {
                     SectionTitle(text: "Radio")
                     RowGroup {
-                        RadioRows(radio: radio, presentation: presentation, now: now)
+                        RadioRows(setup: setup, now: now)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: MagHopStyle.settingsGroupRadius, style: .continuous))
                 }
@@ -503,7 +511,7 @@ struct ConnectionOverviewView: View {
     /// its details, then Add server in the same group.
     private func paneServers(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: model.radio?.configuration == nil ? "Servers" : "TCP servers")
+            SectionTitle(text: radioSetup == nil ? "Servers" : "TCP servers")
             RowGroup {
                 ServerReorderList(servers: servers) { server in
                     ServerRow(

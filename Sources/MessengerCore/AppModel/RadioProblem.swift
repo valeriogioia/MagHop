@@ -9,8 +9,10 @@ import RNSKit
 public struct RadioProblem: Equatable, Sendable {
     /// What the button under the sentence does.
     public enum Action: Equatable, Sendable, CaseIterable {
-        /// Opens the permission in the settings of the system.
+        /// Opens the permission for Bluetooth in the settings of the system.
         case openSettings
+        /// Opens the permission for the local network there.
+        case openLocalNetwork
         /// Connects the same radio again.
         case tryAgain
         case reconnect
@@ -63,6 +65,8 @@ public struct RadioProblem: Equatable, Sendable {
             action = .addRadio
         case .transport(.notARadio):
             (text, action) = ("This device isn’t an RNode. Choose a different radio.", .chooseRadio)
+        case .transport(.unreachable(let reason?)) where ConnectionPhase.isLocalNetworkDenial(reason):
+            (text, action) = ("Allow MagHop to use the local network to connect to this radio.", .openLocalNetwork)
         case .transport(.unreachable) where isNewAddress:
             (text, action) = ("Can’t reach the radio. Check its address and port.", .tryAgain)
         case .transport(.unreachable), .transport(.lost), .transport(.overflow),
@@ -93,6 +97,13 @@ extension RadioModel {
     /// Why the radio did not take new settings over, while it goes on with the earlier ones.
     public var applyProblem: RadioProblem? {
         applyFailure.map { RadioProblem($0) }
+    }
+
+    /// Why the radio on trial did not come on; nil while it is being connected.
+    public var candidateProblem: RadioProblem? {
+        guard let candidate, let failure = candidate.failure else { return nil }
+        if case .wifi = candidate.configuration.way { return RadioProblem(failure, isNewAddress: true) }
+        return RadioProblem(failure)
     }
 
     /// Whether the radio is reached over Wi-Fi and was never on at this address.

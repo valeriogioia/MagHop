@@ -11,7 +11,8 @@ struct RouteRow: View {
     let systemImage: String
     let title: String
     let detail: String
-    let status: String
+    /// The status; nil for a row that only opens something.
+    let status: String?
     /// The color of the status with its dot; nil for an action, which has the accent and no chevron.
     let tone: MagHopTone?
     /// Whether the row opens something, which its chevron tells.
@@ -57,36 +58,50 @@ struct RouteRow: View {
         .frame(minHeight: settingsPane ? MagHopStyle.settingsRowHeight : 60)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tone == nil ? "\(title), \(detail)" : "\(title), \(detail), \(status)")
+        .accessibilityLabel([title, detail, tone == nil ? nil : status].compactMap(\.self).joined(separator: ", "))
     }
 
     /// The status, or the action.
     @ViewBuilder private var ending: some View {
         let font: Font = settingsPane ? .system(size: 12, weight: tone == nil ? .semibold : .regular) : .subheadline.weight(.semibold)
-        if let tone {
+        if let status, let tone {
             StatusLabel(tone: tone, text: status, font: font)
-        } else {
+        } else if let status {
             Text(status).font(font).foregroundStyle(MagHopThemedStyle.accent)
         }
     }
 }
 
 /// The radio of this device in Connection: its row, and under it why it is away with the one thing to
-/// do, or the note while its airtime is used up (design/radio/README.md).
+/// do, or the note while its airtime is used up (design/radio/README.md). Without a radio, Add radio.
 struct RadioRows: View {
-    let radio: RadioModel
-    let presentation: RadioPresentation
+    let setup: RadioSetupModel
     let now: Date
-    @ViewState private var showsSetup = false
     /// Whether the action under the row was used, so that VoiceOver goes back to the row on success.
     @ViewState private var usedAction = false
     @AccessibilityFocusState private var isRowSpoken: Bool
     @Environment(\.pushRoute) private var pushRoute
     @Environment(\.scenePhase) private var scenePhase
 
-    /// The row and what stands under it.
+    /// The rows.
     var body: some View {
-        row
+        if let presentation = setup.radio.presentation {
+            chosen(presentation)
+        } else {
+            Button { add(.method) } label: {
+                RouteRow(
+                    systemImage: "antenna.radiowaves.left.and.right", title: "Add radio",
+                    detail: setup.hasBluetooth ? "Bluetooth LE or Wi-Fi" : "Wi-Fi", status: nil, tone: .neutral
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// The row of the chosen radio and what stands under it.
+    @ViewBuilder private func chosen(_ presentation: RadioPresentation) -> some View {
+        let radio = setup.radio
+        row(presentation)
             .accessibilityFocused($isRowSpoken)
             // Once for each reason and for the return, not for every new attempt.
             .onChange(of: RadioNews(isOn: presentation.isOn, problem: presentation.problem)) {
@@ -99,7 +114,6 @@ struct RadioRows: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { radio.checkPermission() }
             }
-            .radioSetup(radio, isPresented: $showsSetup)
         if let problem = presentation.problem {
             Divider()
             RadioProblemNote(problem: problem, isTrying: radio.state == .connecting) { act(on: problem) }
@@ -109,28 +123,19 @@ struct RadioRows: View {
         }
     }
 
-    /// One button for the row, which opens Radio settings or connects the radio again. A radio that is
-    /// away or connecting has nothing to open: what helps stands under it.
-    @ViewBuilder private var row: some View {
-        switch presentation.ending {
-        case .connected, .listenOnly:
-            Button { pushRoute?(.radio) } label: { label(opens: true) }
-                .buttonStyle(.plain)
-        case .reconnect:
-            Button(action: radio.reconnect) { label(opens: false) }
-                .buttonStyle(.plain)
-                .accessibilityHint(presentation.status)
-        case .connecting, .disconnected:
-            label(opens: false)
+    /// One button for the row, which opens Radio settings, or connects a radio that was turned off.
+    @ViewBuilder private func row(_ presentation: RadioPresentation) -> some View {
+        let opens = presentation.ending != .reconnect
+        Button {
+            if opens { pushRoute?(.radio) } else { setup.radio.reconnect() }
+        } label: {
+            RouteRow(
+                systemImage: presentation.symbol, title: presentation.name, detail: presentation.detail,
+                status: presentation.status, tone: presentation.tone, opens: opens
+            )
         }
-    }
-
-    /// The symbol, the name, the method and the status.
-    private func label(opens: Bool) -> some View {
-        RouteRow(
-            systemImage: presentation.symbol, title: presentation.name, detail: presentation.detail,
-            status: presentation.status, tone: presentation.tone, opens: opens
-        )
+        .buttonStyle(.plain)
+        .accessibilityHint(opens ? "" : presentation.status)
     }
 
     /// Runs the action of a problem.
@@ -138,11 +143,19 @@ struct RadioRows: View {
         usedAction = true
         switch problem.action {
         case .openSettings: SystemSettingsLink.bluetooth.open()
-        case .tryAgain, .reconnect: radio.reconnect()
-        case .addRadio, .chooseRadio: showsSetup = true
+        case .openLocalNetwork: SystemSettingsLink.localNetwork.open()
+        case .tryAgain, .reconnect: setup.radio.reconnect()
+        case .addRadio: add(.method)
+        case .chooseRadio: add(setup.hasBluetooth ? .bluetooth : .method)
         case .reviewSettings: pushRoute?(.radio)
         case nil: break
         }
+    }
+
+    /// Opens the setup.
+    private func add(_ step: RadioSetupModel.Step) {
+        setup.begin()
+        pushRoute?(.radioSetup(step))
     }
 }
 
@@ -251,6 +264,14 @@ extension RadioNote where Action == EmptyView {
     init(systemImage: String = "info.circle", text: AttributedString, look: Look) {
         self.init(systemImage: systemImage, text: text, look: look) { EmptyView() }
     }
+
+    /// Creates the guidance under a setting.
+    init(_ note: RadioSettingsModel.Note) {
+        var text = AttributedString(note.title ?? "")
+        text.inlinePresentationIntent = .stronglyEmphasized
+        text += AttributedString(note.title == nil ? note.text : " " + note.text)
+        self.init(text: text, look: note == .highPower ? .warning : .information)
+    }
 }
 
 /// Why a radio is away, with the action that helps.
@@ -258,6 +279,8 @@ struct RadioProblemNote: View {
     let problem: RadioProblem
     /// Whether an attempt runs, so that another one would only cut it short.
     let isTrying: Bool
+    /// Whether an action that connects the radio stands here; false where the screen has its own button.
+    var offersConnection = true
     let act: () -> Void
     @Environment(\.magHopSettingsPane) private var settingsPane
     @Environment(\.isDuo) private var isDuo
@@ -265,7 +288,7 @@ struct RadioProblemNote: View {
     /// The sentence and the button.
     var body: some View {
         RadioNote(systemImage: "info.circle", text: AttributedString(problem.text), look: .neutral) {
-            if let action = problem.action {
+            if let action = problem.action, offersConnection || !action.connects {
                 button(action)
                     .disabled(isTrying && action.connects)
             }
@@ -304,7 +327,7 @@ extension RadioProblem.Action {
     /// The words on the button; the settings of the system have their own name on the Mac.
     var title: LocalizedStringKey {
         switch self {
-        case .openSettings: SystemSettingsLink.buttonTitle
+        case .openSettings, .openLocalNetwork: SystemSettingsLink.buttonTitle
         case .tryAgain: "Try again"
         case .reconnect: "Reconnect"
         case .addRadio: "Add radio"
@@ -339,17 +362,6 @@ struct RadioLimitNote: View {
 }
 
 extension View {
-    /// Shows the setup of a radio. Only the trial of debug builds exists so far, and no release build
-    /// has a radio.
-    @ViewBuilder
-    func radioSetup(_ radio: RadioModel, isPresented: Binding<Bool>) -> some View {
-        #if DEBUG
-        sheet(isPresented: isPresented) { RadioTrialView(radio: radio) }
-        #else
-        self
-        #endif
-    }
-
     /// Says once with VoiceOver that the radio used up its airtime, however many messages wait.
     func announcesRadioLimit(_ model: MessengerModel) -> some View {
         onChange(of: model.radio?.airtimeWait != nil) { _, waits in

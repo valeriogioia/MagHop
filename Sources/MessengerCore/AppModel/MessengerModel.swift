@@ -276,8 +276,13 @@ public final class MessengerModel {
 
     /// The radio of this device; nil where none can be used.
     @ObservationIgnored public var radio: RadioModel? {
-        didSet { radio?.onChoice = { [weak self] in Task { await self?.radioChoiceChanged() } } }
+        didSet {
+            radio?.onChoice = { [weak self] in Task { await self?.radioChoiceChanged() } }
+            radioSetup = radio.map(RadioSetupModel.init)
+        }
     }
+    /// The setup of another radio, or of the first one.
+    @ObservationIgnored public private(set) var radioSetup: RadioSetupModel?
 
     @ObservationIgnored let engine: any MessengerEngine
     @ObservationIgnored let store: MessengerStore

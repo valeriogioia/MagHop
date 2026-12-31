@@ -39,9 +39,30 @@ enum RadioBoard: String, CaseIterable, Sendable {
     /// Connection after an alarm frequency was applied, with the servers and without them.
     case listening = "radio-listening"
     case listeningAlone = "radio-listening-alone"
+    /// Connection without a radio, and the steps of its setup.
+    case none = "radio-connection"
+    case choose = "radio-choose"
+    case searching = "radio-scan-empty"
+    case nearby = "radio-scan"
+    case searchOff = "radio-scan-off"
+    case address = "radio-wifi"
+    case wrongAddress = "radio-wifi-invalid"
+    /// The address after an attempt that reached nothing.
+    case noAnswer = "radio-wifi-error"
+    case newSettings = "radio-new-settings"
+    case review = "radio-review"
+    case reviewWiFi = "radio-review-wifi"
+    case connecting = "radio-review-connecting"
+    /// The review after the code was wrong.
+    case reviewProblem = "radio-review-problem"
+    /// Radio settings of a radio that is away, and the question before it is removed.
+    case awaySettings = "radio-away-settings"
+    case remove = "radio-remove"
 
     /// What Radio settings opens with.
     @MainActor static var edit: (@MainActor (RadioSettingsModel) -> Void)?
+    /// Whether Radio settings opens with the question before the radio is removed.
+    @MainActor static var confirmsRemoval = false
 
     /// The settings of the boards.
     static let settings = RNodeSettings(frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
@@ -52,11 +73,66 @@ enum RadioBoard: String, CaseIterable, Sendable {
         self = value
     }
 
-    /// Whether the board shows Radio settings instead of Connection.
-    var showsSettings: Bool {
+    /// The screens over Connection.
+    var routes: [MainRoute] {
         switch self {
-        case .listenOnly, .powerWarning, .power, .refused, .wifiSettings: true
+        case .listenOnly, .powerWarning, .power, .refused, .wifiSettings, .awaySettings, .remove: [.radio]
+        case .choose: steps(.method)
+        case .searching, .nearby, .searchOff: steps(.method, .bluetooth)
+        case .address, .wrongAddress, .noAnswer: steps(.method, .wifi)
+        case .newSettings: steps(.method, .bluetooth, .settings)
+        case .review, .connecting, .reviewProblem: steps(.method, .bluetooth, .settings, .review)
+        case .reviewWiFi: steps(.method, .wifi, .settings, .review)
+        default: []
+        }
+    }
+
+    /// Steps of the setup.
+    private func steps(_ steps: RadioSetupModel.Step...) -> [MainRoute] { steps.map(MainRoute.radioSetup) }
+
+    /// Whether the board starts without a radio.
+    var isWithoutRadio: Bool {
+        switch self {
+        case .none, .choose, .searching, .nearby, .searchOff, .address, .wrongAddress, .noAnswer, .newSettings, .review,
+             .reviewWiFi, .connecting, .reviewProblem: true
         default: false
+        }
+    }
+
+    /// Fills in what the steps before the board's would have.
+    @MainActor
+    func prepare(_ setup: RadioSetupModel) {
+        guard isWithoutRadio else { return }
+        if self != .newSettings {
+            setup.form.frequency = "867.200"
+            (setup.form.bandwidth, setup.form.spreadingFactor) = (Self.settings.bandwidth, Self.settings.spreadingFactor)
+        }
+        switch self {
+        case .wrongAddress:
+            (setup.host, setup.port) = ("alba local", "99999")
+            _ = setup.submitAddress()
+        case .noAnswer, .reviewWiFi:
+            setup.host = "alba.local"
+            _ = setup.submitAddress()
+            if self == .noAnswer { setup.connect() }
+        case .newSettings, .review, .connecting, .reviewProblem:
+            setup.choose(Self.radios[0])
+            if self == .connecting || self == .reviewProblem { setup.connect() }
+        default: break
+        }
+    }
+
+    /// The radios nearby.
+    static let radios = [
+        NearbyRadio(id: UUID(), name: "RNode Alba", rssi: -58), NearbyRadio(id: UUID(), name: "RNode 3A9F", rssi: -81),
+    ]
+
+    /// What the search of the board finds.
+    private var found: [RadioScanEvent] {
+        switch self {
+        case .searching: [.availability(.on)]
+        case .searchOff: [.availability(.off)]
+        default: [.availability(.on)] + Self.radios.map(RadioScanEvent.found)
         }
     }
 
@@ -64,6 +140,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
     /// choice is remembered between launches.
     @MainActor
     func prepare(_ model: MessengerModel) async {
+        if let setup = model.radioSetup { prepare(setup) }
         if self == .listeningAlone {
             // After the demo connected its servers, whose statuses would otherwise follow.
             try? await Task.sleep(for: .seconds(2))
@@ -87,7 +164,9 @@ enum RadioBoard: String, CaseIterable, Sendable {
         case .unconfirmed: .session(.settingsNotConfirmed)
         case .hardware: .session(.hardware(0x01))
         case .unresponsive: .session(.silent)
-        case .unreachable: .transport(.unreachable(nil))
+        case .unreachable, .noAnswer: .transport(.unreachable(nil))
+        case .reviewProblem: .transport(.pairingFailed)
+        case .awaySettings: .session(.silent)
         default: nil
         }
     }
@@ -120,8 +199,11 @@ enum RadioBoard: String, CaseIterable, Sendable {
         }
         default: nil
         }
+        Self.confirmsRemoval = self == .remove
         let way: RadioConfiguration.Way = isWiFi ? .wifi(host: "192.168.1.50", port: 7633) : .bluetooth(id: UUID(), name: "RNode Alba")
-        return .demo(RadioConfiguration(way: way, settings: settings), delay: 1) { [self] number, asked in
+        let chosen = isWithoutRadio ? nil : RadioConfiguration(way: way, settings: settings)
+        let radio = RadioModel.demo(chosen, delay: 1) { [self] number, asked in
+            if self == .connecting { return [] }
             if number == 0, let failure { return [.off(failure)] }
             if self == .refused, asked.spreadingFactor == 6 { return [.off(.session(.settingsRejected([.spreadingFactor])))] }
             var confirmed = asked
@@ -133,6 +215,12 @@ enum RadioBoard: String, CaseIterable, Sendable {
             if self == .limit { statuses.append(.waitingForAirtime(until: Date().addingTimeInterval(25 * 60))) }
             return statuses
         }
+        radio.search = { [found] in
+            let (stream, continuation) = AsyncStream<RadioScanEvent>.makeStream()
+            for event in found { continuation.yield(event) }
+            return stream
+        }
+        return radio
     }
 }
 #endif
