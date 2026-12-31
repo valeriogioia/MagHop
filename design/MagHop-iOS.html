@@ -2985,6 +2985,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Remove from Contacts</h4><p>Separate the destructive row from Share contact. Confirm removal by name. Keep messages and blocks intact. Stop future updates restricted to contacts. Announce success once.</p><a data-ds-screen="mvp-contactsRemove" href="#library">Confirm</a> · <a data-ds-screen="mvp-contactsRestricted" href="#library">Blocked contact</a></div>
         <div><h4>Active peer actions</h4><p>Show just the personal status text below the name when available. Move last heard beside the name. Keep the saved contact symbol and chevron. Open the peer sheet for the full note and its source. <a data-ds-screen="mvp-apServer" href="#library">Rows</a> · <a data-ds-screen="mvp-apNew" href="#library">Peer sheet</a> · <a data-ds-screen="mvp-apLarge" href="#library">Largest text</a></p></div>
         <div><h4>Active peer search</h4><p>Reuse the New chat field directly above the active list. Pin it below the navigation bar while typing. The count and rows filter locally, with no change to the servers. <a data-ds-screen="mvp-apSearchEmpty" href="#library">Connection</a> · <a data-ds-screen="mvp-apSearchServer" href="#library">One server</a> · <a data-ds-screen="mvp-apSearchLarge" href="#library">Largest text</a></p></div>
+        <div><h4>First setup without a connection</h4><p>Keep both recovery actions. Place Open chats last as a quiet button only at the end of first setup. It opens Chats with Disconnected. That status returns to the same issue with Back and the two recovery actions.</p><a href="#library" data-ds-screen="mvp-unreachable">Server unreachable →</a> <a href="#library" data-ds-screen="mvp-denied">Local access off →</a></div>
         <div><h4>Server setup</h4><p>After the public name, offer Prometheus One or a custom server. Continue opens the custom form with port 4242 filled. Connect starts the connection immediately. For local addresses, keep the same-network hint in the form and let iOS handle permission.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a server →</a></div>
         <div><h4>Radio frequency and power</h4><p>Keep Apply available for valid settings. When the radio engine flags an alarm band, explain below Frequency that the radio can listen only. Block every transmission over this radio. A high power warning below TX power leaves Apply available and asks the user to check local rules and antenna gain.</p><a data-radio-example="listen-only" href="radio/index.html?screen=listen-only">Listen only →</a> · <a data-radio-example="power-warning" href="radio/index.html?screen=power-warning">Power warning →</a></div>
         <div><h4>PIN first, Face ID optional</h4><p>Choose and confirm a six-digit app PIN in Settings → Privacy → App Lock. Keep Use PIN available after a cancelled scan.</p><a href="#library" data-ds-screen="mvp-lkPrivacy">Open App Lock →</a></div>
@@ -3217,6 +3218,7 @@ function seg(a,b,active,ids,icons){return '<div class="seg">'+[a,b].map((t,i)=>'
 const port='4242', address='3e02b5a1…46d0be89';
 // These values illustrate a completed connection. A fresh form never reads them.
 const serverExample={label:'Home',endpoint:'node.local:4242'};
+const setupFailures={unreachable:{label:'Demo Server',endpoint:'192.0.2.10:4242'},denied:serverExample};
 const serverDraft={host:'',port,name:''};
 let connectedEndpoint=serverExample.endpoint,connectedName=serverExample.label;
 const sampleWords='cobalt meadow lantern ripple pebble harbor willow satin orbit silver fern starlight'.split(' ');
@@ -3763,8 +3765,8 @@ const mvpBoards = [
     ['online','Connected','Connected to the server and listening for LXMF announces. A recent announce is evidence of activity, not guaranteed reachability.','Active window|Count distinct peers heard in the last 30 minutes, including the boundary. Tap or hold a peer for the same choices as on the server.','rnBoth,rnAdd,apConnection,apNew,chats,zero,retry'],
     ['zero','No active peers','A working server can have zero recent peers. Keep the connection visibly healthy.','History|Show the actual last announce if one exists, even beyond 30 minutes. Use “None yet” only if no announce has been received.','new,empty'],
     ['retry','Reconnecting','A previously working connection dropped. Keep local chats available while the transport retries.','Feedback|Amber status and plain-language reason. Update seconds visually. Announce loss and restoration once each, never each tick. Preserve last-known announce.','online,chats'],
-    ['unreachable','First attempt failed','There has never been a successful connection to this server. Keep host and port available for correction.','Recovery|Retry the same endpoint or edit it. A timeout alone does not establish that local network permission was denied.','server,online'],
-    ['denied','Local access off','Show only when local network access is known to be blocked.','Recovery|Open the app’s iOS Settings, or choose another server. Recheck on foreground. Keep the server draft. A timeout alone is not evidence of denial.','server,serverChoice']]],
+    ['unreachable','Server unreachable','First setup only. Open chats finishes setup without waiting for the server. Keep the saved address and any scheduled retry.','Recovery|Try again uses the same server. Edit server preserves all fields. In Chats, tap Disconnected to return with Back and just those two actions.','denied,server,online'],
+    ['denied','Local access off','Use only for a confirmed denial. Open chats is the final quiet action during first setup. Chats shows Disconnected until an interface connects.','Recovery|Open Settings or choose another server. Recheck access on return. Do not retry the blocked connection while permission is off. Tap Disconnected in Chats to see the two recovery actions with Back.','unreachable,serverChoice']]],
   ['mvp-inbox','Chats & discovery',[
     ['chats','Chats','Place the title, Settings gear and plus on one line. Use lime with black for Pop and blue with white for Glass. One button below Chats shows the connection and any inbox activity. Tap for Connection or hold for Announce now.','Inbox|Pull down to check for offline messages. Open Contacts at the end of the All and Unread row. Keep this row in place throughout a check. Try “north” to find a matching message. Keep peer counts in Connection.','contacts,csBoth,pullStart,chatMenu,blChats,blStranger,offCheck,largeSync,online,thread,settings'],
     ['chatMenu','Plus menu','Tap the plus for New chat or Add contact. Anchor the two actions below the button, in that order.','Interaction|Use a native Menu. Give the plus the accessible name “New chat or add contact”. Dismiss with a tap outside or Escape. Returning from either destination restores focus to the plus.','new,add,chats'],
@@ -12639,7 +12641,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  const facts=ppPersonFrames.has(frame)?rhObservation(1,{open:snapshot||!ppLocal.offline,path:{hops:1}}):rhEvidence(peer,frame,snapshot);
  const candidate=snapshot?mvPeers[1]:s.candidate;
  const addr=snapshot?'':s.addr;
- const server=snapshot||!s.server?serverExample:s.server;
+ const server=setupFailures[screen]||(snapshot||!s.server?serverExample:s.server);
  if(isThread){
   nav=rhHeader(peer,facts);
   if(hit)body=csThread(hit);
@@ -12779,14 +12781,18 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  }
  case 'offRoute':case 'offNoRoute':case 'online':case 'zero':case 'retry':case 'unreachable':case 'denied':{
   const off=phonePeers.offline(frame,snapshot)||frame==='anOffline'||(screen==='online'&&!snapshot&&(!s.connected||historyIds.at(-1)===mid('dpOffline')));
+  const setupIssue=screen==='unreachable'||screen==='denied';
+  const firstSetup=setupIssue&&(snapshot||!s.reviewingIssue);
+  if(firstSetup)back=false;
   const status=off?'Disconnected':({offRoute:'Connected',offNoRoute:'Connected',online:'Connected',zero:'Connected',retry:'Connection lost',unreachable:'Server unreachable',denied:'Local access off'})[screen];
   const tone=off?'':screen==='retry'?'warn':['unreachable','denied'].includes(screen)?'bad':'good';
   const ready=status==='Connected',optionsOpen=frame==='anMore'||frame==='anOffline';
   trailing=anAnchor(mvNavButton('anMore','More connection actions',mvAct('anMenu')+' aria-haspopup="menu" aria-expanded="'+optionsOpen+'"'),'more',ready,optionsOpen);
   const showList=frame==='online'&&!snapshot&&(serverDemo.length>1||s.server);
   const routes=showList?phonePeers.routes(serverDemo,frame,snapshot).map(row=>off?{...row,phase:'Disconnected'}:row):[];
-  body=mvTitle('Connection')+mvStateLabel(tone,status)+anFeedback(false)+(showList?connectionServers(routes):mvCard(mvRow(server.label||'Reticulum server',server.endpoint,'globe')+mvRow('Add server','','ppPlus',mvGo('svAdd'))));
+  body=mvTitle('Connection')+mvStateLabel(tone,status)+anFeedback(false)+(showList?connectionServers(routes):mvCard(mvRow(server.label||'Reticulum server',server.endpoint+(screen==='unreachable'?' · Retrying in 10 min':''),'globe')+mvRow('Add server','','ppPlus',mvGo('svAdd'))));
   if(screen==='retry')body+='<div class="mv-callout mv-retry">'+icon('time')+'<span>The server stopped responding. Retrying in <span data-mv-countdown aria-live="off">8</span> s.</span></div>';
+  if(setupIssue)body+=offlineRelaySection(true,false,snapshot);
   if(screen==='unreachable')body+=mvCallout('caution','The server did not respond. Check the address and port, and make sure the server is running.');
   if(screen==='denied')body+=mvCallout('wifi','Allow Local Network in iOS Settings to reach this server, or choose another server.');
   if(['online','zero','offRoute','offNoRoute'].includes(screen))body+=offlineRelaySection(screen==='offNoRoute',off,snapshot);
@@ -12798,8 +12804,9 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   }
   if(screen==='retry')foot=mvButton('Retry now',mvAct('retry'))+mvButton('Open chats',mvGo('chats'),true);
   else if(screen==='unreachable')foot=mvButton('Try again',mvAct('retry'))+mvButton('Edit server',mvGo('server'),true);
-  else if(screen==='denied')foot=mvButton('Open Settings',mvAct('osSettings'))+mvButton('Choose another server',mvGo('server'),true);
+  else if(screen==='denied')foot=mvButton('Open Settings',mvAct('osSettings'))+mvButton('Choose another server',mvGo('serverChoice'),true);
   else foot=mvButton(off?'Connect':'Open chats',off?mvAct('retry'):screen==='online'&&phoneInstant.noticeDue()?mvGo('niNotice'):mvGo(screen==='offNoRoute'?'offSyncNone':screen==='offRoute'?'offCheck':screen==='zero'?'empty':'chats'));
+  if(firstSetup)foot+=mvButton('Open chats',mvAct('openDisconnected'),true);
   break;
  }
  case 'rlInbox':case 'offCheck':case 'largeSync':case 'offDownload':case 'offBatch':case 'offDone':case 'offUpdated':case 'offSyncNone':case 'offSyncFail':case 'offRelayWait':case 'offRetry':case 'chats':case 'empty':{
@@ -12816,7 +12823,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   trailing=mvNavButton('gear','Open Settings',mvGo('settings'))+
    '<div class="inbox-create"><button type="button" class="mv-circle inbox-plus" data-mv="chatMenu" aria-label="New chat or add contact" aria-haspopup="menu" aria-expanded="'+open+'">'+icon('inboxPlus')+'</button>'+(open?inboxMenu():'')+'</div>';
   const state=phase?phase[0]:connected?'Connected':s.statusView==='retry'?'Reconnecting':'Disconnected';
-  const destination=phase?phase[2]:connected?(screen==='offSyncNone'?'offNoRoute':empty?'zero':rnDestination()):(s.statusView==='retry'?'retry':'online');
+  const destination=phase?phase[2]:connected?(screen==='offSyncNone'?'offNoRoute':empty?'zero':rnDestination()):(['unreachable','denied','retry'].includes(s.statusView)?s.statusView:'online');
   const inboxEnabled=snapshot||rlLive.mode!=='off';
   const check=!inboxEnabled||!connected?'':!snapshot&&refreshPhase!==null?refreshPhase:frame==='pullCheck'?'offCheck':frame;
   const {label,content}=inboxStatus(state,check);
@@ -12956,13 +12963,29 @@ function mvCheckServerForm(settings){
 }
 /** Only an explicit first connection can add a server. Selecting an option never mutates the list. */
 function finishServerSetup(server){
- phoneInstant.reset(server);
+ // Retry, Edit and Choose another server resolve the same issue. Retire the error and its child forms.
+ const origin=active===mid('server')&&historyIds.at(-1)===mid('serverChoice')?historyIds.at(-2):historyIds.at(-1);
+ const issue=Object.hasOwn(setupFailures,active.slice(4))||Object.hasOwn(setupFailures,origin?.slice(4));
+ const returning=issue&&mvState.reviewingIssue;
+ if(!returning)phoneInstant.reset(server);
  mvState.server={...server};
  mvState.connected=true;
  mvState.statusView='online';
- adoptFirstServer(mvState.server);
- // A new installation has its first server, with no radio paired yet.
- rnCurrent='rnAdd';rnPaused.clear();
+ if(returning){
+  const split=server.endpoint.lastIndexOf(':'),host=server.endpoint.slice(0,split),port=server.endpoint.slice(split+1);
+  // Preserve every other server, the radio and notification choices on a retry in Chats.
+  const row=serverDemo.find(item=>item.host===host&&item.port===port)||serverDemo.find(item=>item.id===mvState.issueServerId);
+  const values={name:server.label||host,host,port,phase:'Connected'};
+  if(row){Object.assign(row,values);rnPaused.delete(row.id)}
+  else serverDemo.push({...values,id:'added-'+crypto.randomUUID(),peers:[],heard:'None yet'});
+ }else{
+  adoptFirstServer(mvState.server);
+  rnCurrent='rnAdd';rnPaused.clear();
+ }
+ if(issue){
+  historyIds.length=0;mvState.reviewingIssue=false;
+  visit(mid(returning?mvState.issueChats:'online'),false);return;
+ }
  visit(mid('online'));
 }
 /** This heuristic only controls the inline hint. iOS decides whether to prompt. */
@@ -13081,6 +13104,10 @@ function mvPrep(id,from,remember=true){
  phonePeers.prepare(id.slice(4),remember);
  viPhone.prepare(id.slice(4));
  const searchStage=id.slice(4);
+ if((searchStage==='unreachable'||searchStage==='denied')&&(remember||!['server','serverChoice'].includes(from?.slice(4)))){
+  const endpoint=setupFailures[searchStage],split=endpoint.endpoint.lastIndexOf(':');
+  mvState.host=endpoint.endpoint.slice(0,split);mvState.port=endpoint.endpoint.slice(split+1);mvState.serverName=endpoint.label;
+ }
  // Entering the custom form directly also gives Back a matching selection.
  if(searchStage==='server')mvState.serverChoice='custom';
  if(['name','psNameLarge','ikName','rName'].includes(searchStage)&&from!==mid('serverChoice'))mvState.serverChoice='prometheus';
@@ -13407,7 +13434,19 @@ document.addEventListener('click',async e=>{
   if(!host||!mvValidPort(s.port)||!serverNameValid(s.serverName))break;
   finishServerSetup({label:s.serverName.trim(),endpoint:host+':'+Number(s.port)});break;
  }
- case 'retry':s.connected=true;s.statusView='online';visit(mid('online'));break;
+ case 'openDisconnected':{
+  s.connected=false;s.statusView=screen;historyIds.length=0;
+  s.server={...setupFailures[screen]};
+  const additions=serverDemo.filter(row=>row.id.startsWith('added-')&&row.host+':'+row.port!==s.server.endpoint);
+  adoptFirstServer(s.server);
+  s.issueServerId=serverSelection;
+  Object.assign(serverDemo[0],{phase:'Disconnected',peers:[],heard:'None yet'});
+  serverDemo.push(...additions);rnCurrent='rnAdd';rnPaused.clear();
+  visit(mid('empty'),false);$('#mock .mv-statusrow')?.focus({preventScroll:true});break;
+ }
+ case 'retry':
+  if(screen==='unreachable'){finishServerSetup(setupFailures.unreachable);break}
+  s.connected=true;s.statusView='online';visit(mid('online'));break;
  case 'toggleLink':s.connected=!s.connected;s.statusView='online';draw();mvSay(s.connected?'Connected':'Disconnected');break;
  case 'saveName':if(s.editName?.trim())s.name=s.editName.trim();visit(historyIds.pop()||mid('settings'),false);break;
  case 'csClear':{
@@ -14093,8 +14132,13 @@ function draw(){
  scaleMock();setMotion(paused);mvAfterDraw();ctxAfterDraw();prepareLaunch();
  if(active==='conversation')afterConversationDraw();
 }
-function visit(id,remember=true){
+function visit(id,remember=true,fromChats=false){
  if(!screens[id])return;
+ // Back from a subpage preserves the originating mode. Catalog links start a fresh first-run example.
+ if(remember&&Object.hasOwn(setupFailures,id.slice(4))){
+  mvState.reviewingIssue=fromChats;
+  mvState.issueChats=active===mid('empty')?'empty':'chats';
+ }
  if(rnSetup&&!['bt','found','settings','modem','airtime','review','connecting'].includes(id)){
   radio=rnSetup.previous;rnSetup=null;
  }
@@ -14200,6 +14244,7 @@ document.addEventListener('click',e=>{
  }
  if(target.dataset.board)visit(boards.find(b=>b[0]===target.dataset.board)[4][0]);
  else if(target.dataset.screen)follow(target.dataset.screen);
+ else if(target.matches('.mv-statusrow[data-go]')&&Object.hasOwn(setupFailures,target.dataset.go.slice(4)))visit(target.dataset.go,true,true);
  else if(target.dataset.go)follow(target.dataset.go);
  else if(target.hasAttribute('data-back')){
   if(active==='pinConfirm'&&pinFlow)visit('pinSetup',false);

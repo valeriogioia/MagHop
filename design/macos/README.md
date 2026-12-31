@@ -130,7 +130,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 157 named states and 628 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 159 named states and 636 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |
@@ -151,6 +151,9 @@ Keep the normal main window. Center setup on the window background without a car
 1. After the name step, including after restore or import, show [Choose a server](../MagHop-macOS.html?screen=server-choice) if there are no saved servers. If the user kept servers when deleting an identity, skip this choice and connect to those servers.
 2. Preselect **Prometheus One** at `1.maghop.app:4242`. Show **If you’re not sure, use Prometheus One.** Connect saves this public server without a LAN prompt. **Custom server** changes the action to **Continue** and opens the [custom form](../MagHop-macOS.html?screen=setup). Only **Port** starts filled, with 4242. Back preserves the selection and draft. Save only on Connect. Follow the [shared validation and LAN rules](../README.md#server-setup).
 3. Show **Connection** while connecting. Open **Chats** automatically on success. On failure keep **Connection** visible with recovery actions. This matches the [native flow](../../Sources/MessengerUI/Views/OnboardingViews.swift#L158) on Mac and iPad. iPhone stays on **Connection**.
+
+4. **MH-032.** In first setup, [Server unreachable](../MagHop-macOS.html?screen=setup-unreachable) offers **Edit server** and **Try again**. [Local access off](../MagHop-macOS.html?screen=setup-denied) requires a confirmed denial. Offer **Choose another server** and **Open System Settings…**. Recheck permission on return. Use a centered, 482 pt maximum panel with a trailing default action. Keep the quiet **Open chats** on its own line below. Closing the window has the same effect.
+5. Opening Chats keeps the saved server and pending retries. **Disconnected** returns to the same issue with the two recovery actions only. Closing this window goes back to Chats. Preserve the address, port and optional name in Edit server.
 
 ### TCP servers and a Bluetooth radio
 

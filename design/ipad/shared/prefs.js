@@ -53,8 +53,8 @@
     return hero(M.avatar(M.state.name,64),esc(M.state.name),button(M.state.photo?'Edit Photo…':'Add Photo…','photo'))+
       group(row('Public name',esc(M.state.name),'prefs:name'),row('Personal status','<bdi dir="auto">'+esc(WideStatus.text||'Set a status')+'</bdi>','prefs:status'))+
       note(WideStatus.footer())+
-      title('Sharing')+group(row('Status privacy',WideStatus.audience(),'prefs:statusPrivacy'),select('Profile photo','showPhoto'))+
-      note(photoPolicy())+group(row(`${icon('qr')} Show my code`,'','screen:card'));
+      '<section class="profile-sharing">'+title('Sharing')+group(row('Status privacy',WideStatus.audience(),'prefs:statusPrivacy'),select('Profile photo','showPhoto'))+
+      note(photoPolicy())+'</section>'+group(row(`${icon('qr')} Show my code`,'','screen:card'));
   }
   // Draw both previews in the active color scheme. Never include real chat content.
   function themePreview(id,text){

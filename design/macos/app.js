@@ -530,6 +530,7 @@ function go(id,fixture=false){
  if(id==='chat'||id==='jump-latest')maya.messages.unshift(...JumpLatest.history().map(m=>({...m,earlier:true})));
  network.previewConnection(id);
  network.previewRelay(id);
+ network.previewSetup(id);
  WideFiles.clear(people);
  if(people.includes(filesChat))people.splice(people.indexOf(filesChat),1);
  if(people.includes(warningChat))people.splice(people.indexOf(warningChat),1);
@@ -597,6 +598,7 @@ function dismiss(){
  if(peerSearchOrigin)return returnToPeerSearch();
  if($('.scrim')){
  if($('.net-radio-settings'))return network.click('overview');
+ if(document.querySelector('.net-setup-exit'))return network.click('openDisconnected');
  if(s.screen==='server-order')return go('connection');
  if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');
  if(['server-choice','setup','lan'].includes(s.screen))return $('.net-intro .net-footer .net-quiet').click();

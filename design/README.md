@@ -38,7 +38,7 @@
 
 [Mac UI review](macos/UI-review.html) · [Developer findings](macos/UI-review-2026-12-21.md) · [Mac components](macos/README.md#approved-mac-components) · [Attach files](macos/README.md#attaching-files-on-mac) · [Save attachments](macos/README.md#saving-attachments) · [Mac backups](macos/README.md#mac-backups) · [App icon](macos/README.md#mac-app-icon)
 
-Open the [interactive Mac prototype](MagHop-macOS.html), [browse 157 screens and 628 PNGs](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
+Open the [interactive Mac prototype](MagHop-macOS.html), [browse 159 screens and 636 PNGs](macos/Boards.html) or inspect the [desktop design system](macos/Boards.html#system). The [Mac handoff](macos/README.md) defines window behavior, keyboard commands, accessibility, performance targets and the [SwiftUI reference](macos/MagHopMacKit.swift). Each screen has a PNG for Pop and Glass in Light and Dark. See [Chats sync on Mac](macos/README.md#chats-sync-on-mac) for the [checking](MagHop-macOS.html?screen=checking) and [receiving](MagHop-macOS.html?screen=offline) states. These are design proposals for macOS 26. The app target is unchanged.
 
 ## iOS
 
@@ -60,7 +60,7 @@ Open the [interactive Duo prototype](MagHop-iPhone-Duo.html?screen=open&theme=po
 
 ## iPadOS
 
-Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 178 screens and 712 PNGs](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
+Open the [interactive iPad prototype](MagHop-iPadOS.html), [browse 180 screens and 720 PNGs](ipad/Boards.html) or try the [adaptive design system](ipad/Boards.html#system). The [iPad handoff](ipad/README.md) covers touch, keyboard, window resizing, [Chats sync](ipad/README.md#chats-sync-on-ipad), accessibility and the [SwiftUI example](ipad/MagHopPadKit.swift). Each screen has Pop and Glass boards in Light and Dark. Keep the iOS behavior below wherever the tablet does not specify a change.
 
 ## Product name
 
@@ -212,7 +212,7 @@ The HTML is the editable source of truth. These PNGs are exports from the same p
 | Notification previews | Name and message, Name only, No preview, large text and sample alert | [Light](mockups/mvp-notification-previews-light.png) | [Dark](mockups/mvp-notification-previews-dark.png) | [Light](mockups/glass/mvp-notification-previews-light.png) | [Dark](mockups/glass/mvp-notification-previews-dark.png) |
 | Launch variants | With name and Symbol only, in that order | [Light](mockups/mvp-launch-variants-light.png) | [Dark](mockups/mvp-launch-variants-dark.png) | [Light](mockups/glass/mvp-launch-variants-light.png) | [Dark](mockups/glass/mvp-launch-variants-dark.png) |
 | First launch | Launch end frame, public name, server choice and custom server | [Light](mockups/mvp-start-light.png) | [Dark](mockups/mvp-start-dark.png) | [Light](mockups/glass/mvp-start-light.png) | [Dark](mockups/glass/mvp-start-dark.png) |
-| Connection | Connected, zero peers, reconnecting, first attempt failed, local access off | [Light](mockups/mvp-link-light.png) | [Dark](mockups/mvp-link-dark.png) | [Light](mockups/glass/mvp-link-light.png) | [Dark](mockups/glass/mvp-link-dark.png) |
+| Connection | Connected, zero peers, reconnecting, first setup with Server unreachable or Local access off | [Light](mockups/mvp-link-light.png) | [Dark](mockups/mvp-link-dark.png) | [Light](mockups/glass/mvp-link-light.png) | [Dark](mockups/glass/mvp-link-dark.png) |
 | [Connection with TCP and Bluetooth](MagHop-iOS.html?sheet=mvp-connection-radio) | Both connected, add a radio, radio disconnected, radio only | [Light](mockups/mvp-connection-radio-light.png) | [Dark](mockups/mvp-connection-radio-dark.png) | [Light](mockups/glass/mvp-connection-radio-light.png) | [Dark](mockups/glass/mvp-connection-radio-dark.png) |
 | Manual announce | Chats long press, Connection menu, request feedback, offline | [Light](mockups/mvp-manual-announce-light.png) | [Dark](mockups/mvp-manual-announce-dark.png) | [Light](mockups/glass/mvp-manual-announce-light.png) | [Dark](mockups/glass/mvp-manual-announce-dark.png) |
 | [Jump to latest message](MagHop-iOS.html?sheet=mvp-jump-latest) | Earlier messages, new arrivals, bottom reached | [Light](mockups/mvp-jump-latest-light.png) | [Dark](mockups/mvp-jump-latest-dark.png) | [Light](mockups/glass/mvp-jump-latest-light.png) | [Dark](mockups/glass/mvp-jump-latest-dark.png) |
@@ -1717,6 +1717,19 @@ Enable **Connect** or **Add server** when all fields are valid, including a blan
 Let iOS or iPadOS present the system alert if required. Keep `NSLocalNetworkUsageDescription`. Skip any intermediate permission screen or extra confirmation. The HTML demo simulates a successful connection. It never requests access. Mac keeps its [local network explanation](MagHop-macOS.html?screen=lan).
 
 Show [Local access off](MagHop-iOS.html?screen=mvp-denied#library) only on confirmed denial. Offer **Open Settings** and **Choose another server**, preserve the draft and recheck when the app returns to the foreground. An ordinary timeout leads to [Server unreachable](MagHop-iOS.html?screen=mvp-unreachable#library). On a physical device, exercise first access, allow, deny, return from Settings and repeat access. The simulator cannot verify this alert. [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+
+### Finish setup without a connection · MH-032
+
+For the version after 1.1.0, use **Open chats** as the last quiet action on the final Connection step. Its visibility depends on being in first setup, even when a newly added server elsewhere has never connected. Keep both recovery actions in place. At larger text sizes let the controls grow and scroll together. Keep the full labels and VoiceOver order.
+
+| First setup | iPhone | iPad | Mac |
+| --- | --- | --- | --- |
+| Server unreachable | [Try again or edit](MagHop-iOS.html?screen=mvp-unreachable#library) | [Try again or edit](MagHop-iPadOS.html?screen=setup-unreachable) | [Try again or edit](MagHop-macOS.html?screen=setup-unreachable) |
+| Local access off | [Open Settings or choose another server](MagHop-iOS.html?screen=mvp-denied#library) | [Open Settings or choose another server](MagHop-iPadOS.html?screen=setup-denied) | [Open System Settings or choose another server](MagHop-macOS.html?screen=setup-denied) |
+
+**Open chats** finishes setup once. Keep the identity, server and retry schedule. Show **Disconnected** in Chats while no route works. An ordinary timeout keeps its scheduled retries. For confirmed local access denial recheck when the app returns and retry that connection only once access is available. Other eligible routes continue as usual. Tapping **Disconnected** reopens the specific issue with the two recovery actions. Back or closing the window returns to Chats. Never repeat first setup on relaunch.
+
+**iPad profile.** Use the [Profile board](MagHop-iPadOS.html?screen=profile) in this version. At regular width, group sharing controls under **Sharing** below the status panel. Keep the compact iPhone arrangement in narrow windows and preserve the draft and sharing choices across resizing.
 
 ## Evidence and accessibility
 

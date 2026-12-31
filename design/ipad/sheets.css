@@ -336,3 +336,16 @@
   #app .ni-sheet footer { padding:16px 18px 20px }
   #app .pref-window .ni-settings .pref-row:first-child { flex-wrap:wrap; gap:4px }
 }
+
+/* One scroll surface for setup errors, the two recovery actions and the first-run exit. */
+#app .net-intro.net-recovery .net-header { display:grid; min-height:54px }
+#app .net-recovery .net-body { padding-top:8px }
+#app .net-recovery .net-footer { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
+#app .net-recovery .net-footer button { min-height:48px; white-space:normal; max-width:100% }
+#app .net-recovery .net-setup-exit { margin-top:6px }
+#app .net-recovery .net-aside { text-align:end; max-width:40% }
+#app[data-large] .net-recovery :is(button,.net-description,.net-meta strong,.net-aside) { font-size:21px }
+#app[data-large] .net-recovery .net-row { flex-wrap:wrap }
+#app[data-large] .net-recovery .net-aside { max-width:100% }
+#app[data-stack] .profile-sharing .pref-group-title { display:none }
+#app[data-stack] .profile-sharing .pref-row { flex-wrap:wrap; padding-block:8px }
