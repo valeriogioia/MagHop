@@ -134,7 +134,6 @@ struct StepScreen<Content: View>: View {
     /// A status line right above the title, such as "Identity imported".
     var badge: AnyView?
     @ViewBuilder let content: () -> Content
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Creates a step screen.
@@ -235,9 +234,34 @@ struct StepScreen<Content: View>: View {
             }
             .padding(.horizontal, MagHopStyle.screenInset)
             .padding(.vertical, 8)
-            // Opaque with Reduce Transparency.
-            .background(MagHopSurface.background.opacity(reduceTransparency ? 1 : 0.94))
+            .bottomActionsBackground()
         }
+    }
+}
+
+extension View {
+    /// The page color behind actions that stay at the bottom of a scrolling page.
+    func bottomActionsBackground() -> some View {
+        modifier(BottomActionsBackground())
+    }
+}
+
+/// Lets the page show through a little, but not with Reduce Transparency, and not at accessibility
+/// sizes, where the actions cover much of the page and large text behind them is hard to tell apart.
+struct BottomActionsBackground: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The opacity of the page color for the two settings.
+    static func opacity(reducesTransparency: Bool, typeSize: DynamicTypeSize) -> Double {
+        reducesTransparency || typeSize.isAccessibilitySize ? 1 : 0.94
+    }
+
+    /// The content over the page color.
+    func body(content: Content) -> some View {
+        content.background(
+            MagHopSurface.background.opacity(Self.opacity(reducesTransparency: reduceTransparency, typeSize: typeSize))
+        )
     }
 }
 

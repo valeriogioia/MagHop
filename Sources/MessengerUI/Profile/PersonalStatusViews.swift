@@ -71,7 +71,6 @@ struct PersonalStatusEditor: View {
     @ViewState private var width: CGFloat = 0
     @Environment(\.isDuo) private var isDuo
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     /// Creates the editor of an open draft.
     init(model: MessengerModel, editing: PersonalStatusEditing) {
@@ -195,8 +194,7 @@ struct PersonalStatusEditor: View {
                     .accessibilityHint(draft.saveDescription)
                     .padding(.horizontal, MagHopStyle.screenInset)
                     .padding(.vertical, 8)
-                    // Opaque with Reduce Transparency.
-                    .background(MagHopSurface.background.opacity(reduceTransparency ? 1 : 0.94))
+                    .bottomActionsBackground()
             }
         }
         .scrollDismissesKeyboard(.interactively)

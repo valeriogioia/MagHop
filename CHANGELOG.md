@@ -14,7 +14,7 @@
   window changes its size or the iPad turns. When you change or clear a public status, it tells you how
   long the old one may stay visible.
 - With very large text, or with **Reduce Transparency**, the page no longer shows through behind the
-  buttons at the end of **Connection**.
+  buttons at the bottom of **Connection**, the status editor and the first setup.
 - When the first server does not answer, or local network access is off, the setup now has **Open chats**
   too. Before, you had to close the app and open it again to get to your chats. MagHop goes on trying to
   connect.

@@ -51,8 +51,6 @@ struct ConnectionOverviewView: View {
     /// How the list shares iPhone Duo with the choice of a peer; nil on every other device.
     @Environment(\.activePeerSplit) private var split
     @Environment(\.pushRoute) private var pushRoute
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     /// Creates the screen for the app model.
     ///
@@ -191,15 +189,9 @@ struct ConnectionOverviewView: View {
                 actions(for: phase)
                     .padding(.horizontal, MagHopStyle.screenInset)
                     .padding(.vertical, 8)
-                    .background(MagHopSurface.background.opacity(hasOpaqueActions ? 1 : 0.94))
+                    .bottomActionsBackground()
             }
         }
-    }
-
-    /// Whether nothing shows through behind the actions at the end: with Reduce Transparency, and at
-    /// accessibility sizes, where they cover much of the page.
-    private var hasOpaqueActions: Bool {
-        reduceTransparency || typeSize.isAccessibilitySize
     }
 
     /// Whether the actions at the end do more than open the chats, which Back does on iPhone Duo.
