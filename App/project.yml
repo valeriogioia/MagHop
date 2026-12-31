@@ -52,6 +52,8 @@ targets:
         NSPhotoLibraryAddUsageDescription: Save photos and videos from your chats to your library.
         NSMicrophoneUsageDescription: Record a voice note, or the sound of a video, for this chat.
         NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
+        # A LoRa radio over Bluetooth (BluetoothRadios in RNSKit). Asked only when one is searched for.
+        NSBluetoothAlwaysUsageDescription: Connect to your LoRa radio over Bluetooth.
         # Voice note transcription on this device (RM-088); SpeechAnalyzer, never a server.
         NSSpeechRecognitionUsageDescription: Turn voice notes into text on this device. Your audio and transcripts stay here.
         # Settings → App lock → Unlock with Face ID (AppLockController in MessengerCore).
@@ -143,6 +145,8 @@ targets:
         NSHumanReadableCopyright: Copyright © 2026 Valerio Gioia
         NSMicrophoneUsageDescription: Record voice notes on this Mac. MagHop uses the microphone only while you record.
         NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
+        # A LoRa radio over Bluetooth (BluetoothRadios in RNSKit). Asked only when one is searched for.
+        NSBluetoothAlwaysUsageDescription: Connect to your LoRa radio over Bluetooth.
         NSSpeechRecognitionUsageDescription: Turn voice notes into text on this Mac. Your audio and transcripts stay here.
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.valeriogioia.maghop.identity-backup

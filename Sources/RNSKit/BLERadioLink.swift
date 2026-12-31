@@ -42,8 +42,9 @@ public struct BLERadioLink: Sendable {
         case discover
         /// Ask for the notifications.
         case subscribe
-        /// Write one piece to the write characteristic.
-        case write(Data, withResponse: Bool)
+        /// Write one piece to the write characteristic, with a response: the next one waits for it, so
+        /// the radio never gets more than it takes.
+        case write(Data)
         /// Disconnect, or give up connecting.
         case disconnect
         /// Pass this on to the owner of the transport.
@@ -67,21 +68,6 @@ public struct BLERadioLink: Sendable {
         case other(String?)
     }
 
-    /// How the write characteristic takes bytes. Both come from the connection, never from a guess.
-    public struct WriteLimits: Sendable, Equatable {
-        /// Most bytes of one write that fit into one packet of this connection.
-        public let maximumLength: Int
-        /// Whether the radio confirms each write.
-        public let withResponse: Bool
-
-        /// Creates the limits. In CoreBluetooth the length is that for writes *without* a response in
-        /// both cases: the one with a response counts long writes, which come in several packets.
-        public init(maximumLength: Int, withResponse: Bool) {
-            self.maximumLength = maximumLength
-            self.withResponse = withResponse
-        }
-    }
-
     /// Where the link is.
     public enum State: Sendable, Equatable {
         case waitingForBluetooth
@@ -103,7 +89,7 @@ public struct BLERadioLink: Sendable {
     /// Where the link is.
     public private(set) var state = State.waitingForBluetooth
     private var stepStartedAt = Date.distantPast
-    private var limits: WriteLimits?
+    private var maximumWriteLength: Int?
     private var pending = Data()
     private var isWriting = false
     private var retries = 0
@@ -128,11 +114,14 @@ public struct BLERadioLink: Sendable {
         return enter(.discovering, [.discover], at: now)
     }
 
-    /// The search for the service ended. Nil limits mean that something is missing.
-    public mutating func discovered(_ limits: WriteLimits?, at now: Date) -> [Action] {
+    /// The search for the service ended.
+    ///
+    /// - Parameter maximumWriteLength: Most bytes of one write that fit into one packet of this
+    ///   connection, as the system says it, never a guess. Nil when something is missing.
+    public mutating func discovered(maximumWriteLength: Int?, at now: Date) -> [Action] {
         guard state == .discovering else { return [] }
-        guard let limits, limits.maximumLength > 0 else { return end(.notARadio) }
-        self.limits = limits
+        guard let maximumWriteLength, maximumWriteLength > 0 else { return end(.notARadio) }
+        self.maximumWriteLength = maximumWriteLength
         return enter(.subscribing, [.subscribe], at: now)
     }
 
@@ -140,10 +129,10 @@ public struct BLERadioLink: Sendable {
     public mutating func subscribed(error: LinkError? = nil, at now: Date) -> [Action] {
         guard state == .subscribing else { return [] }
         if let error { return failed(error, isConnected: true, at: now) }
-        return enter(.pairing, [.write(Data([KISS.frameEnd]), withResponse: true)], at: now)
+        return enter(.pairing, [.write(Data([KISS.frameEnd]))], at: now)
     }
 
-    /// The last write is through: the radio confirmed it, or the system has room for the next one.
+    /// The radio confirmed the last write, or refused it.
     public mutating func written(error: LinkError? = nil, at now: Date) -> [Action] {
         switch state {
         case .pairing:
@@ -174,6 +163,16 @@ public struct BLERadioLink: Sendable {
         case .settling, .retrying: return enter(.connecting, [.connect], at: now)
         default: return failed(error ?? .other(nil), isConnected: false, at: now)
         }
+    }
+
+    /// The system does not know the radio (any more).
+    public mutating func missing() -> [Action] {
+        end(.unreachable(nil))
+    }
+
+    /// The owner does not take the bytes that arrive.
+    public mutating func overflowed() -> [Action] {
+        end(.overflow)
     }
 
     /// Runs the timers. A connection that is not there yet has no time limit.
@@ -222,12 +221,12 @@ public struct BLERadioLink: Sendable {
 
     /// Writes the next piece, one at a time, or ends a closing link when none is left.
     private mutating func writeNext() -> [Action] {
-        guard !isWriting, let limits else { return [] }
+        guard !isWriting, let maximumWriteLength else { return [] }
         guard !pending.isEmpty else { return state == .closing ? end(nil) : [] }
-        let piece = Data(pending.prefix(limits.maximumLength))
+        let piece = Data(pending.prefix(maximumWriteLength))
         pending = Data(pending.dropFirst(piece.count))
         isWriting = true
-        return [.write(piece, withResponse: limits.withResponse)]
+        return [.write(piece)]
     }
 
     /// Reacts to an error: tries again while the link never opened, unless the pairing is the reason.

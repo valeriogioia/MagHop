@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
+import CoreBluetooth
 import Foundation
 @testable import RNSKit
 import Testing
@@ -9,15 +10,14 @@ import Testing
 @Suite("Radio over Bluetooth, rules")
 struct BLERadioLinkTests {
     private static let start = Date(timeIntervalSince1970: 1_800_000_000)
-    private static let limits = BLERadioLink.WriteLimits(maximumLength: 20, withResponse: true)
-    private static let probe = BLERadioLink.Action.write(Data([0xC0]), withResponse: true)
+    private static let probe = BLERadioLink.Action.write(Data([0xC0]))
 
     /// A link whose first write is on its way.
     private func pairingLink() -> BLERadioLink {
         var link = BLERadioLink()
         #expect(link.availability(.on, at: Self.start) == [.connect])
         #expect(link.connected(at: Self.start) == [.discover])
-        #expect(link.discovered(Self.limits, at: Self.start) == [.subscribe])
+        #expect(link.discovered(maximumWriteLength: 20, at: Self.start) == [.subscribe])
         #expect(link.subscribed(at: Self.start) == [Self.probe])
         return link
     }
@@ -47,7 +47,7 @@ struct BLERadioLinkTests {
         #expect(link.state == .settling)
         #expect(link.disconnected(at: Self.start + 32) == [.connect])
         #expect(link.connected(at: Self.start + 33) == [.discover])
-        #expect(link.discovered(Self.limits, at: Self.start + 33) == [.subscribe])
+        #expect(link.discovered(maximumWriteLength: 20, at: Self.start + 33) == [.subscribe])
         #expect(link.subscribed(at: Self.start + 33) == [Self.probe])
         #expect(link.written(at: Self.start + 33.1) == [.report(.opened)])
     }
@@ -85,7 +85,7 @@ struct BLERadioLinkTests {
         link = BLERadioLink()
         _ = link.availability(.on, at: Self.start)
         _ = link.connected(at: Self.start)
-        _ = link.discovered(Self.limits, at: Self.start)
+        _ = link.discovered(maximumWriteLength: 20, at: Self.start)
         #expect(link.subscribed(error: .other("busy"), at: Self.start) == [.disconnect])
         #expect(link.disconnected(at: Self.start) == [.connect])
     }
@@ -94,10 +94,10 @@ struct BLERadioLinkTests {
     func pieces() {
         var link = openLink()
         let bytes = Data((0 ..< 45).map { UInt8($0) })
-        #expect(link.write(bytes) == [.write(Data(bytes[0 ..< 20]), withResponse: true)])
+        #expect(link.write(bytes) == [.write(Data(bytes[0 ..< 20]))])
         #expect(link.write(Data([99])).isEmpty)
-        #expect(link.written(at: Self.start) == [.write(Data(bytes[20 ..< 40]), withResponse: true)])
-        #expect(link.written(at: Self.start) == [.write(Data(bytes[40 ..< 45]) + [99], withResponse: true)])
+        #expect(link.written(at: Self.start) == [.write(Data(bytes[20 ..< 40]))])
+        #expect(link.written(at: Self.start) == [.write(Data(bytes[40 ..< 45]) + [99])])
         #expect(link.written(at: Self.start).isEmpty)
         #expect(link.write(Data(count: 9000)) == [.disconnect, .report(.closed(.overflow))])
     }
@@ -107,7 +107,7 @@ struct BLERadioLinkTests {
         var link = openLink()
         _ = link.write(Data(count: 30))
         #expect(link.close(at: Self.start).isEmpty)
-        #expect(link.written(at: Self.start) == [.write(Data(count: 10), withResponse: true)])
+        #expect(link.written(at: Self.start) == [.write(Data(count: 10))])
         #expect(link.written(at: Self.start) == [.disconnect, .report(.closed(nil))])
         link = openLink()
         _ = link.write(Data(count: 30))
@@ -128,6 +128,31 @@ struct BLERadioLinkTests {
         // A radio that is off may take as long as it wants.
         #expect(link.tick(at: Self.start + 3600).isEmpty)
         _ = link.connected(at: Self.start)
-        #expect(link.discovered(nil, at: Self.start) == [.disconnect, .report(.closed(.notARadio))])
+        #expect(link.discovered(maximumWriteLength: nil, at: Self.start) == [.disconnect, .report(.closed(.notARadio))])
+    }
+
+    /// A radio the system does not know, and bytes nobody takes, end the link with their reason.
+    @Test func endsWhenTheCallerCannotGoOn() {
+        var unknown = BLERadioLink()
+        _ = unknown.availability(.on, at: Self.start)
+        #expect(unknown.missing() == [.disconnect, .report(.closed(.unreachable(nil)))])
+        #expect(unknown.missing().isEmpty)
+        var full = BLERadioLink()
+        _ = full.availability(.on, at: Self.start)
+        #expect(full.overflowed() == [.disconnect, .report(.closed(.overflow))])
+    }
+
+    /// The errors of CoreBluetooth that mean a wrong code or a forgotten pairing are told apart.
+    @Test func readsSystemErrors() {
+        #expect(BluetoothRadios.linkError(nil) == nil)
+        #expect(BluetoothRadios.linkError(CBATTError(.insufficientAuthentication)) == .authentication)
+        #expect(BluetoothRadios.linkError(CBATTError(.insufficientEncryption)) == .authentication)
+        #expect(BluetoothRadios.linkError(CBError(.peerRemovedPairingInformation)) == .pairingRemoved)
+        for error in [CBError(.connectionTimeout) as any Error, CBATTError(.unlikelyError)] {
+            guard case .other = BluetoothRadios.linkError(error) else {
+                Issue.record("\(error) is no pairing error")
+                continue
+            }
+        }
     }
 }
