@@ -29,8 +29,9 @@ import UserNotifications
 @MainActor
 public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     /// Identifier of the Background App Refresh task (also listed in the app's Info.plist under
-    /// `BGTaskSchedulerPermittedIdentifiers`).
-    public static let refreshTaskIdentifier = "com.valeriogioia.maghop.refresh"
+    /// `BGTaskSchedulerPermittedIdentifiers`). It follows the bundle identifier, so that a trial build
+    /// beside MagHop has its own.
+    public static let refreshTaskIdentifier = (Bundle.main.bundleIdentifier ?? "com.valeriogioia.maghop") + ".refresh"
     /// Earliest time between leaving the app and the next refresh.
     public static let refreshInterval: TimeInterval = 15 * 60
     /// Delay between sending a message and the permission prompt, so the message shows first.

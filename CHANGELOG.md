@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- While MagHop looks for a contact, the line below a message no longer changes for a moment to say that the
+  attempt is over, just before the next one starts. It could happen when a search ended at the wrong
+  moment, and again and again in the first minute after a change of the network, for example from Wi-Fi to
+  mobile data.
+
 ## 1.1.0 - 2026-12-31
 
 - A contact without a photo has the same avatar color everywhere, the one it has in Chats. Before, in the
