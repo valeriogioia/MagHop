@@ -221,6 +221,23 @@ struct EngineRadioTests {
         await harness.finish()
     }
 
+    /// A server that does not find the recipient within ten seconds gets help from the radio, and the
+    /// answer brings the text there.
+    @Test func searchesBesideTheServer() async throws {
+        let harness = try await Harness.start(server: true)
+        await harness.send(UUID())
+        await harness.pass(8)
+        #expect(harness.searches == 0)
+        await harness.pass(6)
+        #expect(await eventually { harness.searches == 1 })
+        await harness.pass(20)
+        #expect(harness.searches == 1)
+        #expect(harness.texts == 0)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { harness.texts == 1 })
+        await harness.finish()
+    }
+
     /// With the hour used up a text stays in the queue of the radio and goes when there is room.
     @Test func waitsForAirtime() async throws {
         var budget = RadioBudget()

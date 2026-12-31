@@ -49,6 +49,8 @@ struct EngineRadio {
     var departures: [Data: (message: UUID, copy: UUID, leavesAt: Date?)] = [:]
     var patience: [Data: RadioPatience] = [:]
     var searches: [Data: Search] = [:]
+    /// Since when a text waits for somebody that neither the servers nor the radio know.
+    var unknownSince: [Data: Date] = [:]
     /// How often each of the latest messages was confirmed by radio, by message hash.
     var confirmations: [Data: Int] = [:]
     var confirmationOrder: [Data] = []
@@ -91,6 +93,8 @@ extension EngineCore {
     /// Seconds without a server before texts go by radio: a connection that comes back at once, or
     /// the first one after the start, still carries them.
     static let radioServerGrace: TimeInterval = 10
+    /// Seconds the servers have to find a recipient before the radio asks too.
+    static let radioSearchDelay: TimeInterval = 10
     /// Bytes of an explicit delivery proof, the longer kind.
     static let radioProofLength = 115
     /// Texts, contacts and confirmations remembered.
@@ -332,7 +336,9 @@ extension EngineCore {
         radio?.withoutServerSince = canWrite ? nil : since ?? time
         for id in outboundOrder where isOnRadio(id) { tickRadioText(id, at: time) }
         offerToRadio()
-        for (destination, search) in radio?.searches ?? [:] where time >= search.nextAt {
+        let missing = missingBesideServers(at: time)
+        for destination in missing { searchByRadio(destination) }
+        for (destination, search) in radio?.searches ?? [:] where time >= search.nextAt && !missing.contains(destination) {
             if outbound.values.contains(where: { $0.destination == destination && isOnRadio($0.id) }) {
                 searchByRadio(destination)
             } else {
@@ -340,6 +346,23 @@ extension EngineCore {
             }
         }
         announceByRadio(at: time)
+    }
+
+    /// The recipients of waiting texts that the connected servers did not find within
+    /// `radioSearchDelay`, so that the radio asks for them too.
+    private func missingBesideServers(at time: Date) -> Set<Data> {
+        guard canWrite else {
+            radio?.unknownSince = [:]
+            return []
+        }
+        let unknown = Set(outbound.values.filter { message in
+            message.stage == .direct && message.leavesRelayCopy && fitsOnePacket(message) && !isOnRadio(message.id)
+                && router.path(to: message.destination, at: time) == nil
+        }.map(\.destination)).filter { radio?.router.path(to: $0, at: time) == nil }
+        let earlier = radio?.unknownSince ?? [:]
+        let since = Dictionary(uniqueKeysWithValues: unknown.map { ($0, earlier[$0] ?? time) })
+        radio?.unknownSince = since
+        return unknown.filter { since[$0].map { time.timeIntervalSince($0) >= Self.radioSearchDelay } ?? false }
     }
 
     /// Sends the next copy of a text whose confirmation did not come, or ends its way by radio.
@@ -513,8 +536,17 @@ extension EngineCore {
         radio?.searches[destination] = nil
         for id in outboundOrder where outbound[id]?.destination == destination {
             guard let text = radio?.texts[id] else {
-                // One from before a restart does not wait any longer.
-                if !canWrite, case .retryWait? = outbound[id]?.phase { outbound[id]?.resumesOnRoute = false }
+                guard let message = outbound[id] else { continue }
+                switch message.phase {
+                case .retryWait where !canWrite:
+                    // One from before a restart does not wait any longer.
+                    outbound[id]?.resumesOnRoute = false
+                case .waitingForPath where goesByRadio(message), .retryWait where goesByRadio(message):
+                    // The servers did not find the recipient, and the radio did.
+                    outbound[id]?.phase = .queued
+                    advance(id)
+                default: break
+                }
                 continue
             }
             if text.isExhausted, !canWrite {
