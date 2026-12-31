@@ -18,6 +18,8 @@ struct ReadingPosition: Equatable {
     var offset: CGFloat = 0
     /// The height of the message when it was measured; 0 when unknown.
     var height: CGFloat = 0
+    /// Whether the message goes to the middle, as an opened search result does.
+    var isCentered = false
 
     /// The offset that keeps the same words at the top when the message is now `newHeight` tall:
     /// a message cut by the header keeps the share that was hidden, any other its distance.
@@ -68,6 +70,13 @@ final class ConversationReading {
     /// Whether a new width, or the latest message in its new place, is being laid out: the
     /// position waits, and nothing counts as seen.
     private(set) var isHeld = false
+    /// Since when the conversation is on its way to where it opens: the scroll arrives only once the
+    /// rows are built, and what is on screen before that was never read. nil once it arrived.
+    private var opensSince: Date?
+    /// Whether the visible part last reported shows the place where the conversation opens.
+    private(set) var showsOpening = false
+    /// How many rows and visible parts were reported: it grows only while the device lays out.
+    private(set) var reports = 0
     /// The rows built, by scroll id, in the content.
     private var rows: [AnyHashable: CGRect] = [:]
     /// The visible part last reported.
@@ -93,6 +102,7 @@ final class ConversationReading {
     ///
     /// - Returns: true when its width starts a hold, which the caller ends with `release`.
     func place(_ id: AnyHashable, at frame: CGRect) -> Bool {
+        reports += 1
         let previous = rows.updateValue(frame, forKey: id)
         guard let previous, abs(previous.width - frame.width) > 0.5, !isHeld else {
             update()
@@ -115,6 +125,7 @@ final class ConversationReading {
         // A view on its way in or out has no size: nothing is read there.
         guard new.width > 0, new.height > 0 else { return false }
         viewport = new
+        reports += 1
         // The latest message moves the end away before its row has a height, so the reader's
         // place is the one before.
         if let previous, abs(previous.width - new.width) > 0.5 || previous.hasLatest != new.hasLatest {
@@ -122,6 +133,28 @@ final class ConversationReading {
         }
         update()
         return false
+    }
+
+    /// Whether the conversation is on its way to where it opens: for a second, while its rows settle,
+    /// and on a busy device until it shows that place, however long that takes, or until `arrive`.
+    var isOpening: Bool {
+        guard let opensSince else { return false }
+        return !showsOpening || Date().timeIntervalSince(opensSince) < 1
+    }
+
+    /// Records where the conversation opens, before its scroll arrives. This stays the position until
+    /// it arrived, or until the reader takes over (`arrive`).
+    func open(at opening: ReadingPosition) {
+        position = opening
+        showsOpening = false
+        opensSince = Date()
+    }
+
+    /// Ends the opening, because it arrived, cannot arrive, or the reader scrolls: the position is
+    /// what is on screen.
+    func arrive() {
+        opensSince = nil
+        update()
     }
 
     /// Ends a hold: positions are followed again from what is on screen.
@@ -137,9 +170,31 @@ final class ConversationReading {
         return true
     }
 
+    /// Whether the visible part shows a position. A conversation without rows is at its end too, and
+    /// is still reported like that when its first rows come: the end counts only with every row above it.
+    /// A position that was read before, in another layout, counts only with the same words at the top,
+    /// as far as the conversation goes: a first scroll knows no height yet and shows the message whole.
+    private func shows(_ position: ReadingPosition, in viewport: Viewport) -> Bool {
+        guard position.isNearBottom else {
+            guard let row = rows[position.id] else { return false }
+            guard row.maxY > viewport.top, row.minY < viewport.top + viewport.height else { return false }
+            let miss = row.minY - viewport.top - position.offset(forHeight: row.height)
+            // The end of the conversation stops a message that belongs further up, its start one further down.
+            return position.height == 0 || abs(miss) <= 4
+                || miss > 0 && viewport.distanceToEnd <= 1 || miss < 0 && viewport.top <= 1
+        }
+        let end = viewport.top + viewport.height + viewport.distanceToEnd
+        return !isAwayFromEnd && !rows.isEmpty && rows.values.allSatisfy { $0.maxY <= end + 1 }
+    }
+
     /// Reads the position from the rows and the visible part.
     private func update() {
-        guard !isHeld, let viewport else { return }
+        guard let viewport else { return }
+        if opensSince != nil, let position {
+            showsOpening = shows(position, in: viewport)
+        }
+        guard !isHeld, !isOpening else { return }
+        opensSince = nil
         var first: (key: AnyHashable, value: CGRect)?
         for row in rows where row.value.maxY > viewport.top + 0.5 && row.value.minY < first?.value.minY ?? .infinity {
             first = row

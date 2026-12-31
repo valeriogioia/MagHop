@@ -36,6 +36,9 @@
   mobile data.
 - iPad: in a small window, the menu of the topmost message opens below the buttons of the window. Before,
   they covered a part of its first emoji.
+- iPad: a chat keeps its place when the window becomes wider or narrower and the list of chats comes or
+  goes. Before, reading older messages in a narrow window, the chat jumped to its end when the window
+  became wider. When the width changed just as a chat opened, it could also land near its beginning.
 
 ## 1.1.0 - 2026-12-31
 

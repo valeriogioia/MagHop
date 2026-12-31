@@ -249,6 +249,9 @@ final class ConversationAnchors {
     private var anchors: [Data: Anchor] = [:]
     /// The conversations to reopen at their anchor once, with when the layout changed.
     private var armed: [Data: Date] = [:]
+    /// The view that opened each conversation last and is still on screen, with whether it stood
+    /// beside Chats.
+    private var openings: [Data: (view: ObjectIdentifier, isSplit: Bool)] = [:]
     /// How long an armed restore waits for the rebuilt conversation; a later opening, such
     /// as a tap in Chats, opens as usual.
     private static let restoreWindow: TimeInterval = 2
@@ -262,6 +265,25 @@ final class ConversationAnchors {
     func armRestore(for destination: Data) {
         guard anchors[destination] != nil else { return }
         armed[destination] = Date()
+    }
+
+    /// Opens a conversation in a view, beside Chats or not.
+    ///
+    /// The new layout can build its conversation before it arms the restore. So a conversation that is
+    /// still on screen in the other layout reopens where it is read, too.
+    ///
+    /// - Returns: The anchor to restore; nil opens as usual.
+    func open(_ destination: Data, in view: AnyObject, isSplit: Bool) -> Anchor? {
+        let isRebuilt = openings[destination].map { $0.isSplit != isSplit } ?? false
+        openings[destination] = (ObjectIdentifier(view), isSplit)
+        return takeRestore(for: destination) ?? (isRebuilt ? anchors[destination] : nil)
+    }
+
+    /// Forgets that a view has its conversation on screen, unless another one opened it since.
+    func close(_ destination: Data, in view: AnyObject) {
+        if openings[destination]?.view == ObjectIdentifier(view) {
+            openings[destination] = nil
+        }
     }
 
     /// The anchor to restore when the conversation opens, consumed once; nil opens as usual.

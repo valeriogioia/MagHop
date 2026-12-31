@@ -273,20 +273,30 @@ struct DuoLookTests {
         window.isReleasedWhenClosed = false
         // The reading position misses the reports near the end, up to and including the first one at
         // the end: the chat stands there and keeps an older place, as on a busy Mac.
-        var isLosing = losesReport, lost = 0
+        var isLosing = losesReport, lost = 0, distanceToEnd = CGFloat.infinity
         window.contentView = NSHostingView(
             rootView: Seated(model: model, destination: peer, keyboard: keyboard, anchors: anchors)
                 .environment(\.takesReadingReport) { viewport in
+                    distanceToEnd = viewport.distanceToEnd
                     guard isLosing, viewport.distanceToEnd <= 1900 else { return true }
                     lost += 1
-                    isLosing = viewport.distanceToEnd > 12.5
+                    isLosing = !ConversationViewport.endDistances.contains(viewport.distanceToEnd)
                     return false
                 }
         )
         defer { window.contentView = nil }
-        for _ in 0..<50 where isAtEnd != true { try await Task.sleep(for: .milliseconds(100)) }
-        #expect(isAtEnd == true)
+        // The end is the position from the start; the chat arrives there once the rows are built,
+        // which takes long while other tests hold the main actor.
+        for _ in 0..<600 where !ConversationViewport.endDistances.contains(distanceToEnd) || isLosing {
+            // nil until the opening starts.
+            #expect(isAtEnd != false)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(ConversationViewport.endDistances.contains(distanceToEnd) && isAtEnd == true)
         #expect(!isLosing && (lost > 0) == losesReport)
+        // A chat that opens keeps its place for a second at least; a lost report counts after that.
+        try await Task.sleep(for: .milliseconds(1_500))
+        #expect(isAtEnd == true)
 
         for isOpen in [true, false, true] {
             keyboard.isOpen = isOpen

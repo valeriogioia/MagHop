@@ -132,6 +132,25 @@ struct WindowLayoutTests {
         #expect(anchors.takeRestore(for: maya) == nil)
     }
 
+    /// The new layout can open the conversation before it arms the restore, while the old view is on screen.
+    @MainActor
+    @Test func anchorsRestoreInTheOtherLayout() {
+        let anchors = ConversationAnchors(), stacked = ConversationReading(), beside = ConversationReading()
+        let anchor = ConversationAnchors.Anchor(id: AnyHashable(UUID()), isNearBottom: false)
+        #expect(anchors.open(maya, in: stacked, isSplit: false) == nil)
+        anchors.record(anchor, for: maya)
+        // The same layout builds it again: it opens as usual.
+        #expect(anchors.open(maya, in: stacked, isSplit: false) == nil)
+        #expect(anchors.open(luca, in: beside, isSplit: true) == nil)
+        #expect(anchors.open(maya, in: beside, isSplit: true) == anchor)
+        // The old view goes only now; the new one is still on screen.
+        anchors.close(maya, in: stacked)
+        #expect(anchors.open(maya, in: stacked, isSplit: false) == anchor)
+        // Closed, and opened later in the other layout: as usual.
+        anchors.close(maya, in: stacked)
+        #expect(anchors.open(maya, in: beside, isSplit: true) == nil)
+    }
+
     /// Connection opened from the contact's Delivery path is pushed there: a second sheet would
     /// open behind the contact sheet.
     @Test func connectionFromContactDetailsStaysInTheContact() {

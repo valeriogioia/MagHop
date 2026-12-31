@@ -110,6 +110,9 @@ struct ChatView: View {
     @ViewState private var reading = ConversationReading()
     /// Brings the reading position back after a new width; replaced by each further one.
     @ViewState private var holdTask: Task<Void, Never>?
+    /// The row where the conversation opens, and at which point, unless it opens at its end or where
+    /// it was being read before a layout change. Used while `reading` is on its way there.
+    @ViewState private var openingRow: (id: AnyHashable, anchor: UnitPoint)?
     /// Whether the opening position was applied; the conversation stays hidden until then, so
     /// the first frame already shows it.
     @ViewState private var isPositioned = false
@@ -230,6 +233,8 @@ struct ChatView: View {
     private static let bottomID = "conversation-bottom"
     /// The scroll id of the unread divider.
     private static let unreadID = "unread-divider"
+    /// The room of the unread divider above its message.
+    private static let dividerRoom: CGFloat = 52
 
     /// The scroll id of the day chip above a message.
     private static func dayID(_ message: UUID) -> AnyHashable {
@@ -331,6 +336,7 @@ struct ChatView: View {
             } dragged: {
                 endReveal()
                 visibleRows.leavesEnd()
+                reading.arrive()
             } moved: { viewport in
                 visibleRows.viewport = viewport
                 updateJump()
@@ -675,6 +681,7 @@ struct ChatView: View {
             }
         }
         .onDisappear {
+            anchors?.close(destination, in: reading)
             isOnScreen = false
             if !isClosedBehindSheet {
                 model.closeConversation(with: destination)
@@ -1702,6 +1709,9 @@ struct ChatView: View {
             revealTarget = nil
         }
         visibleRows.leavesEnd()
+        if request.id != focusMessageID {
+            reading.arrive()
+        }
         guard request.highlights else { return }
         highlighted = request.id
         Task {
@@ -1794,6 +1804,9 @@ struct ChatView: View {
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool) {
         endReveal()
         visibleRows.startsToEnd()
+        if openingRow != nil {
+            reading.arrive()
+        }
         if animated && !reduceMotion && !Self.isDisplayAsleep {
             withAnimation {
                 scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
@@ -1824,6 +1837,7 @@ struct ChatView: View {
     /// message unless the composer is edited.
     private func jumpToLatest(_ proxy: ScrollViewProxy) {
         visibleRows.startsToEnd()
+        reading.arrive()
         #if os(macOS)
         let glides = !reduceMotion
         #else
@@ -1877,8 +1891,11 @@ struct ChatView: View {
                     withTransaction(transaction) {
                         scroll(proxy, to: AnyHashable(Self.bottomID), anchor: UnitPoint(x: 0.5, y: height / (height - 1)))
                     }
-                    try? await Task.sleep(for: .milliseconds(16))
-                    guard !Task.isCancelled, !isDragging else { return }
+                    // Until that is reported: on a busy device both could be laid out as one.
+                    for _ in 0..<12 where visibleRows.viewport == viewport {
+                        try? await Task.sleep(for: .milliseconds(16))
+                        guard !Task.isCancelled, !isDragging else { return }
+                    }
                     withTransaction(transaction) {
                         scroll(proxy, to: AnyHashable(Self.bottomID), anchor: .bottom)
                     }
@@ -1946,6 +1963,7 @@ struct ChatView: View {
             reading.release()
             return
         }
+        let openingRow = reading.isOpening ? openingRow : nil
         holdTask = Task { @MainActor in
             for delay: UInt64 in [0, 50_000_000, 150_000_000, 300_000_000] {
                 if delay > 0 {
@@ -1956,7 +1974,11 @@ struct ChatView: View {
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
-                    scroll(proxy, to: position)
+                    if let openingRow {
+                        scroll(proxy, to: openingRow.id, anchor: openingRow.anchor)
+                    } else {
+                        scroll(proxy, to: position)
+                    }
                 }
             }
             reading.release()
@@ -2013,12 +2035,25 @@ struct ChatView: View {
     /// read instead (see `ConversationAnchors`).
     private func positionAtOpen(_ proxy: ScrollViewProxy, messages: [StoredMessage]) async {
         let focus = focusMessageID.flatMap { id in messages.contains { $0.id == id } ? id : nil }
-        let kept = anchors?.takeRestore(for: destination)
+        // A search result that was still opening opens again.
+        let kept = anchors?.open(destination, in: reading, isSplit: windowLayout?.isSplit == true).flatMap { $0.isCentered && focus != nil ? nil : $0 }
         let target = focus.map { (id: AnyHashable($0), anchor: UnitPoint.center) } ?? openingTarget(in: messages)
         if let kept {
             isNearBottom = kept.isNearBottom
         }
         let opensAtEnd = kept?.isNearBottom ?? (target.id == AnyHashable(Self.bottomID))
+        if let anchors {
+            // Another layout that comes before the scroll arrives goes to the same place. The divider
+            // goes away when the conversation is built again: its message takes its place.
+            let row = focus ?? unread.firstID
+            let opening = kept ?? ReadingPosition(
+                id: opensAtEnd ? AnyHashable(Self.bottomID) : row.map { AnyHashable($0) } ?? target.id,
+                isNearBottom: opensAtEnd, offset: Self.dividerRoom, isCentered: focus != nil
+            )
+            openingRow = kept == nil && !opensAtEnd ? target : nil
+            reading.open(at: opening)
+            anchors.record(opening, for: destination)
+        }
         for delay: UInt64 in [0, 50_000_000, 150_000_000] {
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: delay)
@@ -2049,7 +2084,7 @@ struct ChatView: View {
             if focus != nil, isNearBottom {
                 model.readConversationToEnd(with: destination)
             }
-            accessibilityFocus = (kept.id.base as? UUID).map { .message($0) }
+            accessibilityFocus = (kept.id.base as? UUID ?? (kept.isNearBottom ? messages.last?.id : nil)).map { .message($0) }
         } else if let focus {
             // A search result: the same reveal as a reply's original, outlined briefly.
             scrollRequest = ScrollRequest(id: focus, highlights: true)
@@ -2061,6 +2096,49 @@ struct ChatView: View {
             accessibilityFocus = .unreadDivider
         } else if let last = messages.last {
             accessibilityFocus = .message(last.id)
+        }
+        guard anchors != nil else { return }
+        // Only what the layout answered counts as a try: a busy device can take long to draw at all.
+        var tries = 0, answers = 0, reports = reading.reports
+        repeat {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled else { return }
+            if reading.isOpening {
+                await openAgain(proxy)
+            }
+            tries += 1
+            if reading.reports != reports {
+                answers += 1
+                reports = reading.reports
+            }
+        } while reading.isOpening && answers < 12 && tries < 60
+        reading.arrive()
+        recordAnchor()
+    }
+
+    /// Goes once more to where the conversation opens, if it is not there: on a busy device the scrolls
+    /// can come before the rows, or arrive without a report.
+    private func openAgain(_ proxy: ScrollViewProxy) async {
+        guard let position = reading.position, !reading.isHeld, !isDragging else { return }
+        guard !position.isNearBottom else {
+            settleAtEnd(proxy, after: 0)
+            // The next try would cancel this one, and a slow device would never get to its last scroll.
+            await revealTask?.value
+            return
+        }
+        guard !reading.showsOpening else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        // The message first, which builds its row; then what is above it, such as the divider.
+        withTransaction(transaction) { scroll(proxy, to: position) }
+        try? await Task.sleep(for: .milliseconds(50))
+        guard !Task.isCancelled, !isDragging, reading.isOpening, !reading.isHeld else { return }
+        withTransaction(transaction) {
+            if let openingRow {
+                scroll(proxy, to: openingRow.id, anchor: openingRow.anchor)
+            } else {
+                scroll(proxy, to: position)
+            }
         }
     }
 
@@ -2110,6 +2188,7 @@ struct ChatView: View {
         guard let first = pendingNew.first else { return }
         endReveal()
         visibleRows.leavesEnd()
+        reading.arrive()
         if reduceMotion {
             scroll(proxy, to: AnyHashable(first), anchor: .top)
         } else {

@@ -11,6 +11,9 @@ import SwiftUI
 struct ConversationViewport: Equatable {
     /// How far from the end new arrivals are still followed.
     static let followDistance: CGFloat = 44
+    /// How far below the visible part the conversation ends when it is at its end: the 12 pt of
+    /// margin, more or less a little.
+    static let endDistances: ClosedRange<CGFloat> = -2...14
 
     /// The height of the conversation.
     let contentHeight: CGFloat
@@ -55,7 +58,7 @@ struct ConversationViewport: Equatable {
     /// sight. One that went past the end, as when rows turn out shorter than estimated, or to the
     /// side is not there; a conversation that fits has no other place.
     var isAtEnd: Bool {
-        contentFits || ((-2...14).contains(distanceToEnd) && abs(sideways) < 1)
+        contentFits || (Self.endDistances.contains(distanceToEnd) && abs(sideways) < 1)
     }
 
     /// Whether the reader is at the end, given the viewport before the change. A message that

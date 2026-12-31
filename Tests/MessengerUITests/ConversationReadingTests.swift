@@ -92,6 +92,61 @@ struct ConversationReadingTests {
         #expect(reading.position?.isNearBottom == true)
     }
 
+    @Test("What shows before the opening scroll arrives is not the reading position", arguments: [true, false])
+    func opens(atEnd: Bool) async throws {
+        let reading = ConversationReading()
+        let opening = ReadingPosition(id: atEnd ? AnyHashable("bottom") : AnyHashable(2), isNearBottom: atEnd, offset: 52)
+        reading.open(at: opening)
+        // Without rows the conversation is reported at its end, which is not an arrival.
+        #expect(!reading.show(viewport(top: 0, width: 382, total: 12)))
+        #expect(!reading.showsOpening)
+        // The lazy rows are built, and the scroll view is still at the top.
+        _ = fill(reading, heights: [500, 200, 300, 400], width: 382)
+        #expect(!reading.showsOpening)
+        #expect(!reading.show(viewport(top: 0, width: 382, total: 1_430)))
+        #expect(reading.position == opening && !reading.showsOpening)
+        // The columns change now: the hold keeps the opening position, and so does its end.
+        #expect(reading.show(viewport(top: 0, width: 570, total: 1_430)))
+        reading.release()
+        #expect(reading.position == opening && reading.isOpening)
+        // A busy device takes longer than the rows need to settle: it still does not count.
+        try await Task.sleep(for: .milliseconds(1_050))
+        #expect(!reading.show(viewport(top: 1, width: 570, total: 1_430)))
+        #expect(reading.position == opening && reading.isOpening)
+        // It arrives.
+        #expect(!reading.show(viewport(top: atEnd ? 918 : 720, width: 570, total: 1_430)))
+        #expect(!reading.isOpening && reading.position?.isNearBottom == atEnd)
+        #expect(reading.position?.id == AnyHashable(2))
+    }
+
+    @Test("A place read in another layout is reached only with the same words at the top")
+    func arrivesAtTheSameWords() {
+        let reading = ConversationReading()
+        // Three quarters of the message were above the visible part.
+        reading.open(at: ReadingPosition(id: AnyHashable(1), isNearBottom: false, offset: -150, height: 200))
+        _ = fill(reading, heights: [100, 400, 300, 700], width: 382)
+        // The first scroll shows the message from its start.
+        #expect(!reading.show(viewport(top: 110, width: 382, total: 1_530)))
+        #expect(!reading.showsOpening)
+        #expect(!reading.show(viewport(top: 410, width: 382, total: 1_530)))
+        #expect(reading.showsOpening)
+        // Higher up it cannot go when the conversation ends here.
+        #expect(!reading.show(viewport(top: 300, width: 382, height: 1_230, total: 1_530)))
+        #expect(reading.showsOpening)
+    }
+
+    @Test("A reader who scrolls before the chat arrived takes over at once")
+    func takesOver() {
+        let reading = ConversationReading()
+        reading.open(at: ReadingPosition(id: AnyHashable("bottom"), isNearBottom: true))
+        _ = fill(reading, heights: [100, 200, 300, 400], width: 382)
+        #expect(!reading.show(viewport(top: 0, width: 382, total: 1_030)))
+        #expect(reading.isOpening)
+        reading.arrive()
+        #expect(!reading.isOpening)
+        #expect(reading.position == ReadingPosition(id: AnyHashable(0), isNearBottom: false, offset: 0, height: 100))
+    }
+
     @Test("The keyboard and a taller composer change the height, not the position")
     func heightOnly() {
         let reading = ConversationReading()
