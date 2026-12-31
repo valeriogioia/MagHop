@@ -6,6 +6,8 @@ The [file too large for radio](#file-too-large-for-radio) decision is for the up
 
 ## Before transmission
 
+**Check whether the radio can send.** When the engine marks a channel [Listen only](../radio/index.html?screen=listen-only), exclude that radio from all outgoing traffic, including announcements and receipts. Skip size and duration warnings for that channel and never wait for its airtime. Other routes work independently. A [power warning](../radio/index.html?screen=power-warning) alone does not block transmission.
+
 **Check the first hop.** Apply this decision to photos, videos and files leaving this device over an RNode, whether connected by Bluetooth LE or [Wi-Fi](../radio/README.md). A TCP server route skips the radio estimate and warning, even if a remote node later uses radio. Plain text skips the attachment warning but still observes the [radio send limit](#radio-send-limit). If the route is unknown, queue normally and check again when it becomes known.
 
 **Check feasibility before duration.** When the engine confirms a required pause would outlast the receiver’s timeout, use [File too large for radio](#file-too-large-for-radio) before applying the 30-second rule. An uncertain duration or a temporary [radio send limit](#radio-send-limit) alone cannot establish that the transfer will fail.

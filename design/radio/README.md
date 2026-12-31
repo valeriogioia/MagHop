@@ -40,6 +40,20 @@ Keep the header **Connected** whenever another route works. Preserve TCP servers
 - Keep any unconfirmed settings as a draft. Use the [power adjustment](#confirmed-transmit-power) only after an explicit success. If an earlier configuration still works, keep that connection active and put the reason by **Apply** in Radio settings.
 - In the gallery, **Bluetooth on** and **Allow access** simulate external changes. **Open Settings** shows a preview only. Retry examples assume that the external cause has been resolved.
 
+## Frequency and power
+
+In **Radio settings**, put the response under the field that triggered it. Both checks come from the engine. Keep **Apply** enabled for a valid change. Do not add a confirmation dialog. While editing, the radio summary shows the last confirmed settings. Announce a change in guidance once through VoiceOver and keep focus on the field. Wrap the text at large sizes.
+
+| Engine result | Location and text | After Apply succeeds |
+| --- | --- | --- |
+| [Alarm frequency](index.html?screen=listen-only) | Under **Frequency**, show **Listen only. MagHop won’t transmit on this alarm frequency.** Disable and dim **TX power**, preserving its value. | Keep reception active. Show **Listen only** in the radio summary and on that radio in Connection. Leave the explanation visible in settings. |
+| [Possible excess power](index.html?screen=power-warning) | Under **TX power**, show **This power may exceed the limit for this frequency in Europe. Check local rules and your antenna gain.** Keep the field editable. | Apply once. Recheck the confirmed value, including any [power adjustment](#confirmed-transmit-power), and retain the advice while it applies. |
+
+- If both conditions occur, show only **Listen only**. Changing to another frequency immediately re-enables **TX power** and rechecks the draft. Changing a draft never unlocks the active radio. Wait for successful confirmation before changing its capabilities.
+- Block every transmission on a listen-only radio, including queued messages, retries, automatic acknowledgments, announcements and forwarding. Do not show a countdown, a send estimate or an automatic restart. Keep other routes independent. With TCP connected, the header stays **Connected** and **Announce now** can use TCP. With only this radio, use **Listen only** in the header and disable **Announce now**.
+- The gallery uses two simulated responses, with [868.650 MHz](https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ%3AL_202500105#page=15) for listening and 867.200 MHz at 20 dBm for the advisory. These examples illustrate the UI only. Use engine signals for the actual radio configuration. MagHop cannot infer the applicable rules or antenna gain from the controls. Absence of a warning never certifies compliance.
+- To compare, open [Power warning](index.html?screen=power-warning), switch to 868.650 MHz, then back to 867.200 MHz. The stored 20 dBm choice and its warning return. Select 14 dBm to see the other simulated response. In [Listen only](index.html?screen=listen-only), choose **Apply**, then **Back** to inspect Connection.
+
 ## Confirmed transmit power
 
 Open [Radio settings after Apply](index.html?screen=power) or choose a connected radio. The example offers 0–22 dBm, requests 20 dBm and receives a successful confirmation of 17 dBm. All values are illustrative. Use the connected radio’s supported settings and applicable operating limits in the app.
@@ -66,7 +80,7 @@ Use a button per route. VoiceOver reads the radio name, method, spreading factor
 
 ## Boards
 
-Open any scene in the [interactive reference](index.html). Change device, theme or appearance and select **View PNG**. Each folder contains 18 examples per device. The device name precedes the scene key, including the ten [radio problems](#radio-problems). For example, [iPhone · Pairing failed](boards/pop-light/iphone-pairing.png) and [Mac · Pairing forgotten](boards/glass-dark/mac-forgotten.png).
+Open any scene in the [interactive reference](index.html). Change device, theme or appearance and select **View PNG**. Each folder contains 20 examples per device. The device name precedes the scene key, including the ten [radio problems](#radio-problems) and two [frequency and power checks](#frequency-and-power). For example, [iPhone · Listen only](boards/pop-light/iphone-listen-only.png), [iPad · Power warning](boards/glass-dark/ipad-power-warning.png), [iPhone · Pairing failed](boards/pop-light/iphone-pairing.png) and [Mac · Pairing forgotten](boards/glass-dark/mac-forgotten.png).
 
 | Device | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- |

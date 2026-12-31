@@ -2974,6 +2974,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Active peer actions</h4><p>Show just the personal status text below the name when available. Move last heard beside the name. Keep the saved contact symbol and chevron. Open the peer sheet for the full note and its source. <a data-ds-screen="mvp-apServer" href="#library">Rows</a> · <a data-ds-screen="mvp-apNew" href="#library">Peer sheet</a> · <a data-ds-screen="mvp-apLarge" href="#library">Largest text</a></p></div>
         <div><h4>Active peer search</h4><p>Reuse the New chat field directly above the active list. Pin it below the navigation bar while typing. The count and rows filter locally, with no change to the servers. <a data-ds-screen="mvp-apSearchEmpty" href="#library">Connection</a> · <a data-ds-screen="mvp-apSearchServer" href="#library">One server</a> · <a data-ds-screen="mvp-apSearchLarge" href="#library">Largest text</a></p></div>
         <div><h4>Server setup</h4><p>After the public name, offer Prometheus One or a custom server. Continue opens the custom form with port 4242 filled. Connect starts the connection immediately. For local addresses, keep the same-network hint in the form and let iOS handle permission.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a server →</a></div>
+        <div><h4>Radio frequency and power</h4><p>Keep Apply available for valid settings. When the radio engine flags an alarm band, explain below Frequency that the radio can listen only. Block every transmission over this radio. A high power warning below TX power leaves Apply available and asks the user to check local rules and antenna gain.</p><a data-radio-example="listen-only" href="radio/index.html?screen=listen-only">Listen only →</a> · <a data-radio-example="power-warning" href="radio/index.html?screen=power-warning">Power warning →</a></div>
         <div><h4>PIN first, Face ID optional</h4><p>Choose and confirm a six-digit app PIN in Settings → Privacy → App Lock. Keep Use PIN available after a cancelled scan.</p><a href="#library" data-ds-screen="mvp-lkPrivacy">Open App Lock →</a></div>
         <div><h4>Import identity</h4><p>Distinguish a raw private key from an encrypted backup. Keep the key masked and show the full LXMF address before saving.</p><a href="#library" data-ds-screen="mvp-ikSource">Review import →</a></div>
       </div></section>
@@ -3085,6 +3086,8 @@ describe("found","Select a discovered radio","The checkmark identifies the selec
 describe("wifi","Use a Wi-Fi bridge","The phone reaches a radio control stream over TCP. The RNode still sends the messages over LoRa.",[
  ["Endpoint","Accept a host or host:port, optionally prefixed with tcp://. An IPv6 literal with a port uses brackets."],["Port","Default to 7633 if omitted. Use the host as the radio title and keep the full endpoint in settings. Show the Wi-Fi symbol."],["Network","Use a reachable trusted LAN, hotspot or VPN. Request local-network permission if iOS requires it."]],["settings","bt"]);
 describe("settings","Configure the radio","Set the common radio parameters for either Bluetooth or Wi-Fi. You can edit the example values directly in this preview.",[
+ ["Frequency","If the engine flags an alarm band, show Listen only below Frequency. Apply keeps reception available and blocks all transmissions over this radio. Other routes are unaffected."],
+ ["TX power","If the engine flags high power, show a warning below TX power. Ask the user to check local rules and antenna gain. Keep Apply available and avoid claims of legal compliance."],
  ["After confirmation","If the RNode accepts a lower TX power, show its confirmed value in the field and summary. The Transmit power adjusted example shows the inline note after Apply."],
  ["Basics","Edit the Bluetooth radio name, region and center frequency in MHz. A Wi-Fi radio shows its address instead of a name. Selecting a region fills its example frequency; a manual frequency is preserved when changing only the modem profile."],["Profiles","Start with Medium Fast · SF9. Each option shows its spreading factor (SF). Selecting a profile also sets bandwidth, coding rate and TX power. Manual edits switch the label to Custom with the current SF."],["Custom settings","Open Modem settings or Airtime & routing to edit every exposed control. Review settings shows the resulting configuration before connecting."]],["modem","airtime","review"]);
 describe("modem","Tune the LoRa modem","Fine-tune the RF settings independently for an existing mesh.",[
@@ -13996,11 +13999,12 @@ function radioPowerURL(){
 const radioExamples={
  'bt-off':'Bluetooth off','bt-denied':'Access denied',pairing:'Pairing failed',forgotten:'Pairing forgotten',
  'not-rnode':'Incompatible device',firmware:'Old firmware',rejected:'Settings rejected',unconfirmed:'No confirmation',
- hardware:'Hardware error',unresponsive:'Stopped responding',connected:'Wi-Fi radio'
+ hardware:'Hardware error',unresponsive:'Stopped responding',connected:'Wi-Fi radio',
+ 'listen-only':'Listen only','power-warning':'Power warning'
 };
 const radioRoutes={
  bt:['bt-off','bt-denied'],found:['pairing','forgotten'],wifi:['connected'],
- settings:['rejected','unconfirmed'],review:['rejected','unconfirmed'],
+ settings:['listen-only','power-warning','rejected','unconfirmed'],modem:['power-warning'],review:['rejected','unconfirmed'],
  connecting:['not-rnode','firmware'],failed:['hardware','unresponsive'],
  'mvp-rnBoth':['connected'],'mvp-rnAdd':['bt-off','bt-denied','pairing','forgotten'],
  'mvp-rnDown':['unresponsive','hardware','not-rnode','firmware','rejected','unconfirmed']

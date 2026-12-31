@@ -35,6 +35,11 @@
 .setup .power-note{display:flex;align-items:flex-start;gap:8px;color:var(--ink);background:var(--soft);border-top:1px solid var(--divider);padding:12px 14px;font-size:.9em;line-height:1.38}
 .setup .power-note svg{color:var(--accent);margin-top:1px}
 .setup .power-note span{overflow-wrap:anywhere;text-wrap:balance}
+.setup .power-note+label{border-top:1px solid var(--divider)}
+.setup .group label:has(#tx:disabled){color:var(--muted);background:var(--muted-fill)}
+.setup .group #tx:disabled{opacity:1;color:inherit;cursor:default}
+.setup .power-note.caution{background:color-mix(in srgb,var(--warn) 9%,transparent)}
+.setup .power-note.caution svg{color:var(--warn)}
 .setup .airtime-note{display:flex;align-items:flex-start;gap:8px;color:var(--muted);background:var(--muted-fill);border-top:1px solid var(--divider);padding:11px 14px;font-size:.9em;line-height:1.38}
 .setup .airtime-note svg{margin-top:1px}
 .setup .airtime-note span{overflow-wrap:anywhere;text-wrap:balance}

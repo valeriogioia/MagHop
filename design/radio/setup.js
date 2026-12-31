@@ -63,11 +63,22 @@
     bluetooth:['Connected via Bluetooth LE','Bluetooth remains a separate choice. The SF value follows the active profile.'],
     limit:['Radio send limit','The radio can still receive. TCP remains available. The time indicates when the radio can next transmit.'],
     power:['Transmit power adjusted','This example radio accepted 17 dBm when asked for 20 dBm. Change the power and choose Apply to simulate another confirmation.'],
+    'listen-only':['Listen only','Apply keeps reception on. Go back to Connection to see the radio in listen-only mode. TCP stays available.'],
+    'power-warning':['Power warning','Change the frequency or power to compare the two simulated checks. Apply needs no extra confirmation.'],
     ...Object.fromEntries(Object.entries(problems).map(([id,p])=>[id,[p.title,p.help]]))
   };
   const names={wifi:'Wi-Fi',bt:'Bluetooth LE'};
   // Sample controls and simulated reply only. Actual capabilities come from the RNode.
   const demo={host:'192.168.1.50',port:'7633',powerOptions:Array.from({length:23},(_,n)=>n),powerLimit:17};
+  // Two simulated engine responses for the settings gallery. No regulatory calculations.
+  const channels={
+    regular:{label:'867.200 MHz',listenOnly:false},
+    alarm:{label:'868.650 MHz',listenOnly:true}
+  };
+  const levels=[{value:14,warning:false},{value:20,warning:true}];
+  let frequency, draftFrequency, draftProfile;
+  const listenOnly=()=>channels[frequency]?.listenOnly===true;
+  const routeState=()=>listenOnly()?state('Listen only',false):state('Connected');
   let power, draftPower, reducedFrom;
   let limited, resumeKnown, failure, retrying;
   let view, saved, host, port, err, profile, connected, timer, announce, endpoint;
@@ -86,14 +97,18 @@
     retrying=false;
     limited=scene==='limit';
     resumeKnown=new URLSearchParams(location.search).get('resume')!=='unknown';
-    saved=scene==='connected'?'wifi':failure||['bluetooth','power','limit'].includes(scene)?'bt':null;
-    power=draftPower=demo.powerLimit;
+    const tuning=['listen-only','power-warning'].includes(scene);
+    frequency=tuning?'regular':null;
+    draftFrequency=scene==='listen-only'?'alarm':frequency;
+    saved=scene==='connected'?'wifi':failure||tuning||['bluetooth','power','limit'].includes(scene)?'bt':null;
+    power=tuning?14:demo.powerLimit;
+    draftPower=scene==='power-warning'?20:power;
     reducedFrom=scene==='power'?20:null;
-    connected=true;err='';profile='Medium Fast';
+    connected=true;err='';profile=draftProfile=tuning?'Short Slow':'Medium Fast';
     host=scene==='error'||saved==='wifi'?demo.host:'';
     port=demo.port;endpoint={...demo};
     if(scene==='error')err='Can’t reach the radio. Check its address and port.';
-    announce='09:39';view=scene==='power'?'detail':scene;
+    announce='09:39';view=tuning||scene==='power'?'detail':scene;
     paint();
   }
 
@@ -117,7 +132,7 @@
   function radioRow(){
     if(!saved)return row('bt','Add radio',kind(),'','choose');
     const name=escape(radioName());
-    if(!failure)return row(saved,name,kind(),state('Connected'),'detail')+limitNote();
+    if(!failure)return row(saved,name,kind(),routeState(),'detail')+(listenOnly()?'':limitNote());
     const {text,action,label}=problems[failure];
     const note=mac()?text.replace('In Settings','In System Settings'):text;
     const button=action?btn(action,label,'link','aria-describedby="reason"'+(retrying?' disabled':'')):'';
@@ -129,9 +144,10 @@
   function overview(){
     const servers=row('server','TCP servers','2 saved',state(connected?'1 connected':'Disconnected',connected),'servers');
     const radio=radioRow();
-    const details=btn('announce','Announce now','outline',connected||(radioReady()&&!limited)?'':'disabled');
-    const summary=wide()?`<div class="summary"><i>${icon('network',24)}</i><div><h2>${linked()?'Connected':'Disconnected'}</h2><small>${mac()?(connected?'1':'0')+' of 2 TCP servers connected':'Last announce · '+announce}</small></div>${details}</div>`:
-      '<div class="summary">'+state(linked()?'Connected':'Disconnected',!!linked())+'</div>';
+    const details=btn('announce','Announce now','outline',connected||(radioReady()&&!limited&&!listenOnly())?'':'disabled');
+    const statusText=!connected&&listenOnly()?'Listen only':linked()?'Connected':'Disconnected';
+    const summary=wide()?`<div class="summary"><i>${icon('network',24)}</i><div><h2>${statusText}</h2><small>${mac()?(connected?'1':'0')+' of 2 TCP servers connected':'Last announce · '+announce}</small></div>${details}</div>`:
+      '<div class="summary">'+state(statusText,statusText==='Connected')+'</div>';
     const routes=mac()?caption('TCP servers')+serverRows()+caption('Radio')+group(radio):group(servers+radio);
     const relay=row('chat','Offline delivery','', '<small>Automatic</small>');
     const peers=`<label class="mh-field">${icon('search',16)}<input type="search" aria-label="Search active peers" placeholder="Name or address"></label>
@@ -159,14 +175,29 @@
   function field(key,label,value,hint){
     return `<label>${label}<input name="${key}" value="${escape(value)}" placeholder="${hint}" autocomplete="off" autocapitalize="off" spellcheck="false" ${key==='port'?'inputmode="numeric"':'inputmode="url"'}></label>`;
   }
+  /** Show the restriction at the setting that caused it, ahead of any power advice. */
+  function frequencyField(){
+    if(!frequency)return '';
+    const options=Object.entries(channels).map(([id,ch])=>'<option value="'+id+'" '+(draftFrequency===id?'selected':'')+'>'+ch.label+'</option>');
+    const restricted=channels[draftFrequency].listenOnly;
+    return '<label>Frequency<select id="frequency" '+(restricted?'aria-describedby="listen-note"':'')+'>'+options.join('')+'</select></label>'+
+      (restricted?'<p class="power-note" id="listen-note" role="status">'+icon('info',18)+
+        '<span><strong>Listen only.</strong> MagHop won’t transmit on this alarm frequency.</span></p>':'');
+  }
   /** The radio summary reflects only confirmed values, even during an edit. */
   function modemSettings(){
-    const options=demo.powerOptions.map(n=>'<option value="'+n+'" '+(n===draftPower?'selected':'')+'>'+n+' dBm</option>');
-    const note=reducedFrom===null?'':'<p class="power-note" id="power-note">'+icon('info',18)+
+    const choices=frequency?levels.map(level=>level.value):demo.powerOptions;
+    const options=choices.map(n=>'<option value="'+n+'" '+(n===draftPower?'selected':'')+'>'+n+' dBm</option>');
+    const restricted=channels[draftFrequency]?.listenOnly;
+    const warning=frequency&&!restricted&&levels.find(level=>level.value===draftPower)?.warning;
+    const note=warning?'<p class="power-note caution" id="power-note" role="status">'+icon('info',18)+
+      '<span>This power may exceed the limit for this frequency in Europe. Check local rules and your antenna gain.</span></p>':
+      reducedFrom===null?'':'<p class="power-note" id="power-note">'+icon('info',18)+
       '<span>The radio reduced transmit power from '+reducedFrom+' to '+power+' dBm.</span></p>';
-    return group('<label>LoRa profile<select id="profile">'+Object.keys(profiles).map(p=>'<option value="'+p+'" '+(profile===p?'selected':'')+'>'+ConnectionRadio.profileLabel(p)+'</option>').join('')+'</select></label>'+
-      '<label>TX power<select id="tx" aria-label="Transmit power" '+(note?'aria-describedby="power-note"':'')+'>'+options.join('')+'</select></label>'+note)+
-      (power===draftPower&&!failure?'':btn('apply','Apply','primary'));
+    const dirty=power!==draftPower||frequency!==draftFrequency||profile!==draftProfile;
+    return group('<label>LoRa profile<select id="profile">'+Object.keys(profiles).map(p=>'<option value="'+p+'" '+(draftProfile===p?'selected':'')+'>'+ConnectionRadio.profileLabel(p)+'</option>').join('')+'</select></label>'+
+      frequencyField()+'<label>TX power<select id="tx" aria-label="Transmit power" '+(restricted?'disabled aria-describedby="listen-note"':note?'aria-describedby="power-note"':'')+'>'+options.join('')+'</select></label>'+note)+
+      (dirty||failure?btn('apply','Apply','primary'):'');
   }
   function body(){
     switch(view){
@@ -181,7 +212,7 @@
          <button class="primary" type="submit" ${view==='busy'?'disabled':''}>${view==='busy'?'Connecting…':view==='error'?'Try again':'Connect'}</button></form>`;
       case 'detail':return (failure?group(row(saved,escape(radioName()),kind(),state('Disconnected',false)))+
         '<p class="note">The radio rejected these settings. Check the profile and transmit power before applying them again.</p>':
-        group(row(saved,escape(radioName()),kind()+' · '+power+' dBm',state('Connected'))))+
+        group(row(saved,escape(radioName()),kind()+(listenOnly()?'':' · '+power+' dBm'),routeState())))+
         (saved==='wifi'?group(row('wifi','Wi-Fi address',escape(endpoint.host)+' · Port '+escape(endpoint.port),'','wifi')):'')+
         modemSettings()+
         '<a class="link" href="../MagHop-iOS.html?screen=settings&theme='+document.documentElement.dataset.theme+'&scheme='+document.documentElement.dataset.mode+'#library">All radio settings ↗</a>'+btn('choose','Change connection method','link');
@@ -204,7 +235,7 @@
     const sampleLabel={'bt-off':'Bluetooth on','bt-denied':'Allow access',limit:resumeKnown?'Hide time':'Show time'}[view];
     $('#sample').disabled=retrying||(!sampleLabel&&!['wifi','error'].includes(view));
     $('#sample').textContent=sampleLabel||'Use example';
-    $('#board').textContent=view==='limit'&&!resumeKnown?'Sample PNG ↗':'View PNG ↗';
+    $('#board').textContent=(view==='limit'&&!resumeKnown)||(frequency&&view!=='detail')?'Sample PNG ↗':'View PNG ↗';
     $('#limit-chat').hidden=view!=='limit';
     if(view==='limit'){
       const {theme,mode}=document.documentElement.dataset;
@@ -218,11 +249,11 @@
     }
     if(focus)($('[name="'+focus+'"]')||$('[data-act="'+focus+'"]')||el.querySelector('h1'))?.focus({preventScroll:true});
   }
-  const home=()=>failure||(limited?'limit':saved==='bt'?'bluetooth':saved?'connected':'connection');
+  const home=()=>failure||(frequency?'overview':limited?'limit':saved==='bt'?'bluetooth':saved?'connected':'connection');
   function go(key,focus='title'){
     clearTimeout(timer);
     retrying=false;
-    if(view==='detail'){reducedFrom=null;draftPower=power}
+    if(view==='detail'){reducedFrom=null;draftPower=power;draftFrequency=frequency;draftProfile=profile}
     view=key;err=key==='error'?'Can’t reach the radio. Check its address and port.':'';
     paint(focus);
   }
@@ -256,15 +287,17 @@
       case 'review':draftPower=20;return go('detail');
       case 'apply':{
         // Simulate an explicit successful response from this example RNode only.
-        const confirmed=Math.min(draftPower,demo.powerLimit);
+        const confirmed=frequency?draftPower:Math.min(draftPower,demo.powerLimit);
         reducedFrom=confirmed<draftPower?draftPower:null;
         power=draftPower=confirmed;
+        frequency=draftFrequency;
+        profile=draftProfile;
         failure=null;
         paint();
-        $('#tx').focus();
+        $(listenOnly()?'#frequency':'#tx').focus();
         return;
       }
-      case 'announce':announce='09:42';paint(action);$('.announce').textContent='Announce sent';return;
+      case 'announce':announce='09:42';paint(action);$('.announce').textContent=listenOnly()?'Announce sent via TCP':'Announce sent';return;
       case 'tcpToggle':connected=!connected;return go(home(),mac()?'tcp':'servers');
       case 'wifi':if(view==='detail'){host=endpoint.host;port=endpoint.port}return go('wifi');
       case 'pair':return ready('bt');
@@ -278,11 +311,12 @@
     if($('#issue'))$('#issue').textContent='';
   });
   el.addEventListener('change',e=>{
-    if(e.target.id==='profile'||e.target.id==='tx'){
+    if(['profile','frequency','tx'].includes(e.target.id)){
       const {id,value}=e.target;
       reducedFrom=null;
       if(id==='tx')draftPower=Number(value);
-      else profile=value;
+      else if(id==='frequency')draftFrequency=value;
+      else draftProfile=value;
       paint();
       $('#'+id).focus();
     }

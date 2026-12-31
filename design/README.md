@@ -1728,6 +1728,11 @@ These boards reuse the earlier screens in the HTML library. Use the current boar
 
 For the radio concept, use the **Radio setup** and **Manual controls** boards above in [Pop](mockups/earlier/pop/) and [Glass](mockups/earlier/glass/). Show the name and spreading factor in the **LoRa profile** menu, its selected value and the **Profile** row in **Review your radio**.
 
+**[Frequency and power after 1.1.0](radio/README.md#frequency-and-power).** Show the engine’s result beside the affected field before **Apply**. Recheck it after profile changes and manual edits.
+
+- [**Listen only**](radio/index.html?screen=listen-only) goes below **Frequency** when the engine identifies an alarm band. Keep **Apply** available for a valid setup. The radio can receive, but MagHop must prevent every transmission over this radio, including automatic traffic. Other routes remain available.
+- [**Power warning**](radio/index.html?screen=power-warning) goes below **TX power** when the engine flags high power for the frequency. Ask the user to check local rules and antenna gain. This warning alone never blocks **Apply** or sending. Neither the warning nor its absence confirms legal compliance.
+
 Review shows the requested settings before connection. After a successful adjustment, [Radio settings](radio/index.html?screen=power) shows the power the radio confirmed. Apply the same [power feedback](radio/README.md#confirmed-transmit-power) to manual edits and profile changes.
 
 | Short | Medium | Long |
