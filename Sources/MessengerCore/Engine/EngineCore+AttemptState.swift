@@ -11,7 +11,10 @@ extension EngineCore {
     /// itself before the end of its retry window.
     func attemptState(of message: OutboundMessage) -> OutboundAttemptState? {
         guard running, canWrite || isOnRadio(message.id) else {
-            return running && needsServer(message) ? .waitingForServer : .waitingForConnection
+            guard running else { return .waitingForConnection }
+            if needsServer(message) { return .waitingForServer }
+            // The radio takes it as soon as the packets before it are gone.
+            return goesByRadio(message) ? .waitingForAirtime(until: nil) : .waitingForConnection
         }
         if let state = radioState(of: message.id) { return state }
         switch message.phase {

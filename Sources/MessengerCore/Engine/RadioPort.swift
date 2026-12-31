@@ -86,6 +86,11 @@ final class RadioPort: @unchecked Sendable {
     private var failure: RNodeSession.Failure?
     /// What was last told about waiting: nil when nothing waits for airtime.
     private var toldWait: Date??
+    /// Whether nothing may be sent, see `pause()`.
+    private var isPaused = false
+    private var isClosed = false
+    /// Those who wait in `closed(within:)`.
+    private var closeWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
 
     /// Creates a port to a radio that is not connected yet.
     ///
@@ -112,9 +117,42 @@ final class RadioPort: @unchecked Sendable {
         return stream
     }
 
-    /// Turns the radio off and disconnects.
+    /// Turns the radio off and disconnects. What waits is dropped at once.
     func stop() {
+        pause()
         line.stop()
+    }
+
+    /// Drops what waits and takes nothing more, until `resume()`: the engine stopped, maybe because the
+    /// identity is being deleted, and nothing of it may leave any more.
+    func pause() {
+        queue.sync {
+            isPaused = true
+            timer?.cancel()
+            timer = nil
+            waiting = RadioQueue()
+            tell(nil)
+        }
+    }
+
+    /// Takes packets again after `pause()`.
+    func resume() {
+        queue.sync { isPaused = false }
+    }
+
+    /// Waits until the connection has really ended, which is some time after `stop()`: a radio takes one
+    /// connection at a time. Returns false when it did not end in time.
+    func closed(within limit: TimeInterval) async -> Bool {
+        let id = UUID()
+        return await withCheckedContinuation { waiter in
+            queue.async {
+                guard !self.isClosed else { return waiter.resume(returning: true) }
+                self.closeWaiters[id] = waiter
+                self.queue.asyncAfter(deadline: .now() + limit) {
+                    self.closeWaiters.removeValue(forKey: id)?.resume(returning: false)
+                }
+            }
+        }
     }
 
     /// Takes a packet. While the radio is not on, or on a channel where it only listens, nothing is taken:
@@ -191,9 +229,9 @@ final class RadioPort: @unchecked Sendable {
     /// The time on the clock that nobody can set.
     private func time() -> Date { store.time(at: now()) }
 
-    /// Whether the radio is on and may send on its channel. Runs on the queue.
+    /// Whether the radio is on, not paused, and may send on its channel. Runs on the queue.
     private var maySend: Bool {
-        line.reading.map { RadioBand.dutyCycle(for: $0.settings) > 0 } ?? false
+        !isPaused && line.reading.map { RadioBand.dutyCycle(for: $0.settings) > 0 } ?? false
     }
 
     /// The airtime of a packet, or nil when it can never go for this use. Runs on the queue.
@@ -270,6 +308,10 @@ final class RadioPort: @unchecked Sendable {
             timer?.cancel()
             timer = nil
             waiting = RadioQueue()
+            isClosed = true
+            store.release(self)
+            for waiter in closeWaiters.values { waiter.resume(returning: true) }
+            closeWaiters = [:]
             continuation?.yield(.closed(failure.map(RadioFailure.session) ?? reason.map(RadioFailure.transport)))
             continuation?.finish()
             continuation = nil

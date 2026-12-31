@@ -107,7 +107,7 @@ extension EngineCore {
         var entry = OutboundMessage(
             id: id, destination: Data(destination), message: message, windowStart: now(), deadline: retryUntil
         )
-        entry.radioUse = onceByRadio(issuedAt: issuedAt)
+        entry.radioUse = onceByRadio(id, issuedAt: issuedAt)
         outbound[id] = entry
         outboundOrder.append(id)
         receiptState.receiptIDs.insert(id)

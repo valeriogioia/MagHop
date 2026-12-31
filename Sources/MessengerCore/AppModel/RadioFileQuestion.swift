@@ -87,9 +87,10 @@ public struct RadioFileQuestion: Equatable, Sendable {
 
 extension MessengerModel {
     /// The question before these attachments are sent, or nil when nothing is asked: a server is
-    /// connected, or no radio is on that may send.
+    /// connected or was a moment ago, or no radio is on that may send. In the first seconds the message
+    /// just waits, and asks in its chat when no server comes (`radioDecision(for:)`).
     public func radioFileQuestion(caption: String, draft: AttachmentDraft) -> RadioFileQuestion? {
-        guard !draft.isEmpty, let settings = settingsOfOnlyRadio else { return nil }
+        guard !draft.isEmpty, hasOnlyRadio, let settings = settingsOfOnlyRadio else { return nil }
         return radioFileQuestion(
             about: draft.video != nil ? .video : draft.photo != nil ? .photo : .file,
             size: draft.isReady ? limitDecision(caption: caption, draft: draft).total : nil, settings: settings
@@ -99,7 +100,7 @@ extension MessengerModel {
     /// The question before a message with attachments is tried again, or nil when nothing is asked.
     public func radioFileQuestion(retrying messageID: UUID) -> RadioFileQuestion? {
         guard let message = store.outboundMessage(id: messageID), let records = message.attachments, !records.isEmpty,
-              let settings = settingsOfOnlyRadio else { return nil }
+              hasOnlyRadio, let settings = settingsOfOnlyRadio else { return nil }
         var question = radioFileQuestion(
             about: Self.radioItem(of: message, records),
             size: message.preparation == nil ? message.encodedSize : nil, settings: settings
@@ -118,7 +119,7 @@ extension MessengerModel {
     /// and the 24 hours of the message go on.
     public func radioDecision(for message: StoredMessage) -> RadioFileQuestion? {
         guard message.direction == .outbound, message.preparation == nil, let records = message.attachments, !records.isEmpty,
-              isWithoutServer || runsWithoutServers, let state = message.delivery, !isBlocked(message.peer) else { return nil }
+              hasOnlyRadio, let state = message.delivery, !isBlocked(message.peer) else { return nil }
         switch state {
         case .queued, .waitingForPath, .preparing, .retrying: break
         default: return nil
@@ -136,6 +137,7 @@ extension MessengerModel {
 
     /// The first message of a conversation that waits for the decision about our radio.
     public func radioDecision(in destination: Data) -> (id: UUID, question: RadioFileQuestion)? {
+        guard hasOnlyRadio, settingsOfOnlyRadio != nil else { return nil }
         for message in messages(with: destination) {
             if let question = radioDecision(for: message) { return (message.id, question) }
         }
@@ -196,6 +198,10 @@ extension MessengerModel {
         isWithoutServer = false
         followServers()
     }
+
+    /// Whether no server is there and none is expected: for `serverGraceTime`, or because the user
+    /// disconnected them.
+    private var hasOnlyRadio: Bool { isWithoutServer || runsWithoutServers }
 
     /// What a message carries, as the question names it.
     private static func radioItem(of message: StoredMessage, _ records: [StoredAttachment]) -> RadioFileQuestion.Item {

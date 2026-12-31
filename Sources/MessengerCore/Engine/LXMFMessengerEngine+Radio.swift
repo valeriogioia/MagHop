@@ -53,6 +53,12 @@ extension LXMFMessengerEngine {
         await core.useRadio(connection, store: store)
     }
 
+    /// Opens a new set of attempts by radio for a message that the user sends again (Try again). Call it
+    /// before the message is sent, and never for one that is sent again without the user.
+    func renewRadioAttempts(of id: UUID, to destination: Data) async {
+        await core.renewRadioAttempts(of: id, to: destination)
+    }
+
     /// Turns the radio off. Its texts wait for the servers.
     public func stopRadio() async {
         await core.stopRadio()

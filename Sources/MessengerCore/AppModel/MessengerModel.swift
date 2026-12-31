@@ -887,7 +887,14 @@ public final class MessengerModel {
         store.updateSettings(updated)
         saveNow()
 
-        guard updated.connectionEnabled else { return true }
+        guard updated.connectionEnabled else {
+            // Our radio alone tells the new name too.
+            if isEngineRunning, updated.displayName != previous.displayName, let engine = engine as? any DisplayNameUpdating {
+                await engine.setDisplayName(updated.displayName)
+                await engine.announce()
+            }
+            return true
+        }
         if !isEngineRunning {
             await startEngine()
             return true
@@ -1258,6 +1265,7 @@ public final class MessengerModel {
         }
         guard isEngineRunning else { return true }
         await prepareReceiptChoice(for: message)
+        await (engine as? LXMFMessengerEngine)?.renewRadioAttempts(of: messageID, to: message.peer)
         // The same message, its attachments and its reply reference.
         await dispatchOutbound(message, resuming: false)
         return true

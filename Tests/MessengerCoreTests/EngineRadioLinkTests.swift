@@ -14,7 +14,7 @@ struct EngineRadioLinkTests {
     private static let settings = RNodeSettings(frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
 
     /// One end.
-    private struct End {
+    struct End {
         let engine: LXMFMessengerEngine
         let events: EventLog
         let line: FakeLine
@@ -32,7 +32,7 @@ struct EngineRadioLinkTests {
     }
 
     /// The two ends and the air between them.
-    private final class Air {
+    final class Air {
         let clock: ManualClock
         let own: End
         let other: End
@@ -83,7 +83,7 @@ struct EngineRadioLinkTests {
     }
 
     /// A text of `length` bytes that does not compress.
-    private static func text(_ length: Int) -> String {
+    static func text(_ length: Int) -> String {
         String((0 ..< length).map { _ in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".randomElement()! })
     }
 

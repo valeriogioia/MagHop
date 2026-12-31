@@ -24,7 +24,7 @@ extension EngineCore {
     /// See `LXMFMessengerEngine.setRadioChoice(_:for:)`.
     func setRadioChoice(_ settings: RNodeSettings?, for id: UUID) {
         radioFiles[id] = settings
-        if radio?.settings != nil { tickRadio(at: now()) }
+        tickRadio(at: now())
     }
 
     /// Whether a message can go by radio now: in one packet, or over a link. One with a file goes only

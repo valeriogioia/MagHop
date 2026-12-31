@@ -165,6 +165,11 @@ struct RadioModelTests {
         #expect(model.isEngineRunning && !model.settings.connectionEnabled)
         #expect(engine.calls.last == .updateServers([]))
         #expect(model.overallPhase == .connected && model.connectionPhase != .connected)
+        // A new name is told by radio too.
+        var form = SettingsForm(settings: model.settings)
+        form.displayName = "Maya"
+        #expect(await model.apply(form))
+        #expect(engine.calls.suffix(2) == [.setDisplayName("Maya"), .announce])
 
         let again = MessengerModel(engine: engine, store: store)
         again.radio = radio
@@ -191,6 +196,7 @@ struct RadioModelTests {
         let model = MessengerModel(engine: engine, store: store)
         let radio = bench.model()
         model.radio = radio
+        model.serverGraceTime = 3600
         await model.launch()
         /// A draft with a file of `size` bytes.
         func draft(_ size: Int) -> AttachmentDraft {
@@ -202,6 +208,11 @@ struct RadioModelTests {
         radio.use(RadioConfiguration(way: Self.way, settings: Self.settings))
         await bench.turnOn(1)
         #expect(await until { radio.isReady })
+        // The first seconds after the start belong to the servers.
+        #expect(model.radioFileQuestion(caption: "", draft: draft(2000)) == nil)
+        model.serverGraceTime = 0.05
+        model.restartServerGrace()
+        #expect(await until { model.isWithoutServer })
         let question = try #require(model.radioFileQuestion(caption: "", draft: draft(2000)))
         #expect(question.item == .file && question.hasServer)
         let size = AttachmentSizeText.amount(model.limitDecision(caption: "", draft: draft(2000)).total)
@@ -239,6 +250,11 @@ struct RadioModelTests {
         #expect(old.cancelTitle == "Back to chat" && !old.message.contains("draft"))
         model.handle(.connection(.connected))
         #expect(model.radioFileQuestion(caption: "", draft: draft(2000)) == nil)
+        // A short interruption asks nothing, neither for a new file nor for Try again.
+        model.serverGraceTime = 3600
+        model.handle(.connection(.connecting))
+        #expect(model.radioFileQuestion(caption: "", draft: draft(2000)) == nil)
+        #expect(model.radioFileQuestion(retrying: first) == nil)
         bench.finish()
     }
 

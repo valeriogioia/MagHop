@@ -565,7 +565,7 @@ extension VideoModelTests {
             try await run.wait("it asks") { run.model.radioDecision(in: Self.peer)?.id == id }
             run.clock.time += 5 * 3600 + 60
             let question = try #require(run.model.radioDecision(in: Self.peer)?.question)
-            #expect(!question.isTooLarge && question.message.hasSuffix("You can wait up to 18 hours for a server instead."))
+            #expect(!question.isTooLarge && question.message.hasSuffix("You can wait up to 19 hours for a server instead."))
             #expect(run.model.radioDecision(in: Fixture.destination(0x43)) == nil)
             run.model.handle(.connection(.connected))
             #expect(run.model.radioDecision(in: Self.peer) == nil)
