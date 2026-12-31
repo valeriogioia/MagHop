@@ -94,11 +94,18 @@ struct ConnectionOverviewView: View {
         ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer, marked: $markedPeer)
     }
 
-    /// Whether the active peers are on screen; a failure takes their place.
+    /// The color of the overall status; a radio that may only receive is neither good nor bad.
+    private func tone(of phase: ConnectionPhase) -> MagHopTone {
+        model.isListeningOnly ? .neutral : MagHopTone(phase)
+    }
+
+    /// Whether the active peers are on screen; a failure takes their place, unless a radio still hears
+    /// people.
     private func showsPeers(_ phase: ConnectionPhase) -> Bool {
+        if model.isListeningOnly { return true }
         switch phase {
-        case .connected, .connecting, .delayed, .lost, .off: true
-        case .unreachable, .localNetworkDenied: false
+        case .connected, .connecting, .delayed, .lost, .off: return true
+        case .unreachable, .localNetworkDenied: return false
         }
     }
 
@@ -119,7 +126,7 @@ struct ConnectionOverviewView: View {
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($spokenPeer, equals: .screen)
-                    StatusLabel(tone: MagHopTone(phase), text: phase.label(now: now))
+                    StatusLabel(tone: tone(of: phase), text: model.overallLabel(now: now))
                 }
                 if let summary = serversSummary(phase: phase, now: now) {
                     Text(summary)
@@ -166,7 +173,7 @@ struct ConnectionOverviewView: View {
                 ActivePeerSeatedHeader(
                     parent: "Chats", title: "Connection", titleFocus: $spokenPeer, isSearching: search.isPinned
                 ) {
-                    StatusLabel(tone: MagHopTone(phase), text: phase.label(now: now))
+                    StatusLabel(tone: tone(of: phase), text: model.overallLabel(now: now))
                     ConnectionActionsMenu(model: model)
                 }
             }
@@ -444,11 +451,11 @@ struct ConnectionOverviewView: View {
     private func paneHero(phase: ConnectionPhase, now: Date) -> some View {
         let (connected, total) = model.connectedServerCount
         return MacConnectionHero(
-            title: MacConnectionLine.title(of: phase, now: now),
+            title: model.isListeningOnly ? model.overallLabel(now: now) : MacConnectionLine.title(of: phase, now: now),
             line: model.radio?.configuration == nil || phase != .connected
                 ? MacConnectionLine(phase: phase, connected: connected, total: total)
                 : MacConnectionLine(besideRadioConnected: connected, total: total),
-            tone: MagHopTone(phase),
+            tone: tone(of: phase),
             serverCount: total,
             isAnnounced: model.showsAnnounceReceipt(now: now),
             canAnnounce: model.canAnnounce,

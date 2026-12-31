@@ -75,7 +75,8 @@ import RNSKit
 ///   lifted over the first, as during a drag), the active peer boards `peers-server`, `peers-list`
 ///   and `peers-connection` (the lists), `peers-actions`, `peers-new`, `peers-saved`, `peers-blocked`,
 ///   `peers-unnamed`, `peers-review`, `peers-name`, `peers-added`, `peers-unblock` and
-///   `peers-offline` (see `ActivePeerScreenshot`), the search boards `peer-search-…`,
+///   `peers-offline` (see `ActivePeerScreenshot`), the radio boards `radio-…` (see `RadioBoard`), the
+///   search boards `peer-search-…`,
 ///   `connection-retry` and `new-from-peers` (see
 ///   `PeerSearchBoard`), the Contacts boards `contacts` and `contacts-…` (see
 ///   `SavedContactBoard`), Share contact and the contact cards `contact-share…` and
@@ -235,6 +236,9 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
                 screen = "connection"
             }
             if screen?.hasPrefix("server-order") == true, mockScenario == .normal {
+                mockScenario = .servers
+            }
+            if RadioBoard(screen: screen) != nil {
                 mockScenario = .servers
             }
             if ActivePeerScreenshot(screen: screen) != nil {

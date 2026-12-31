@@ -159,6 +159,8 @@ struct MacRouteView: View {
             ActivityEventDetailView(model: model, eventID: id, expanded: expanded) { path.append($0) }
         case .serverDetail(let id):
             ServerDetailView(servers: ServersModel(model: model), serverID: id)
+        case .radio:
+            if let radio = model.radio { RadioSettingsView(radio: radio) }
         case .offlineDelivery:
             OfflineDeliveryView(model: model, navigation: relayNavigation)
         case .chooseRelay:

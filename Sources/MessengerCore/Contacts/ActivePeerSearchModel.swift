@@ -105,7 +105,10 @@ public final class ActivePeerSearchModel {
 
     /// Whether the servers of the list are connected.
     private var connection: ActivePeerConnection {
-        guard let server else { return ActivePeerConnection(contacts.messenger.overallPhase) }
+        guard let server else {
+            // A radio that may only receive still hears people.
+            return contacts.messenger.isListeningOnly ? .connected : ActivePeerConnection(contacts.messenger.overallPhase)
+        }
         return ActivePeerConnection(servers.status(of: server))
     }
 

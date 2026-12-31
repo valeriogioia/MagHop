@@ -126,6 +126,12 @@ public struct RNodeSession: Sendable {
     public struct PowerReduction: Sendable, Equatable {
         public let requested: UInt8
         public let confirmed: UInt8
+
+        /// Creates a record of two powers.
+        public init(requested: UInt8, confirmed: UInt8) {
+            self.requested = requested
+            self.confirmed = confirmed
+        }
     }
 
     /// How a packet was heard.

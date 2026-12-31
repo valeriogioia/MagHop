@@ -40,6 +40,8 @@ public struct RadioConfiguration: Codable, Equatable, Sendable {
 /// The radio of this device: remembers the chosen one, connects it to the engine, and connects again
 /// when the connection breaks.
 ///
+/// New settings replace the earlier ones only once the radio confirmed them (`apply`).
+///
 /// The choice and the airtime belong to the device, so they stay when the identity is replaced.
 @MainActor
 @Observable
@@ -64,20 +66,41 @@ public final class RadioModel {
     /// Seconds before each new try to connect; the last one repeats.
     nonisolated static let retryDelays: [TimeInterval] = [5, 15, 30, 60]
 
+    /// What is written to the disk. The name of each value is that of `RadioConfiguration`, so earlier
+    /// files still open.
+    private struct Saved: Codable {
+        let way: RadioConfiguration.Way
+        let settings: RNodeSettings
+        /// Whether a radio confirmed the settings; missing in earlier files.
+        let isConfirmed: Bool?
+    }
+
     public private(set) var state = State.off
+    /// Why the radio is away. It stays while a new attempt runs, until the radio is on again or another
+    /// one is chosen.
+    public private(set) var failure: RadioFailure?
     /// Set while messages wait for airtime.
     public private(set) var airtimeWait: AirtimeWait?
     /// A lower transmit power that the radio chose at the latest connection.
     public private(set) var powerReduction: RNodeSession.PowerReduction?
-    /// The chosen radio.
+    /// The chosen radio, with the settings it confirmed last, or those it was first asked for.
     public private(set) var configuration: RadioConfiguration?
+    /// Whether the radio confirmed the settings in `configuration`.
+    public private(set) var isConfirmed = false
+    /// Settings that were applied and not confirmed: they stay as a draft.
+    public private(set) var draft: RNodeSettings?
+    /// Why the radio did not take `draft` over, while it goes on with its earlier settings.
+    public private(set) var applyFailure: RadioFailure?
+    /// Whether the radio is asked for new settings now.
+    public private(set) var isApplying = false
 
     /// Called when a radio was chosen or forgotten.
     @ObservationIgnored var onChoice: (@MainActor () -> Void)?
-    @ObservationIgnored private let engine: LXMFMessengerEngine
-    @ObservationIgnored private let store: RadioStore
+    /// Hands a radio with these settings to the engine, and tells what happens to it.
+    @ObservationIgnored private let open: @MainActor (RadioConfiguration) async -> AsyncStream<RadioStatus>
+    /// Takes the radio from the engine.
+    @ObservationIgnored private let stop: @MainActor () async -> Void
     @ObservationIgnored private let file: URL
-    @ObservationIgnored private let line: @MainActor (RadioConfiguration) -> any RadioLine
     @ObservationIgnored private let delays: [TimeInterval]
     @ObservationIgnored private var run: Task<Void, Never>?
     /// Tells the present run from earlier ones that still end.
@@ -99,16 +122,29 @@ public final class RadioModel {
     }
 
     /// Creates the model with connections made by `line` and other waits, for tests.
-    init(
+    convenience init(
         engine: LXMFMessengerEngine, directory: URL, store: RadioStore, delays: [TimeInterval] = RadioModel.retryDelays,
         line: @escaping @MainActor (RadioConfiguration) -> any RadioLine
     ) {
-        self.engine = engine
-        self.store = store
-        self.line = line
+        self.init(directory: directory, delays: delays) { configuration in
+            await engine.core.useRadio(line(configuration), store: store)
+        } stop: {
+            await engine.stopRadio()
+        }
+    }
+
+    /// Creates the model of the radio saved in `directory`, with an engine behind `open` and `stop`.
+    init(
+        directory: URL, delays: [TimeInterval], open: @escaping @MainActor (RadioConfiguration) async -> AsyncStream<RadioStatus>,
+        stop: @escaping @MainActor () async -> Void
+    ) {
+        self.open = open
+        self.stop = stop
         self.delays = delays
         file = directory.appendingPathComponent("radio.json")
-        configuration = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(RadioConfiguration.self, from: $0) }
+        let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
+        configuration = saved.map { RadioConfiguration(way: $0.way, settings: $0.settings) }
+        isConfirmed = saved?.isConfirmed ?? false
     }
 
     deinit {
@@ -124,29 +160,73 @@ public final class RadioModel {
     /// Chooses a radio, saves the choice and connects.
     public func use(_ configuration: RadioConfiguration) {
         self.configuration = configuration
+        isConfirmed = false
+        failure = nil
+        discardDraft()
         save()
         connect()
         onChoice?()
     }
 
-    /// Connects the chosen radio now, without waiting for the next try.
+    /// Asks the chosen radio for other settings. Once it confirmed them they are saved. When it does not,
+    /// the radio goes back to the earlier ones, if it had confirmed those; the new ones stay in `draft`
+    /// and the reason in `applyFailure`.
+    public func apply(_ settings: RNodeSettings) {
+        guard var configuration else { return }
+        configuration.settings = settings
+        discardDraft()
+        if isConfirmed {
+            connect(changingTo: configuration)
+        } else {
+            // There is nothing to go back to.
+            self.configuration = configuration
+            save()
+            connect()
+        }
+    }
+
+    /// Forgets the settings that were not confirmed, and why.
+    public func discardDraft() {
+        draft = nil
+        applyFailure = nil
+    }
+
+    /// Connects the chosen radio now, without waiting for the next try. An attempt that runs goes on.
     public func reconnect() {
+        guard state != .connecting else { return }
+        connect()
+    }
+
+    /// Bluetooth can be used again: connects now when the radio waited only for that.
+    public func bluetoothReturned() {
+        guard case .failed(let failure, _) = state, failure == .transport(.bluetoothOff) || failure == .transport(.notAllowed) else { return }
+        connect()
+    }
+
+    /// The app is in front again, perhaps from the settings of the system: asks once more for a
+    /// permission that was missing.
+    public func checkPermission() {
+        guard case .failed(.transport(.notAllowed), _) = state else { return }
         connect()
     }
 
     /// Turns the radio off and forgets it. The airtime it used still counts.
     public func remove() {
         configuration = nil
+        isConfirmed = false
+        failure = nil
+        discardDraft()
         save()
         let earlier = run
         earlier?.cancel()
         runNumber += 1
         clear()
+        isApplying = false
         state = .off
         // The next connection waits for this one to end.
-        run = Task { [engine] in
+        run = Task { [stop] in
             await earlier?.value
-            await engine.stopRadio()
+            await stop()
         }
         onChoice?()
     }
@@ -154,30 +234,39 @@ public final class RadioModel {
     // MARK: - Connection
 
     /// Connects the chosen radio, and again after a failure that may pass.
-    private func connect() {
+    ///
+    /// - Parameter change: The same radio with other settings to try first.
+    private func connect(changingTo change: RadioConfiguration? = nil) {
         guard let configuration else { return }
         let earlier = run
         earlier?.cancel()
         runNumber += 1
         let number = runNumber
         clear()
+        isApplying = change != nil
         state = .connecting
-        run = Task { [weak self, engine, store, delays] in
+        run = Task { [weak self, open, delays] in
             // One radio takes one connection: the earlier one must be gone.
             await earlier?.value
+            var asked = change ?? configuration
             var failures = 0
             while !Task.isCancelled {
-                guard let line = self?.line(configuration) else { return }
-                let statuses = await engine.core.useRadio(line, store: store)
+                guard self != nil else { return }
                 var failure: RadioFailure?
-                for await status in statuses {
+                for await status in await open(asked) {
                     if case .on = status { failures = 0 }
                     if case .off(let reason) = status { failure = reason }
                     guard let self, self.runNumber == number else { break }
-                    self.take(status)
+                    self.take(status, asked: asked)
                 }
                 // Ended without a failure: somebody turned it off or took its place.
                 guard !Task.isCancelled, let failure else { return }
+                if self?.keepsEarlierSettings(asked.settings, after: failure, number: number) == true {
+                    asked = configuration
+                    continue
+                }
+                // What the radio confirmed is what it is asked for from now on.
+                if self?.runNumber == number, let confirmed = self?.configuration { asked = confirmed }
                 let delay = failure.isTemporary ? delays[min(failures, delays.count - 1)] : nil
                 self?.failed(failure, retryAfter: delay, number: number)
                 guard let delay else { return }
@@ -189,22 +278,54 @@ public final class RadioModel {
         }
     }
 
-    /// Follows the radio.
-    private func take(_ status: RadioStatus) {
+    /// Follows the radio, which was asked for `asked`.
+    private func take(_ status: RadioStatus, asked: RadioConfiguration) {
         switch status {
-        case .on(let settings): state = .connected(settings)
+        case .on(let settings):
+            state = .connected(settings)
+            failure = nil
+            isApplying = false
+            // The radio may have less power than it was asked for. Other values may only be rounded.
+            var confirmed = asked
+            confirmed.settings.txPower = settings.txPower
+            guard !isConfirmed || configuration != confirmed else { break }
+            configuration = confirmed
+            isConfirmed = true
+            save()
         case .powerReduced(let reduction): powerReduction = reduction
         case .waitingForAirtime(let until): airtimeWait = AirtimeWait(until: until)
         case .resumed: airtimeWait = nil
         case .off(let failure):
             clear()
-            if failure == nil { state = .off }
+            if failure == nil {
+                state = .off
+                self.failure = nil
+                isApplying = false
+            }
         }
+    }
+
+    /// Whether the radio goes back to its earlier settings, because it did not confirm `settings`.
+    private func keepsEarlierSettings(_ settings: RNodeSettings, after failure: RadioFailure, number: Int) -> Bool {
+        guard runNumber == number, isApplying else { return false }
+        isApplying = false
+        draft = settings
+        applyFailure = failure
+        state = .connecting
+        return true
     }
 
     /// Shows why the connection ended.
     private func failed(_ failure: RadioFailure, retryAfter delay: TimeInterval?, number: Int) {
         guard runNumber == number else { return }
+        self.failure = failure
+        switch failure {
+        case .session(.settingsRejected), .session(.invalidSettings):
+            // Settings the radio refuses are none to go back to.
+            isConfirmed = false
+            save()
+        default: break
+        }
         state = .failed(failure, retryAt: delay.map { Date().addingTimeInterval($0) })
     }
 
@@ -216,7 +337,8 @@ public final class RadioModel {
 
     /// Writes the choice.
     private func save() {
-        guard let configuration, let data = try? JSONEncoder().encode(configuration) else {
+        let saved = configuration.map { Saved(way: $0.way, settings: $0.settings, isConfirmed: isConfirmed) }
+        guard let saved, let data = try? JSONEncoder().encode(saved) else {
             try? FileManager.default.removeItem(at: file)
             return
         }

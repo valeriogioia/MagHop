@@ -211,6 +211,17 @@ struct MacHomeView: View {
                 sheet = .connection
             }
         }
+        // `--screen radio-*`: Connection, or Radio settings, in Settings.
+        if options.useMockEngine, let board = RadioBoard(screen: options.screen) {
+            state.settingsPane = .connection
+            openSettings()
+            if board.showsSettings {
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    state.settingsPathRequest = [.radio]
+                }
+            }
+        }
         // `--screen peers-*`: a server's details, or Connection, in Settings.
         if options.useMockEngine, let screenshot = ActivePeerScreenshot(screen: options.screen) {
             state.settingsPane = .connection

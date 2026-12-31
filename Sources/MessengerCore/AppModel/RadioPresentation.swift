@@ -10,30 +10,49 @@ public struct RadioPresentation: Equatable, Sendable {
     /// What the end of the row shows.
     public enum Ending: Equatable, Sendable {
         case connected
-        case connecting
-        /// The radio is away; a tap connects it again.
+        /// The radio is on and may only receive.
+        case listenOnly
+        /// A new attempt runs, with its word: "Connecting…".
+        case connecting(String)
+        /// The radio is away; the reason and what to do are in `problem`.
+        case disconnected
+        /// The radio was turned off without a failure; a tap connects it again.
         case reconnect
     }
 
     /// The name of the radio, or its address when it is reached over Wi-Fi.
     public let name: String
-    /// How it is reached, with the spreading factor while it is on: "Bluetooth LE · SF9".
+    /// How it is reached, with the spreading factor once the radio confirmed it: "Bluetooth LE · SF9".
     public let detail: String
+    /// The same with the transmit power, for Radio settings. A radio that may only receive has none.
+    public let settingsDetail: String
     public let ending: Ending
     /// Whether the radio is reached over Wi-Fi.
     public let isWiFi: Bool
+    /// Why the radio is away. It stays while a new attempt runs.
+    public let problem: RadioProblem?
 
     /// Describes a radio in a state.
-    public init(_ configuration: RadioConfiguration, state: RadioModel.State) {
+    public init(_ configuration: RadioConfiguration, state: RadioModel.State, problem: RadioProblem? = nil) {
         let way: String
         switch configuration.way {
         case .bluetooth(_, let name): (self.name, way, isWiFi) = (name, "Bluetooth LE", false)
         case .wifi(let host, _): (name, way, isWiFi) = (host, "Wi-Fi", true)
         }
+        self.problem = problem
         switch state {
-        case .connected(let settings): (detail, ending) = ("\(way) · SF\(settings.spreadingFactor)", .connected)
-        case .connecting: (detail, ending) = (way, .connecting)
-        case .off, .failed: (detail, ending) = ("\(way) · Disconnected", .reconnect)
+        case .connected(let settings):
+            let isListening = RadioAdvice(settings)?.isListenOnly == true
+            let detail = "\(way) · SF\(settings.spreadingFactor)"
+            self.detail = detail
+            settingsDetail = isListening ? detail : "\(detail) · \(settings.txPower) dBm"
+            ending = isListening ? .listenOnly : .connected
+        case .connecting:
+            (detail, settingsDetail, ending) = (way, way, .connecting(problem?.progress ?? "Connecting…"))
+        case .off:
+            (detail, settingsDetail, ending) = ("\(way) · Disconnected", way, .reconnect)
+        case .failed:
+            (detail, settingsDetail, ending) = (way, way, .disconnected)
         }
     }
 
@@ -41,14 +60,26 @@ public struct RadioPresentation: Equatable, Sendable {
     public var status: String {
         switch ending {
         case .connected: "Connected"
-        case .connecting: "Connecting…"
+        case .listenOnly: "Listen only"
+        case .connecting(let word): word
+        case .disconnected: "Disconnected"
         case .reconnect: "Reconnect"
         }
+    }
+
+    /// Whether the radio is on.
+    public var isOn: Bool {
+        ending == .connected || ending == .listenOnly
     }
 
     /// The row as VoiceOver reads it.
     public var spoken: String {
         ending == .reconnect ? "\(name), \(detail)" : "\(name), \(detail), \(status)"
+    }
+
+    /// What VoiceOver says once when the radio comes or goes: the row, and why the radio is away.
+    public var announcement: String {
+        problem.map { "\(spoken). \($0.text)" } ?? spoken
     }
 
     /// The note under the row while the airtime is used up.
@@ -85,15 +116,31 @@ extension RadioModel {
 
     /// The row in Connection; nil without a radio.
     public var presentation: RadioPresentation? {
-        configuration.map { RadioPresentation($0, state: state) }
+        configuration.map { RadioPresentation($0, state: state, problem: problem) }
     }
 }
 
 extension MessengerModel {
     /// The connection over every way into the network, for the overall status: Connected while our
-    /// radio is on, else the state of the servers.
+    /// radio is on and may send, else the state of the servers.
     public var overallPhase: ConnectionPhase {
-        radio?.isReady == true ? .connected : connectionPhase
+        radio?.canSend == true ? .connected : connectionPhase
+    }
+
+    /// Whether the only way into the network is a radio that may only receive
+    /// (design/radio/README.md, Frequency and power).
+    public var isListeningOnly: Bool {
+        overallPhase != .connected && radio?.advice?.isListenOnly == true
+    }
+
+    /// The overall status in the Chats header.
+    public var overallSummary: ConnectionSummary {
+        isListeningOnly ? .listenOnly : overallPhase.summary
+    }
+
+    /// The overall status in words at `now`: "Listen only", or that of `overallPhase`.
+    public func overallLabel(now: Date) -> String {
+        isListeningOnly ? ConnectionSummary.listenOnly.label : overallPhase.label(now: now)
     }
 
     /// Tells the engine who is no stranger by radio: the saved contacts and everybody the user wrote

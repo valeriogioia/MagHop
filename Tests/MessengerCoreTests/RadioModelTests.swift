@@ -21,26 +21,34 @@ struct RadioModelTests {
         let store = RadioStore()
         let clock = ManualClock()
         private(set) var lines: [FakeLine] = []
+        /// What each connection asked for.
+        private(set) var asked: [RNodeSettings] = []
 
         /// Creates a model as at a start of the app.
         func model() -> RadioModel {
             let engine = LXMFMessengerEngine(identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: testConfiguration(), now: clock.now)
-            return RadioModel(engine: engine, directory: directory, store: store, delays: [0.05]) { [unowned self] _ in
+            return RadioModel(engine: engine, directory: directory, store: store, delays: [0.05]) { [unowned self] configuration in
                 let line = FakeLine(clock: clock)
                 lines.append(line)
+                asked.append(configuration.settings)
                 return line
             }
         }
 
         /// Waits until the connection `number` was made and started, and turns its radio on.
-        func turnOn(_ number: Int) async {
-            guard await until({ self.lines.count == number }) else {
+        func turnOn(_ number: Int, with settings: RNodeSettings = RadioModelTests.settings) async {
+            await say(.session(.ready(settings)), on: number)
+        }
+
+        /// Waits until the connection `number` was made and started, and lets an event happen on it.
+        func say(_ event: RadioConnection.Event, on number: Int) async {
+            guard await until({ self.lines.count >= number }) else {
                 Issue.record("\(lines.count) connections instead of \(number)")
                 return
             }
             let line = lines[number - 1]
             #expect(await until { line.state.withLock { $0.continuation != nil } })
-            line.say(.session(.ready(RadioModelTests.settings)))
+            line.say(event)
         }
 
         /// Removes the files.
@@ -107,7 +115,17 @@ struct RadioModelTests {
         let wifi = RadioConfiguration(way: Self.way, settings: Self.settings)
         #expect(RadioPresentation(wifi, state: .connecting).status == "Connecting…")
         let lost = RadioPresentation(wifi, state: .failed(.transport(.lost(nil)), retryAt: Date()))
-        #expect(lost.detail == "Wi-Fi · Disconnected" && lost.status == "Reconnect" && lost.spoken == "radio.local, Wi-Fi · Disconnected")
+        #expect(lost.detail == "Wi-Fi" && lost.status == "Disconnected" && lost.spoken == "radio.local, Wi-Fi, Disconnected")
+        let off = RadioPresentation(wifi, state: .off)
+        #expect(off.detail == "Wi-Fi · Disconnected" && off.status == "Reconnect" && off.spoken == "radio.local, Wi-Fi · Disconnected")
+        #expect(connected.settingsDetail == "Bluetooth LE · SF8 · 14 dBm" && lost.settingsDetail == "Wi-Fi")
+        var alarm = Self.settings
+        alarm.frequency = 868_650_000
+        let listening = RadioPresentation(bluetooth, state: .connected(alarm))
+        #expect(listening.status == "Listen only" && listening.isOn && listening.settingsDetail == "Bluetooth LE · SF8")
+        let pairing = RadioPresentation(bluetooth, state: .connecting, problem: RadioProblem(.transport(.pairingFailed)))
+        #expect(pairing.status == "Pairing…")
+        #expect(pairing.announcement == "RNode 1A2B, Bluetooth LE, Pairing…. Couldn’t pair with the radio. Check the code and try again.")
 
         let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
         let unknown = "Radio send limit reached. Sending resumes automatically."
@@ -177,6 +195,146 @@ struct RadioModelTests {
         await ServersModel(model: again).disconnectAll()
         radio.remove()
         #expect(await until { !again.isEngineRunning })
+        bench.finish()
+    }
+
+    /// The reason stays while the radio is tried again, and goes when it is on.
+    @Test func keepsTheReasonWhileItTriesAgain() async {
+        let bench = Bench()
+        let model = bench.model()
+        model.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        await bench.say(.closed(.unreachable(nil)), on: 1)
+        #expect(await until { model.failure == .transport(.unreachable(nil)) })
+        #expect(model.problem?.text == "Can’t reach the radio. Check its address and port.")
+        #expect(await until { bench.lines.count == 2 && model.state == .connecting })
+        #expect(model.problem != nil && model.presentation?.status == "Connecting…")
+        // An attempt that runs is not cut short.
+        model.reconnect()
+        await bench.turnOn(2)
+        #expect(await until { model.state == .connected(Self.settings) })
+        #expect(model.problem == nil && bench.lines.count == 2)
+        // The address was right once.
+        bench.lines.dropFirst(1).first?.say(.closed(.unreachable(nil)))
+        #expect(await until { model.problem?.text == "The radio stopped responding. Check that it’s on and within range." })
+        model.remove()
+        #expect(model.problem == nil)
+        bench.finish()
+    }
+
+    /// A change is saved once it is confirmed, with the power that the radio has.
+    @Test func savesConfirmedSettings() async {
+        let bench = Bench()
+        let model = bench.model()
+        model.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        await bench.turnOn(1)
+        #expect(await until { model.isConfirmed })
+        var change = Self.settings
+        (change.spreadingFactor, change.txPower) = (9, 20)
+        model.apply(change)
+        #expect(model.isApplying && model.configuration?.settings.spreadingFactor == 8)
+        change.txPower = 17
+        await bench.turnOn(2, with: change)
+        #expect(await until { model.state == .connected(change) })
+        #expect(bench.asked.last?.txPower == 20 && !model.isApplying && model.draft == nil)
+        #expect(model.configuration?.settings.spreadingFactor == 9 && model.configuration?.settings.txPower == 17)
+        #expect(bench.model().configuration == model.configuration && bench.model().isConfirmed)
+        bench.finish()
+    }
+
+    /// A radio that refuses a change, or does not confirm it, goes on with the earlier settings; the
+    /// change stays as a draft with the reason.
+    @Test(arguments: [RNodeSession.Failure.settingsRejected([.spreadingFactor]), .settingsNotConfirmed])
+    func goesBackToConfirmedSettings(after failure: RNodeSession.Failure) async {
+        let bench = Bench()
+        let model = bench.model()
+        model.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        await bench.turnOn(1)
+        #expect(await until { model.isConfirmed })
+        var change = Self.settings
+        change.spreadingFactor = 6
+        model.apply(change)
+        await bench.say(.session(.failed(failure)), on: 2)
+        await bench.say(.closed(nil), on: 2)
+        await bench.turnOn(3)
+        #expect(await until { model.state == .connected(Self.settings) })
+        #expect(bench.asked.map(\.spreadingFactor) == [8, 6, 8])
+        #expect(model.draft?.spreadingFactor == 6 && model.applyFailure == .session(failure) && model.problem == nil)
+        #expect(model.configuration?.settings.spreadingFactor == 8 && model.isConfirmed)
+        bench.finish()
+    }
+
+    /// Settings that were never confirmed and are refused are not asked for again by themselves.
+    @Test func neverRepeatsRefusedSettings() async throws {
+        let bench = Bench()
+        let model = bench.model()
+        model.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        await bench.say(.session(.failed(.settingsRejected([.txPower]))), on: 1)
+        await bench.say(.closed(nil), on: 1)
+        #expect(await until { model.problem?.action == .reviewSettings })
+        var change = Self.settings
+        change.txPower = 10
+        model.apply(change)
+        await bench.say(.session(.failed(.settingsRejected([.txPower]))), on: 2)
+        await bench.say(.closed(nil), on: 2)
+        #expect(await until { model.state == .failed(.session(.settingsRejected([.txPower])), retryAt: nil) })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(bench.lines.count == 2 && model.configuration?.settings.txPower == 10)
+        bench.finish()
+    }
+
+    /// Bluetooth that comes back connects a radio that waited for it, and no other.
+    @Test func goesOnWithBluetooth() async {
+        let bench = Bench()
+        let model = bench.model()
+        model.use(RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode 1A2B"), settings: Self.settings))
+        await bench.say(.closed(.notAllowed), on: 1)
+        #expect(await until { model.problem?.action == .openSettings })
+        model.checkPermission()
+        #expect(model.state == .connecting)
+        await bench.say(.closed(.pairingRemoved), on: 2)
+        #expect(await until { model.problem?.action == .addRadio })
+        model.bluetoothReturned()
+        model.checkPermission()
+        #expect(model.state == .failed(.transport(.pairingRemoved), retryAt: nil))
+        model.reconnect()
+        await bench.say(.closed(.notAllowed), on: 3)
+        #expect(await until { model.state == .failed(.transport(.notAllowed), retryAt: nil) })
+        model.bluetoothReturned()
+        #expect(model.state == .connecting)
+        bench.finish()
+    }
+
+    /// A radio that may only receive is no connection for messages: the overall status says so, nothing
+    /// can be announced, and who it hears is shown.
+    @Test func listensOnly() async throws {
+        let bench = Bench()
+        let radio = bench.model()
+        let peer = Fixture.destination(1)
+        let directory = try TemporaryDirectory()
+        let engine = MockMessengerEngine(ownDestination: Fixture.destination(0x99), maximumContentLength: 20)
+        let store = try MessengerStore(directory: directory.url)
+        store.updateSettings(AppSettings(endpoint: NodeEndpoint(host: "127.0.0.1", port: 4242), displayName: "Me"))
+        let model = MessengerModel(engine: engine, store: store)
+        model.radio = radio
+        await model.launch()
+        var alarm = Self.settings
+        alarm.frequency = 868_650_000
+        radio.use(RadioConfiguration(way: Self.way, settings: alarm))
+        await bench.turnOn(1, with: alarm)
+        #expect(await until { radio.isReady })
+        #expect(model.isListeningOnly && model.overallPhase != .connected)
+        #expect(model.overallLabel(now: Date()) == "Listen only" && model.overallSummary == .listenOnly)
+        #expect(model.chatsSyncStatus(now: Date()).label == "Listen only")
+        #expect(!model.canAnnounce)
+        model.handle(.peer(Fixture.announce(peer, name: "Maya", heardAt: Date())))
+        model.handle(.heard(destination: peer, server: RadioModel.route, at: Date()))
+        let contacts = ContactsModel(messenger: model, store: ContactStore(file: directory.url.appendingPathComponent("contacts.json")))
+        let search = ActivePeerSearchModel(contacts: contacts)
+        #expect(search.results(now: Date()).total == 1)
+        radio.apply(Self.settings)
+        await bench.turnOn(2)
+        #expect(await until { model.canAnnounce })
+        #expect(!model.isListeningOnly && model.overallLabel(now: Date()) == "Connected")
         bench.finish()
     }
 

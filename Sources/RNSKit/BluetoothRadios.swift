@@ -53,6 +53,10 @@ public final class BluetoothRadios: NSObject, @unchecked Sendable {
     private var transports: [UUID: BLERadioTransport] = [:]
     private var timer: DispatchSourceTimer?
 
+    /// Called on the queue when Bluetooth was turned on or off, or was allowed or refused, so that a
+    /// radio that waits for it can go on. Set it before the first use.
+    public var onAvailability: (@Sendable (BLERadioLink.Availability) -> Void)?
+
     /// Creates the access to Bluetooth. Nothing happens until a search or a connection.
     public override init() {
         super.init()
@@ -265,6 +269,7 @@ extension BluetoothRadios: CBCentralManagerDelegate {
         let availability = Self.availability(of: central)
         scan?.continuation.yield(.availability(availability))
         scanIfPossible()
+        onAvailability?(availability)
         for transport in Array(transports.values) {
             perform(transport.link.availability(availability, at: Date()), for: transport)
         }

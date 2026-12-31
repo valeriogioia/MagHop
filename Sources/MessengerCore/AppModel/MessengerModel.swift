@@ -509,9 +509,9 @@ public final class MessengerModel {
         heardOn[server]?.values.max()
     }
 
-    /// Whether Announce now can be used: some server is connected, or our radio is on.
+    /// Whether Announce now can be used: some server is connected, or our radio is on and may send.
     public var canAnnounce: Bool {
-        isEngineRunning && (connection == .connected || radio?.isReady == true)
+        isEngineRunning && (connection == .connected || radio?.canSend == true)
     }
 
     /// How recently a peer must have announced to count as active. It also bounds what

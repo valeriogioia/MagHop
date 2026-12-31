@@ -82,12 +82,17 @@ enum EngineFactory {
     @MainActor
     static func makeRadio(engine: any MessengerEngine) -> RadioModel? {
         guard let engine = engine as? LXMFMessengerEngine, let radioDirectory, let radioStore else { return nil }
-        return RadioModel(engine: engine, directory: radioDirectory, store: radioStore) { way in
+        let radio = RadioModel(engine: engine, directory: radioDirectory, store: radioStore) { way in
             switch way {
             case .bluetooth(let id, _): bluetoothRadios.transport(to: id)
             case .wifi(let host, let port): TCPRadioTransport(host: host, port: port)
             }
         }
+        bluetoothRadios.onAvailability = { [weak radio] availability in
+            guard availability == .on else { return }
+            Task { @MainActor in radio?.bluetoothReturned() }
+        }
+        return radio
     }
     #endif
 
@@ -265,6 +270,8 @@ enum MessengerBootstrap {
         #if DEBUG
         model.radio = EngineFactory.makeRadio(engine: engine)
         model.radio?.connectSaved()
+        // The radio boards (`--screen radio-…`), with a radio that exists only on the screen.
+        if options.useMockEngine, let board = RadioBoard(screen: options.screen) { model.radio = board.radio() }
         #endif
         // Reports go to the report service, signed with the identity; the mock never sends.
         #if DEBUG
@@ -346,6 +353,9 @@ enum LaunchActions {
     static func run(_ options: MessengerLaunchOptions, model: MessengerModel) async {
         if options.useMockEngine, ActivePeerScreenshot(screen: options.screen) != nil {
             await ActivePeerScreenshot.prepare(model)
+        }
+        if options.useMockEngine, let board = RadioBoard(screen: options.screen) {
+            await board.prepare(model)
         }
         if options.useMockEngine, [.peerSearch, .peerSearchQuiet].contains(options.mockScenario) {
             await PeerSearchBoard.prepare(model)

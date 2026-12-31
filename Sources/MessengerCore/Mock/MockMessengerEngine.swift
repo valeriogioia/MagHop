@@ -334,6 +334,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         let endpoint = servers.first?.endpoint ?? NodeEndpoint(host: "", port: 0)
         record(.start(endpoint: endpoint, displayName: displayName, knownPeerCount: knownPeers.count))
         guard behavior == .demo else { return }
+        // Started for the radio alone.
+        guard !servers.isEmpty else { return emit(.connection(.disconnected)) }
         let isFirstStart = lock.withLock {
             startCount += 1
             return startCount == 1
@@ -390,6 +392,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         lock.withLock { latestServers = servers }
         record(.updateServers(servers))
         guard behavior == .demo else { return }
+        if servers.isEmpty { emit(.connection(.disconnected)) }
         playServerStatuses(servers)
     }
 

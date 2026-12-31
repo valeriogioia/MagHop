@@ -339,6 +339,8 @@ enum MainRoute: Hashable {
     case activityEvent(UInt64, expanded: Bool)
     /// The detail of a saved server, by its stable id.
     case serverDetail(UUID)
+    /// Radio settings, from Connection.
+    case radio
     /// My profile: the photo, the display name and the photo audience, from the settings.
     case myProfile
     /// Who can see my profile photo, from Privacy or My profile.
@@ -1295,6 +1297,8 @@ struct HomeView: View {
         case let screen? where options.useMockEngine && ActivePeerScreenshot(screen: screen) != nil:
             guard ActivePeerScreenshot(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
+        case let screen? where options.useMockEngine && RadioBoard(screen: screen) != nil:
+            return RadioBoard(screen: screen)?.showsSettings == true ? [.connection, .radio] : [.connection]
         case let screen? where options.useMockEngine && PeerSearchBoard(screen: screen) != nil:
             guard PeerSearchBoard(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
@@ -1656,6 +1660,8 @@ struct HomeView: View {
             ServerDetailView(
                 servers: ServersModel(model: model), serverID: id, parent: path.contains(.connection) ? "Connection" : "Servers"
             )
+        case .radio:
+            if let radio = model.radio { RadioSettingsView(radio: radio) }
         case .offlineDelivery:
             OfflineDeliveryView(model: model, navigation: relayNavigation)
         case .chooseRelay:

@@ -133,12 +133,12 @@ struct SettingsView: View {
                     NavigationLink(value: MainRoute.connection) {
                         CardRow(
                             systemImage: "wifi",
-                            title: model.overallPhase.label,
+                            title: model.overallLabel(now: Date()),
                             showsChevron: true
                         )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Connection status, \(model.overallPhase.label)")
+                    .accessibilityLabel("Connection status, \(model.overallLabel(now: Date()))")
                     Divider().padding(.leading, 56)
                     offlineDeliveryRow
                     Divider().padding(.leading, 56)
