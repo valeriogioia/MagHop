@@ -32,8 +32,9 @@ struct ConnectionOverviewView: View {
     /// Whether the Mac layout ends with Disconnect and Open chats; false in the sheet, whose
     /// Done goes back to the chats and whose bar has Disconnect.
     private let offersOpenChats: Bool
-    /// Whether the radio can be added and changed here; false in the first setup, which needs a server.
-    private let offersRadio: Bool
+    /// Whether this is the end of the first setup: it has no chats to go back to, and no radio, since it
+    /// needs a server.
+    private let isFirstSetup: Bool
 
     @ViewState private var servers: ServersModel
     /// What a row of the active peers opens.
@@ -58,19 +59,19 @@ struct ConnectionOverviewView: View {
     ///   - openChats: Leaves for the chat list.
     ///   - editServer: Opens the server form.
     ///   - offersOpenChats: Whether the Mac layout ends with Disconnect and Open chats.
-    ///   - offersRadio: Whether the radio can be added and changed here.
+    ///   - isFirstSetup: Whether this is the end of the first setup.
     init(
         model: MessengerModel,
         openChats: @escaping () -> Void,
         editServer: @escaping () -> Void,
         offersOpenChats: Bool = true,
-        offersRadio: Bool = true
+        isFirstSetup: Bool = false
     ) {
         _model = Bindable(model)
         self.openChats = openChats
         self.editServer = editServer
         self.offersOpenChats = offersOpenChats
-        self.offersRadio = offersRadio
+        self.isFirstSetup = isFirstSetup
         _servers = ViewState(initialValue: ServersModel(model: model))
         _peers = ViewState(initialValue: ActivePeerActionsModel(contacts: .shared(for: model)))
         _search = ViewState(initialValue: ActivePeerSearchModel(contacts: .shared(for: model)))
@@ -266,7 +267,7 @@ struct ConnectionOverviewView: View {
     }
 
     /// The setup of the radio, where the device can use one and the screen offers it.
-    private var radioSetup: RadioSetupModel? { offersRadio ? model.radioSetup : nil }
+    private var radioSetup: RadioSetupModel? { isFirstSetup ? nil : model.radioSetup }
 
     /// The servers and our radio in one card (`mvp-connection-radio`): the servers behind one row,
     /// the radio, or Add radio, under it.
@@ -352,32 +353,62 @@ struct ConnectionOverviewView: View {
         }
     }
 
-    /// The primary action of the state and, when there is one, a quiet second action.
-    @ViewBuilder
+    /// What the buttons at the end do.
+    enum EndAction: Equatable {
+        case openChats, connect, retryNow, tryAgain, editServer, openSystemSettings, chooseAnotherServer
+    }
+
+    /// The actions of a state: the primary one, then the quiet ones.
+    ///
+    /// The boards of a server never reached and of blocked local network access have no way to the
+    /// chats. Elsewhere Back leads there; the first setup has nothing to go back to, so it gets Open
+    /// chats as well. The engine goes on trying to connect behind the chats.
+    static func endActions(for phase: ConnectionPhase, isFirstSetup: Bool) -> [EndAction] {
+        let wayOut: [EndAction] = isFirstSetup ? [.openChats] : []
+        switch phase {
+        case .connected, .connecting, .delayed: return [.openChats]
+        case .off: return [.connect, .openChats]
+        case .lost: return [.retryNow, .openChats]
+        case .unreachable: return [phase.isGuardWait ? .retryNow : .tryAgain, .editServer] + wayOut
+        case .localNetworkDenied: return [.openSystemSettings, .chooseAnotherServer] + wayOut
+        }
+    }
+
+    /// The primary action of the state and the quiet ones under it.
     private func actions(for phase: ConnectionPhase) -> some View {
-        VStack(spacing: 4) {
-            switch phase {
-            case .connected, .connecting, .delayed:
-                MagHopPrimaryButton(title: "Open chats", action: openChats)
-            case .off:
-                MagHopPrimaryButton(title: "Connect") {
-                    Task { await model.connect() }
+        let actions = Self.endActions(for: phase, isFirstSetup: isFirstSetup)
+        return VStack(spacing: 4) {
+            ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                if index == 0 {
+                    MagHopPrimaryButton(title: Self.title(of: action)) { perform(action) }
+                } else {
+                    MagHopSecondaryButton(title: Self.title(of: action)) { perform(action) }
                 }
-                MagHopSecondaryButton(title: "Open chats", action: openChats)
-            case .lost:
-                MagHopPrimaryButton(title: "Retry now") {
-                    Task { await model.retryConnection() }
-                }
-                MagHopSecondaryButton(title: "Open chats", action: openChats)
-            case .unreachable:
-                MagHopPrimaryButton(title: phase.isGuardWait ? "Retry now" : "Try again") {
-                    Task { await model.retryConnection() }
-                }
-                MagHopSecondaryButton(title: "Edit server", action: editServer)
-            case .localNetworkDenied:
-                MagHopPrimaryButton(title: SystemSettingsLink.buttonTitle, action: openSystemSettings)
-                MagHopSecondaryButton(title: "Choose another server", action: editServer)
             }
+        }
+    }
+
+    /// The words on the button of an action.
+    private static func title(of action: EndAction) -> LocalizedStringKey {
+        switch action {
+        case .openChats: "Open chats"
+        case .connect: "Connect"
+        case .retryNow: "Retry now"
+        case .tryAgain: "Try again"
+        case .editServer: "Edit server"
+        case .openSystemSettings: SystemSettingsLink.buttonTitle
+        case .chooseAnotherServer: "Choose another server"
+        }
+    }
+
+    /// Runs an action.
+    private func perform(_ action: EndAction) {
+        switch action {
+        case .openChats: openChats()
+        case .connect: Task { await model.connect() }
+        case .retryNow, .tryAgain: Task { await model.retryConnection() }
+        case .editServer, .chooseAnotherServer: editServer()
+        case .openSystemSettings: openSystemSettings()
         }
     }
 

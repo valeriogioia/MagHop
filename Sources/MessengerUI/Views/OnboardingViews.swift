@@ -170,7 +170,7 @@ struct OnboardingFlow: View {
                         model: model,
                         openChats: { finish(nil) },
                         editServer: { path = setup.choice == .custom ? [.serverChoice, .server] : [.serverChoice] },
-                        offersRadio: false
+                        isFirstSetup: true
                     )
                     .magHopNavigationTitle()
                     .onChange(of: model.connectionPhase, initial: true) { _, phase in

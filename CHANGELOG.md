@@ -11,6 +11,9 @@
 - **Edit profile** says who can see your status. The editor shows it next to the text, and a new choice
   applies only when you save, now also in the Settings window on the Mac. When you change or clear a public
   status, it tells you how long the old one may stay visible.
+- When the first server does not answer, or local network access is off, the setup now has **Open chats**
+  too. Before, you had to close the app and open it again to get to your chats. MagHop goes on trying to
+  connect.
 - Two people who write to each other for the first time no longer send their personal status twice while
   the first copy is still on its way.
 - When someone shares a personal status publicly and also with you, the newer one shows. Before, the one
