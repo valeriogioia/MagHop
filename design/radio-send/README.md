@@ -2,13 +2,17 @@
 
 [Try the draft on iPhone](index.html?device=iphone&screen=draft) · [iPad](index.html?device=ipad&screen=draft) · [Mac](index.html?device=mac&screen=draft) · [iPhone Duo](index.html?device=duo&screen=draft)
 
-Design for the update after 1.0.0. The gallery simulates a local radio route. Its durations illustrate the interface. No hardware measurements, server lookups or transmissions take place.
+The [file too large for radio](#file-too-large-for-radio) decision is for the update after 1.1.0. The gallery simulates local routes. The sizes, durations and outcomes illustrate the interface. No hardware measurements, server lookups or transmissions take place.
 
 ## Before transmission
 
+**Check whether the radio can send.** When the engine marks a channel [Listen only](../radio/index.html?screen=listen-only), exclude that radio from all outgoing traffic, including announcements and receipts. Skip size and duration warnings for that channel and never wait for its airtime. Other routes work independently. A [power warning](../radio/index.html?screen=power-warning) alone does not block transmission.
+
 **Check the first hop.** Apply this decision to photos, videos and files leaving this device over an RNode, whether connected by Bluetooth LE or [Wi-Fi](../radio/README.md). A TCP server route skips the radio estimate and warning, even if a remote node later uses radio. Plain text skips the attachment warning but still observes the [radio send limit](#radio-send-limit). If the route is unknown, queue normally and check again when it becomes known.
 
-**Preview the time.** On a known local radio route, show the estimate beside the prepared size, for example **480 KB · 20–30 min by radio**. Keep the video’s playback duration on its thumbnail. Recalculate after a change to quality, attachments, profile or route. Remove the radio hint if a server will carry the message. Keep [silent preparation](../Video-0.3.0.md#send-without-waiting) and allow Send while processing. Omit an unknown size and avoid showing a stale duration.
+**Check feasibility before duration.** When the engine confirms a required pause would outlast the receiver’s timeout, use [File too large for radio](#file-too-large-for-radio) before applying the 30-second rule. An uncertain duration or a temporary [radio send limit](#radio-send-limit) alone cannot establish that the transfer will fail.
+
+**Preview the time.** For other local radio transfers, show the estimate beside the prepared size, for example **480 KB · 20–30 min by radio**. Keep the video’s playback duration on its thumbnail. Recalculate after a change to quality, attachments, profile or route. Remove the radio hint if a server will carry the message. Keep [silent preparation](../Video-0.3.0.md#send-without-waiting) and allow Send while processing. Omit an unknown size and avoid showing a stale duration.
 
 **Estimate local transmission only.** Use the prepared message size after compression and privacy processing, including text and overhead. Use the actual outgoing RNode’s confirmed bandwidth, spreading factor and coding rate, including [custom settings](../README.md#lora-profiles). A preset name or SF alone is insufficient. Calibrate with recent measured outgoing transfers under comparable conditions, allowing for setup, retries and airtime restrictions. The nominal bitrate gives an optimistic lower bound on time. Validate the range on hardware before using it to skip a warning. A missing or unreliable estimate never implies a short transfer.
 
@@ -20,7 +24,21 @@ Design for the update after 1.0.0. The gallery simulates a local radio route. It
 
 Use the unrounded upper bound for the decision. Round the range outwards for display. A range of 25–31 seconds crosses the threshold, so it requires confirmation. The estimate describes sending over the local radio only. Never promise an arrival time or use a fixed attachment size threshold.
 
+## File too large for radio
+
+Apply the engine’s result to this prepared message and this outgoing radio only. The same file can work with another setup. The boundary needs real radio measurements. Never hard-code a size, infer it from the gallery examples or treat all large files as impossible.
+
+Show **Too large for radio** beside the draft size in place of a duration. Keep Send available. On Send, explain **File too large for radio** and **The transfer would time out while the radio is paused.** Omit **Send by radio** and never queue a radio attempt. A usable TCP route follows normal sending without a radio prompt.
+
+- **[Saved TCP server, currently unavailable](index.html?screen=too-large).** Show **MagHop can wait up to 24 hours for a server.** Only **Wait for server** creates a server-only queue entry. Use the existing [Waiting for server](index.html?screen=waiting) receipt and deadline. **Cancel** or Escape keeps the whole draft. Never turn a blocked radio send into a server wait silently.
+- **[No saved TCP server](index.html?screen=too-large-radio-only).** Show **Choose a smaller file or add a server in Connection. Your draft is saved.** The single action **Back to draft** returns to the composer with all attachments and the caption intact. Nothing was sent or queued. Recalculate after replacing a file, lowering quality or changing the route. Wait for a new tap on Send.
+- **After Send.** If the result arrives during preparation or while a route is pending, keep the same item and pause it for the decision in this chat. Offer the remaining server window only when applicable. Return the original content to the draft on cancellation, preserving any newer draft separately. Never silently duplicate an item. Already authorized server-only waits continue without another prompt, even if a radio becomes available.
+- **Manual retry.** Check feasibility again. A new window starts only on confirmation or on a usable route that needs no prompt. Dismissing a retry leaves the prior failure intact. With no saved server use **Choose a smaller file in a new message or add a server in Connection.** and **Back to chat**. A retry never overwrites the composer.
+- **Accessibility.** Read the file size and **Too large for radio** with Send. Announce the explanation and available actions once. Focus **Wait for server** when offered, otherwise the single return action. Return focus to the draft or original receipt after dismissal.
+
 ## Available actions
+
+These choices apply only when the file can go by radio or feasibility is uncertain.
 
 - **[At least one TCP server configured](index.html?screen=warning).** A saved but disconnected server counts. Show **You can wait up to 24 hours for a server instead.** Offer **Wait for server** as the primary action and keyboard default, then **Send by radio** and **Cancel**. Use the remaining window if the message is already pending.
 - **[No TCP servers configured](index.html?screen=radio-only).** Show **Your radio may be busy during the transfer.** Offer only **Send by radio** and **Cancel**. Keep initial keyboard focus on Cancel. Omit the wait action and its explanation completely, including for uncertain transfers. A local Wi-Fi bridge to an RNode does not count as a TCP server.
@@ -44,7 +62,7 @@ Use the gallery controls to switch between the four file and text variants. Open
 - Recheck the selected route immediately before transfer. If it changes after Send or during preparation, apply the same decision before transmitting attachment bytes. Preserve the message’s position. If confirmation is needed, keep the prompt with that message until the user returns to the conversation. Never interrupt another chat. An explicit server-only choice always takes precedence. If the engine cannot enforce it, keep waiting.
 - Persist the route permission with the outgoing identity, selected message, transfer state and original 24-hour deadline. Reuse an explicit choice on automatic retries. Retry only while the app is open. Reopening or reviewing a pending decision leaves the deadline unchanged. [Message info](index.html?screen=info) shows the route, send time, exact deadline and actual last attempt or **No attempts yet**. After one elapsed hour show the deadline under the receipt too.
 - **Stop sending** in Message info, the menu or VoiceOver actions cancels future attempts without deleting the message. Keep the existing stopped wording. If the full window elapsed waiting only for a server, show [Not delivered: No server route within 24 hours.](index.html?screen=expired) If a transfer failed, use the actual terminal reason. Keep **Try again** and **Delete message** beside the receipt.
-- **Try again** rechecks the route, estimate and saved servers. Apply the same 30-second rule before opening a fresh 24-hour window for the same outgoing item. A cancelled retry leaves its prior failure in place. Follow the [existing retry rules](../README.md#failed-message-actions) for acknowledgments, cancellation and confirmed local deletion.
+- **Try again** rechecks the route, feasibility, estimate and saved servers. For an eligible radio transfer apply the same 30-second rule before opening a fresh 24-hour window for the same outgoing item. A cancelled retry leaves its prior failure in place. Follow the [existing retry rules](../README.md#failed-message-actions) for acknowledgments, cancellation and confirmed local deletion.
 
 ## Devices and access
 
@@ -54,7 +72,9 @@ With VoiceOver, describe Send with the size and estimated range in full units, o
 
 ## Boards
 
-The gallery contains 160 PNGs across ten scenes, four devices, two themes and two appearances. Select a screen below to open its interactive example. **View PNG** opens the corresponding board. **Sample PNG** shows a representative board when the interactive state differs.
+The gallery contains 192 PNGs across twelve scenes, four devices, two themes and two appearances. Select a screen below to open its interactive example. **View PNG** opens the corresponding board. **Sample PNG** shows a representative board when the interactive state differs.
+
+Select **File · Too large for radio** on the draft. Try **TCP configured**, **No TCP servers** and **TCP available**. Press Send after each change. To test a retry, choose **Wait for server**, open the receipt, choose **Stop sending** and press **Try again**.
 
 To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec** and **File · Up to 31 sec** on a draft and press Send. Only the third should ask. Compare **TCP configured** and **No TCP servers** with **File · No estimate**. After **Wait for server**, select **Server available** to simulate a usable server path. These controls belong to the reference only.
 
@@ -67,6 +87,8 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [Send by radio?](index.html?device=iphone&screen=warning) | [Light](boards/pop-light/iphone-warning.png) | [Dark](boards/pop-dark/iphone-warning.png) | [Light](boards/glass-light/iphone-warning.png) | [Dark](boards/glass-dark/iphone-warning.png) |
 | [No TCP servers](index.html?device=iphone&screen=radio-only) | [Light](boards/pop-light/iphone-radio-only.png) | [Dark](boards/pop-dark/iphone-radio-only.png) | [Light](boards/glass-light/iphone-radio-only.png) | [Dark](boards/glass-dark/iphone-radio-only.png) |
 | [Time unavailable](index.html?device=iphone&screen=unknown) | [Light](boards/pop-light/iphone-unknown.png) | [Dark](boards/pop-dark/iphone-unknown.png) | [Light](boards/glass-light/iphone-unknown.png) | [Dark](boards/glass-dark/iphone-unknown.png) |
+| [Too large · Server saved](index.html?device=iphone&screen=too-large) | [Light](boards/pop-light/iphone-too-large.png) | [Dark](boards/pop-dark/iphone-too-large.png) | [Light](boards/glass-light/iphone-too-large.png) | [Dark](boards/glass-dark/iphone-too-large.png) |
+| [Too large · No server](index.html?device=iphone&screen=too-large-radio-only) | [Light](boards/pop-light/iphone-too-large-radio-only.png) | [Dark](boards/pop-dark/iphone-too-large-radio-only.png) | [Light](boards/glass-light/iphone-too-large-radio-only.png) | [Dark](boards/glass-dark/iphone-too-large-radio-only.png) |
 | [Waiting for server](index.html?device=iphone&screen=waiting) | [Light](boards/pop-light/iphone-waiting.png) | [Dark](boards/pop-dark/iphone-waiting.png) | [Light](boards/glass-light/iphone-waiting.png) | [Dark](boards/glass-dark/iphone-waiting.png) |
 | [Radio limit reached](index.html?device=iphone&screen=limit) | [Light](boards/pop-light/iphone-limit.png) | [Dark](boards/pop-dark/iphone-limit.png) | [Light](boards/glass-light/iphone-limit.png) | [Dark](boards/glass-dark/iphone-limit.png) |
 | [Message info](index.html?device=iphone&screen=info) | [Light](boards/pop-light/iphone-info.png) | [Dark](boards/pop-dark/iphone-info.png) | [Light](boards/glass-light/iphone-info.png) | [Dark](boards/glass-dark/iphone-info.png) |
@@ -82,6 +104,8 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [Send by radio?](index.html?device=ipad&screen=warning) | [Light](boards/pop-light/ipad-warning.png) | [Dark](boards/pop-dark/ipad-warning.png) | [Light](boards/glass-light/ipad-warning.png) | [Dark](boards/glass-dark/ipad-warning.png) |
 | [No TCP servers](index.html?device=ipad&screen=radio-only) | [Light](boards/pop-light/ipad-radio-only.png) | [Dark](boards/pop-dark/ipad-radio-only.png) | [Light](boards/glass-light/ipad-radio-only.png) | [Dark](boards/glass-dark/ipad-radio-only.png) |
 | [Time unavailable](index.html?device=ipad&screen=unknown) | [Light](boards/pop-light/ipad-unknown.png) | [Dark](boards/pop-dark/ipad-unknown.png) | [Light](boards/glass-light/ipad-unknown.png) | [Dark](boards/glass-dark/ipad-unknown.png) |
+| [Too large · Server saved](index.html?device=ipad&screen=too-large) | [Light](boards/pop-light/ipad-too-large.png) | [Dark](boards/pop-dark/ipad-too-large.png) | [Light](boards/glass-light/ipad-too-large.png) | [Dark](boards/glass-dark/ipad-too-large.png) |
+| [Too large · No server](index.html?device=ipad&screen=too-large-radio-only) | [Light](boards/pop-light/ipad-too-large-radio-only.png) | [Dark](boards/pop-dark/ipad-too-large-radio-only.png) | [Light](boards/glass-light/ipad-too-large-radio-only.png) | [Dark](boards/glass-dark/ipad-too-large-radio-only.png) |
 | [Waiting for server](index.html?device=ipad&screen=waiting) | [Light](boards/pop-light/ipad-waiting.png) | [Dark](boards/pop-dark/ipad-waiting.png) | [Light](boards/glass-light/ipad-waiting.png) | [Dark](boards/glass-dark/ipad-waiting.png) |
 | [Radio limit reached](index.html?device=ipad&screen=limit) | [Light](boards/pop-light/ipad-limit.png) | [Dark](boards/pop-dark/ipad-limit.png) | [Light](boards/glass-light/ipad-limit.png) | [Dark](boards/glass-dark/ipad-limit.png) |
 | [Message info](index.html?device=ipad&screen=info) | [Light](boards/pop-light/ipad-info.png) | [Dark](boards/pop-dark/ipad-info.png) | [Light](boards/glass-light/ipad-info.png) | [Dark](boards/glass-dark/ipad-info.png) |
@@ -97,6 +121,8 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [Send by radio?](index.html?device=mac&screen=warning) | [Light](boards/pop-light/mac-warning.png) | [Dark](boards/pop-dark/mac-warning.png) | [Light](boards/glass-light/mac-warning.png) | [Dark](boards/glass-dark/mac-warning.png) |
 | [No TCP servers](index.html?device=mac&screen=radio-only) | [Light](boards/pop-light/mac-radio-only.png) | [Dark](boards/pop-dark/mac-radio-only.png) | [Light](boards/glass-light/mac-radio-only.png) | [Dark](boards/glass-dark/mac-radio-only.png) |
 | [Time unavailable](index.html?device=mac&screen=unknown) | [Light](boards/pop-light/mac-unknown.png) | [Dark](boards/pop-dark/mac-unknown.png) | [Light](boards/glass-light/mac-unknown.png) | [Dark](boards/glass-dark/mac-unknown.png) |
+| [Too large · Server saved](index.html?device=mac&screen=too-large) | [Light](boards/pop-light/mac-too-large.png) | [Dark](boards/pop-dark/mac-too-large.png) | [Light](boards/glass-light/mac-too-large.png) | [Dark](boards/glass-dark/mac-too-large.png) |
+| [Too large · No server](index.html?device=mac&screen=too-large-radio-only) | [Light](boards/pop-light/mac-too-large-radio-only.png) | [Dark](boards/pop-dark/mac-too-large-radio-only.png) | [Light](boards/glass-light/mac-too-large-radio-only.png) | [Dark](boards/glass-dark/mac-too-large-radio-only.png) |
 | [Waiting for server](index.html?device=mac&screen=waiting) | [Light](boards/pop-light/mac-waiting.png) | [Dark](boards/pop-dark/mac-waiting.png) | [Light](boards/glass-light/mac-waiting.png) | [Dark](boards/glass-dark/mac-waiting.png) |
 | [Radio limit reached](index.html?device=mac&screen=limit) | [Light](boards/pop-light/mac-limit.png) | [Dark](boards/pop-dark/mac-limit.png) | [Light](boards/glass-light/mac-limit.png) | [Dark](boards/glass-dark/mac-limit.png) |
 | [Message info](index.html?device=mac&screen=info) | [Light](boards/pop-light/mac-info.png) | [Dark](boards/pop-dark/mac-info.png) | [Light](boards/glass-light/mac-info.png) | [Dark](boards/glass-dark/mac-info.png) |
@@ -112,6 +138,8 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [Send by radio?](index.html?device=duo&screen=warning) | [Light](boards/pop-light/duo-warning.png) | [Dark](boards/pop-dark/duo-warning.png) | [Light](boards/glass-light/duo-warning.png) | [Dark](boards/glass-dark/duo-warning.png) |
 | [No TCP servers](index.html?device=duo&screen=radio-only) | [Light](boards/pop-light/duo-radio-only.png) | [Dark](boards/pop-dark/duo-radio-only.png) | [Light](boards/glass-light/duo-radio-only.png) | [Dark](boards/glass-dark/duo-radio-only.png) |
 | [Time unavailable](index.html?device=duo&screen=unknown) | [Light](boards/pop-light/duo-unknown.png) | [Dark](boards/pop-dark/duo-unknown.png) | [Light](boards/glass-light/duo-unknown.png) | [Dark](boards/glass-dark/duo-unknown.png) |
+| [Too large · Server saved](index.html?device=duo&screen=too-large) | [Light](boards/pop-light/duo-too-large.png) | [Dark](boards/pop-dark/duo-too-large.png) | [Light](boards/glass-light/duo-too-large.png) | [Dark](boards/glass-dark/duo-too-large.png) |
+| [Too large · No server](index.html?device=duo&screen=too-large-radio-only) | [Light](boards/pop-light/duo-too-large-radio-only.png) | [Dark](boards/pop-dark/duo-too-large-radio-only.png) | [Light](boards/glass-light/duo-too-large-radio-only.png) | [Dark](boards/glass-dark/duo-too-large-radio-only.png) |
 | [Waiting for server](index.html?device=duo&screen=waiting) | [Light](boards/pop-light/duo-waiting.png) | [Dark](boards/pop-dark/duo-waiting.png) | [Light](boards/glass-light/duo-waiting.png) | [Dark](boards/glass-dark/duo-waiting.png) |
 | [Radio limit reached](index.html?device=duo&screen=limit) | [Light](boards/pop-light/duo-limit.png) | [Dark](boards/pop-dark/duo-limit.png) | [Light](boards/glass-light/duo-limit.png) | [Dark](boards/glass-dark/duo-limit.png) |
 | [Message info](index.html?device=duo&screen=info) | [Light](boards/pop-light/duo-info.png) | [Dark](boards/pop-dark/duo-info.png) | [Light](boards/glass-light/duo-info.png) | [Dark](boards/glass-dark/duo-info.png) |

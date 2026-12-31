@@ -21,6 +21,12 @@ private extension EngineCore {
         connections.count == servers.count && connections.values.allSatisfy { $0.number > number }
     }
 
+    /// The number of the connection to a server, 0 without one. The servers connect side by side, so
+    /// the order of their first connections differs from run to run.
+    func connectionNumber(to server: ServerEndpoint) -> Int {
+        connections[Self.interfaceID(server)]?.number ?? 0
+    }
+
     /// Closes every socket before the engine learns of it: the next write fails.
     func breakSockets() {
         connections.values.forEach { $0.interface.stop() }
@@ -283,6 +289,7 @@ struct AnnounceCoverageTests {
     func oneOfTwoIsDead() async throws {
         let app = try await Coverage(servers: 2)
         await app.pass(until: 5)
+        let number = await app.engine.core.connectionNumber(to: app.servers[0])
         app.clock.advance(by: 20 * 60)
         app.die([0])
         await app.pass(seconds: 4)
@@ -290,8 +297,10 @@ struct AnnounceCoverageTests {
         #expect(app.arrivals.map(\.count) == [1, 2])
         app.dead = []
         app.nodes[0].dropClient()
-        for _ in 0 ..< 500 where await app.connection < 3 { try await Task.sleep(for: .milliseconds(10)) }
-        await app.connected(after: 1)
+        for _ in 0 ..< 3000 where await app.engine.core.connectionNumber(to: app.servers[0]) <= number {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await app.engine.core.connectionNumber(to: app.servers[0]) > number, "no new connection")
         await app.pass(seconds: 12)
         #expect(app.arrivals[0].count == 2, "the server that lost it has one: \(app.arrivals)")
         #expect(app.arrivals[1].count <= 3)
