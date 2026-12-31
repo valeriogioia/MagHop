@@ -2,30 +2,12 @@
 
 ## Unreleased
 
-- When a contact does not answer, MagHop now gives a short text to **Offline delivery** after about 3
-  seconds instead of 10, and keeps trying directly as before. Short means up to about 200 characters, or
-  fewer with accents, emoji or a quoted message. Longer texts, photos, videos, files and voice notes
-  still wait 10 seconds. If your contact usually takes longer to answer, MagHop waits longer too.
-  In a simulated network, a short text to a contact who was away was on the relay after 4 seconds instead
-  of 11 (medians of 100 texts each). Of 200 texts to a contact known to answer after 1 to 4 seconds, none
-  was stored on the relay. The first texts over a very slow radio also go to the relay, until MagHop knows
-  how long the answers take. Your contact sees each message once.
 - A contact without a photo has the same avatar color everywhere, the one it has in Chats. Before, in the
   Pop theme, Contacts, New chat, contact details, Connection and a few other screens used other colors,
   and on iPad the color changed while the chat was open beside the list.
 - A line break in the message field no longer leaves an empty row below the text. Send stays beside the
   last line, as it does when a long text wraps by itself.
 - On iPhone and iPad, the fifth line in the message field is no longer cut at the bottom.
-- You can send a photo or a video at once, also while MagHop still prepares it. The composer no longer
-  shows a progress bar. If there is still work to do, the message says **Preparing video…** or
-  **Preparing photo…** in the chat and goes out by itself when it is ready. You can write the next
-  message meanwhile, and closing MagHop does not lose it: the preparation goes on at the next opening,
-  within the 24 hours of the message.
-- If such a message cannot go, it says why below its bubble and nothing is sent. **Try again** prepares
-  the same message again. **Edit draft** brings the text, the video or photo and the files back into the
-  composer, for example to shorten a video that is too large.
-- If a video turns out to be larger than your relay takes, MagHop asks **Send directly?** on the message
-  and waits for your answer.
 - Touching and holding a message on a link opens only the message menu. Before, on iPhone and iPad, the
   link opened as well when you lifted the finger. A short tap still opens it. The same goes for email
   addresses, phone numbers, the quote of a reply, photos, videos, files and voice notes.
@@ -51,25 +33,6 @@
 - **My contact card** and the picture you share show your full LXMF address on one line. Where the screen
   is too narrow or the text large, the address takes two lines of 16 digits, or more, and never gets
   smaller or cut. The line above the address no longer touches its label.
-- **Remove from Contacts** takes a person out of your address book, from the menu of a contact in
-  **Contacts** (touch and hold, or a secondary click or Shift-F10 on the Mac) and at the end of a saved
-  contact's details. Messages, media and blocks stay, and the person can still write to you. They no
-  longer get the profile photo and the status you share only with contacts. When the change cannot be
-  saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
-- **Share contact** sends the card of a saved contact to another one. It is in the menu of a contact in
-  **Contacts** and at the end of a saved contact's details. You see the card first: only the name the
-  person announces and the LXMF address go out, never your own label, the photo, the status or a note
-  about a block. You choose one recipient among your contacts, with those you wrote to last on top.
-- A card you get shows the name and the address with **Add contact**, or **View contact** when you have
-  that person already. Nothing is saved before you review the address and press **Save contact**; a label
-  you chose and a block stay as they are. Until the signature of a card is verified you see only
-  **Contact details hidden**, also in Message info, and a report can never include it. Chats shows
-  **Contact ·** with the name. Other LXMF apps show the card as a text with the address.
-- An LXMF address inside a message has digits of the same width, also in Message info and in a report. It
-  stays on one line, or takes two lines of 16 digits where the bubble is narrower, and more with the
-  largest text. Before, iPhone broke it anywhere and added a hyphen that is not a part of it.
-- Two people whose names look the same also show the end of their address in Chats when the names differ
-  only in invisible characters, case or accents. Before, such a name could pass for somebody else's.
 - **Active peers**, in **Connection**, in a server's details and while you search, shows a person's status
   under the name, also of people who are not in your contacts. The time you last heard them then stands
   beside the name. The sheet of a person shows the status in full, with **Public** or **Shared privately**.
@@ -100,6 +63,52 @@
 - A message on its way to a relay goes on with the copy it already had after MagHop was in the
   background, and with **Try again**. Before, it started from the beginning: it tried the recipient
   directly once more, and the relay could keep the same message twice.
+
+### Share and remove contacts
+
+- **Share contact** sends the card of a saved contact to another one. It is in the menu of a contact in
+  **Contacts** and at the end of a saved contact's details. You see the card first: only the name the
+  person announces and the LXMF address go out, never your own label, the photo, the status or a note
+  about a block. You choose one recipient among your contacts, with those you wrote to last on top.
+- A card you get shows the name and the address with **Add contact**, or **View contact** when you have
+  that person already. Nothing is saved before you review the address and press **Save contact**; a label
+  you chose and a block stay as they are. Until the signature of a card is verified you see only
+  **Contact details hidden**, also in Message info, and a report can never include it. Chats shows
+  **Contact ·** with the name. Other LXMF apps show the card as a text with the address.
+- **Remove from Contacts** takes a person out of your address book, from the menu of a contact in
+  **Contacts** (touch and hold, or a secondary click or Shift-F10 on the Mac) and at the end of a saved
+  contact's details. Messages, media and blocks stay, and the person can still write to you. They no
+  longer get the profile photo and the status you share only with contacts. When the change cannot be
+  saved the contact stays, and you can try again. The same menu has **Message** and **Copy address**.
+- An LXMF address inside a message has digits of the same width, also in Message info and in a report. It
+  stays on one line, or takes two lines of 16 digits where the bubble is narrower, and more with the
+  largest text. Before, iPhone broke it anywhere and added a hyphen that is not a part of it.
+- Two people whose names look the same also show the end of their address in Chats when the names differ
+  only in invisible characters, case or accents. Before, such a name could pass for somebody else's.
+
+### Photos and videos go out at once
+
+- You can send a photo or a video at once, also while MagHop still prepares it. The composer no longer
+  shows a progress bar. If there is still work to do, the message says **Preparing video…** or
+  **Preparing photo…** in the chat and goes out by itself when it is ready. You can write the next
+  message meanwhile, and closing MagHop does not lose it: the preparation goes on at the next opening,
+  within the 24 hours of the message.
+- If such a message cannot go, it says why below its bubble and nothing is sent. **Try again** prepares
+  the same message again. **Edit draft** brings the text, the video or photo and the files back into the
+  composer, for example to shorten a video that is too large.
+- If a video turns out to be larger than your relay takes, MagHop asks **Send directly?** on the message
+  and waits for your answer.
+
+### Short texts reach Offline delivery sooner
+
+- When a contact does not answer, MagHop now gives a short text to **Offline delivery** after about 3
+  seconds instead of 10, and keeps trying directly as before. Short means up to about 200 characters, or
+  fewer with accents, emoji or a quoted message. Longer texts, photos, videos, files and voice notes
+  still wait 10 seconds. If your contact usually takes longer to answer, MagHop waits longer too.
+  In a simulated network, a short text to a contact who was away was on the relay after 4 seconds instead
+  of 11 (medians of 100 texts each). Of 200 texts to a contact known to answer after 1 to 4 seconds, none
+  was stored on the relay. The first texts over a very slow radio also go to the relay, until MagHop knows
+  how long the answers take. Your contact sees each message once.
 
 ## 1.0.0 - 2026-12-28
 
