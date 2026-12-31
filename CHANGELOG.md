@@ -17,7 +17,20 @@
   buttons at the bottom of **Connection**, the status editor and the first setup.
 - When the first server does not answer, or local network access is off, the setup now has **Open chats**
   too. Before, you had to close the app and open it again to get to your chats. MagHop goes on trying to
-  connect.
+  connect, and Chats says **Disconnected** until it works. On iPad and Mac the problem has a small panel of
+  its own; on the Mac, closing the window does the same as **Open chats**. With very large text the
+  buttons scroll with the page.
+- iPad and Mac: tap **Disconnected** in Chats to see why your server can’t be reached, and what you can do.
+  The panel closes by itself once MagHop is connected.
+- **Edit server** opens with the values of the server that failed, and **Back** returns to the problem.
+  **Choose another server** offers Prometheus One or a server of your own in its place. Your other servers
+  and your notification settings stay as they are.
+- While local network access is off, MagHop stops trying that server after about two minutes. It tries once
+  more each time you come back to the app, so it connects as soon as you turned the access on. Other
+  servers are not interrupted.
+- iPad: in a wide window, **Settings → Profile** shows your name and status with their values, and who can
+  see your status and photo together under **Sharing**. A public name you are typing stays when the window
+  changes its size or the iPad turns.
 - Two people who write to each other for the first time no longer send their personal status twice while
   the first copy is still on its way.
 - When someone shares a personal status publicly and also with you, the newer one shows. Before, the one

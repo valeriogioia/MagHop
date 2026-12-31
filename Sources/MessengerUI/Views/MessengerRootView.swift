@@ -293,8 +293,10 @@ enum MainRoute: Hashable {
     case privacy
     /// Privacy → How backups work: what device backups include (`cbDetails`).
     case deviceBackups
-    /// The server address, from the settings.
+    /// The server that failed, from its connection.
     case server
+    /// Choose another server, from a connection without local network access.
+    case chooseServer
     /// The connection status and the active peers.
     case connection
     /// Contacts: everybody saved by this identity, from Chats.
@@ -408,6 +410,8 @@ struct HomeView: View {
     @ViewState private var noticeDraft = InstantNoticeDraft()
     /// The Personal status editor of My profile, kept while the profile moves between the layouts of iPad.
     @ViewState private var statusEditing = PersonalStatusEditing()
+    /// The public name being typed, for the same reason.
+    @ViewState private var nameEditing = DisplayNameEditing()
     /// Whether the setup is on screen; it stays until the user opens the chats.
     @ViewState private var isOnboarding: Bool
     /// The connection phase last announced to VoiceOver.
@@ -418,6 +422,8 @@ struct HomeView: View {
     @Environment(AppLockController.self) private var appLock: AppLockController?
     /// The iPad window layout last measured; nil on iPhone and on the Mac.
     @ViewState private var windowLayout: WindowLayout?
+    /// Whether Connection was opened from Chats with a problem of the only server.
+    @ViewState private var reviewsIssue = false
     /// Whether the device is an iPhone Duo: known from an earlier launch, or found in this one.
     @ViewState private var isDuo = DuoDevice.isKnown()
     /// Whether the first seconds of a start may still find an iPhone Duo. Its screens then take
@@ -537,11 +543,18 @@ struct HomeView: View {
                 appLock?.clearPendingDestination()
                 path = [.settings, .backup]
             }
+            .onChange(of: model.overallPhase == .connected) { _, isConnected in
+                // The problem is solved: back to the chats, unless a form is open over it.
+                guard isConnected, reviewsIssue else { return }
+                if windowLayout?.isSplit == true, Self.isPad, path.last == .connection { closeSheet() }
+                reviewsIssue = false
+            }
             .onChange(of: contacts.book?.selection) { settleContacts(from: path) }
             .onChange(of: path) { oldPath, newPath in
                 settleContacts(from: oldPath)
                 // A tapped notification leaves the profile with the editor open: it does not come back.
                 if !newPath.contains(.myProfile) { statusEditing.close() }
+                if !newPath.contains(.displayName) { nameEditing.text = nil }
                 overlays.follow(newPath, isSplit: windowLayout?.isSplit == true)
                 if case .chat(let destination)? = newPath.last {
                     savedConversation = destination.hex
@@ -978,7 +991,7 @@ struct HomeView: View {
                     destination(route)
                 }
                 .toolbar {
-                    if root == .newChat {
+                    if root == .newChat || (root == .connection && showsConnectionIssue) {
                         ToolbarItem(placement: .cancellationAction) {
                             Button {
                                 closeSheet()
@@ -1048,6 +1061,9 @@ struct HomeView: View {
     private func openFromChats(_ route: MainRoute) {
         if route == .contacts {
             contacts.start(contacts: .shared(for: model), isDuo: isOnDuo)
+        }
+        if route == .connection {
+            reviewsIssue = model.connectionIssue != nil
         }
         guard windowLayout?.isSplit == true else {
             path.append(route)
@@ -1648,7 +1664,7 @@ struct HomeView: View {
         case .myCard:
             MyContactCardView(model: model, screenshot: identityScreenshot)
         case .displayName:
-            DisplayNameSettingsView(model: model)
+            DisplayNameSettingsView(model: model, editing: nameEditing)
         case .appearance:
             AppearanceSettingsView()
         case .voiceNotes:
@@ -1700,7 +1716,9 @@ struct HomeView: View {
                 initialStep: AppLockEnvironment.screenshot(options: options) == .delay ? .delay : nil
             )
         case .server:
-            ServerSettingsView(model: model)
+            ServerSettingsView(model: model, saved: returnToConnection)
+        case .chooseServer:
+            ChooseServerView(model: model, editServer: { path.append(.server) }, saved: returnToConnection)
         case .activityLog:
             ActivityLogView(model: model) { path.append($0) }
         case .activityEvent(let id, let expanded):
@@ -1748,19 +1766,44 @@ struct HomeView: View {
         case .stopPreviousRelay:
             StopPreviousRelayView(model: model, navigation: relayNavigation)
         case .connection:
-            ConnectionOverviewView(
-                model: model,
-                openChats: {
-                    if windowLayout?.isSplit == true {
-                        closeSheet()
-                    } else {
-                        path.removeAll()
-                    }
-                },
-                editServer: { path.append(.server) }
-            )
-            .magHopNavigationTitle()
+            if showsConnectionIssue {
+                ConnectionIssuePanel(
+                    model: model, isFirstSetup: false,
+                    editServer: { path.append(.server) }, chooseServer: { path.append(.chooseServer) }
+                )
+            } else {
+                ConnectionOverviewView(
+                    model: model,
+                    openChats: {
+                        if windowLayout?.isSplit == true {
+                            closeSheet()
+                        } else {
+                            path.removeAll()
+                        }
+                    },
+                    editServer: { path.append(.server) },
+                    chooseServer: { path.append(.chooseServer) }
+                )
+                .magHopNavigationTitle()
+            }
         }
+    }
+
+    /// Whether the sheet of Connection shows the problem of the only server instead: on iPad, when
+    /// Disconnected was tapped in Chats while it stood (`setup-unreachable` and `setup-denied`).
+    private var showsConnectionIssue: Bool {
+        guard reviewsIssue, Self.isPad, windowLayout?.isSplit == true,
+              SplitRoutes(path: path).sheet.map({ path[$0.lowerBound] }) == .connection else { return false }
+        return ConnectionIssuePanel.isShown(issue: model.connectionIssue, phase: model.connectionPhase, wasShown: true)
+    }
+
+    /// Leaves the form of a server for the connection it was opened from.
+    private func returnToConnection() {
+        guard let index = path.lastIndex(of: .connection) else {
+            if !path.isEmpty { path.removeLast() }
+            return
+        }
+        path.removeSubrange((index + 1)...)
     }
 }
 

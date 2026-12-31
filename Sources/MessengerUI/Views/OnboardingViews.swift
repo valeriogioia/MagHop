@@ -56,6 +56,8 @@ struct OnboardingFlow: View {
     /// Whether the connection the setup starts by itself already ran; the task may run again when
     /// the window comes back.
     @ViewState private var hasStarted = false
+    /// Whether the panel of a problem was on screen: it stays while the app connects to the changed server.
+    @ViewState private var hasShownIssue = false
     /// Whether the name step says "Identity imported".
     private let importedIdentity: Bool
     /// The restore confirmation of the name step, if the identity was just restored.
@@ -166,21 +168,16 @@ struct OnboardingFlow: View {
                     .magHopNavigationTitle()
                 #endif
                 case .connection:
-                    ConnectionOverviewView(
-                        model: model,
-                        openChats: { finish(nil) },
-                        editServer: { path = setup.choice == .custom ? [.serverChoice, .server] : [.serverChoice] },
-                        isFirstSetup: true
-                    )
-                    .magHopNavigationTitle()
-                    .onChange(of: model.connectionPhase, initial: true) { _, phase in
-                        if phase == .connected, Self.opensChatsWhenConnected {
-                            finish(nil)
-                        }
-                    }
+                    connection
                 case .serverDetail(let id):
                     ServerDetailView(servers: ServersModel(model: model), serverID: id, parent: "Connection")
                 }
+            }
+        }
+        .onChange(of: model.connectionPhase == .connected && path.last == .connection, initial: true) { _, isConnected in
+            // Not while a server is being changed: the setup ends on its last step.
+            if isConnected, Self.opensChatsWhenConnected {
+                finish(nil)
             }
         }
         .environment(\.setupPanel, showsPanel)
@@ -196,10 +193,57 @@ struct OnboardingFlow: View {
             #if DEBUG
             if screen == "setup-connect" {
                 try? await Task.sleep(for: .seconds(1))
-                connect()
+                // With `--display-name` the demo already tried this server at launch, and its second
+                // attempt would connect.
+                if model.connectionIssue == nil { connect() } else { path = [.connection] }
             }
             #endif
         }
+    }
+
+    /// The last step: the connection, or on iPad and Mac the panel of the problem while the server can't
+    /// be reached. A problem has no Back: Edit server and Choose another server lead back here, and Open
+    /// chats out of the setup.
+    @ViewBuilder
+    private var connection: some View {
+        if showsPanel, ConnectionIssuePanel.isShown(
+            issue: model.connectionIssue, phase: model.connectionPhase, wasShown: hasShownIssue
+        ) {
+            ConnectionIssuePanel(
+                model: model, isFirstSetup: true, editServer: editServer, chooseServer: chooseServer,
+                openChats: { finish(nil) }
+            )
+            .onAppear { hasShownIssue = true }
+        } else {
+            ConnectionOverviewView(
+                model: model,
+                openChats: { finish(nil) },
+                editServer: editServer,
+                chooseServer: chooseServer,
+                isFirstSetup: true
+            )
+            .magHopNavigationTitle()
+            .navigationBarBackButtonHidden(needsRecovery)
+        }
+    }
+
+    /// Whether the connection shows a problem with recovery actions.
+    private var needsRecovery: Bool {
+        switch model.connectionPhase {
+        case .unreachable, .localNetworkDenied: true
+        case .off, .connecting, .delayed, .connected, .lost: false
+        }
+    }
+
+    /// Edit server on the last step: the form with the saved values, over the problem.
+    private func editServer() {
+        setup.prepareToEdit()
+        path.append(.server)
+    }
+
+    /// Choose another server on the last step: the choice, over the problem.
+    private func chooseServer() {
+        path.append(.serverChoice)
     }
 
     /// Whether the setup ends in Chats as soon as the server is connected: on iPad and Mac, where the
@@ -263,14 +307,18 @@ struct OnboardingFlow: View {
     }
 
     /// Saves the chosen server, which starts the connection (and lets the system ask for local
-    /// network access), and shows it.
+    /// network access), and shows it: going back to it when the server was changed from there.
     private func connect() {
         Task {
             // A second press during the transition does not open the connection twice.
-            if path.last != .connection, await setup.connect(), path.last != .connection {
-                path.append(.connection)
-            }
+            guard path.last != .connection, await setup.connect(), path.last != .connection else { return }
+            path = Self.path(afterConnecting: path)
         }
+    }
+
+    /// The steps after Connect: the connection over the others, or the one they were opened from.
+    private static func path(afterConnecting path: [Step]) -> [Step] {
+        path.firstIndex(of: .connection).map { Array(path[...$0]) } ?? path + [.connection]
     }
 }
 

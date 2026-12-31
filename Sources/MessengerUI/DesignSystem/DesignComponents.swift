@@ -381,15 +381,17 @@ struct LabeledInputField: View {
 /// text in a 26 pt capsule on the group surface with a hairline edge.
 struct MagHopCompactActionLabel: View {
     let title: LocalizedStringKey
+    /// Whether the capsule is as tall as a touch target and follows the text size, as on iPad.
+    var isTouchTarget = false
 
     /// The capsule and its title.
     var body: some View {
         Text(title)
-            .font(.system(size: 12, weight: .semibold))
+            .font(isTouchTarget ? .subheadline.weight(.semibold) : .system(size: 12, weight: .semibold))
             .foregroundStyle(MagHopThemedStyle.accent)
-            .padding(.horizontal, 11)
+            .padding(.horizontal, isTouchTarget ? 13 : 11)
             .padding(.vertical, 4)
-            .frame(minHeight: 26)
+            .frame(minHeight: isTouchTarget ? MagHopStyle.minimumTarget : 26)
             .background(MagHopSurface.group, in: Capsule())
             .overlay { Capsule().strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1) }
             .contentShape(Capsule())

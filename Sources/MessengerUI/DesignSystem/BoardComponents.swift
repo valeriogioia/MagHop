@@ -120,7 +120,8 @@ struct CardRow: View {
     var tint: Color?
     /// A short value aligned to the trailing edge, such as a time.
     var value: String?
-    /// The symbol before the value in a Mac Settings pane, such as the globe of Everyone.
+    /// The symbol before the value, such as the globe of Everyone. Such a value is a choice, in the
+    /// color of text.
     var valueImage: String?
     /// The title color; nil for the primary text color, the accent for an action row.
     var titleTint: Color?
@@ -227,9 +228,15 @@ struct CardRow: View {
             }
             Spacer(minLength: 8)
             if let value {
+                if let valueImage {
+                    Image(systemName: valueImage)
+                        .font(.subheadline)
+                        .foregroundStyle(MagHopThemedStyle.accent)
+                        .accessibilityHidden(true)
+                }
                 Text(value)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline.weight(valueImage == nil ? .regular : .semibold))
+                    .foregroundStyle(valueImage == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .multilineTextAlignment(.trailing)
             }
             if showsChevron {
@@ -247,8 +254,8 @@ struct CardRow: View {
     }
 }
 
-/// A row of a Mac Settings group with a choice on its trailing edge (design/macos/prefs.js
-/// `select`): the 13 pt title, and a system menu sized to the current choice. VoiceOver reads
+/// A row of a Settings group with a choice on its trailing edge (`select` in design/macos/prefs.js and
+/// design/ipad/shared/prefs.js): the title, and a system menu sized to the current choice. VoiceOver reads
 /// one menu with the title and its value.
 struct SettingsPickerRow<Value: Hashable>: View {
     let title: String
@@ -259,11 +266,13 @@ struct SettingsPickerRow<Value: Hashable>: View {
     /// What the choice decides, for VoiceOver.
     var hint: String?
 
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
     /// The title, the flexible gap and the menu.
     var body: some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
