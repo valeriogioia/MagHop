@@ -96,6 +96,7 @@ extension EngineCore {
             id: id, destination: Data(destination), message: message, windowStart: now(), deadline: retryUntil
         )
         entry.radioUse = radioUse
+        entry.needsNoAlert = Self.needsNoAlert(message)
         outbound[id] = entry
         outboundOrder.append(id)
         log("\(prefix) \(id) queued for \(destination.hex): \(logName), trying until \(clock.string(from: retryUntil))")

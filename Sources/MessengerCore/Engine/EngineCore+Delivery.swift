@@ -258,6 +258,7 @@ extension EngineCore {
             emit(.outbound(id: id, status: .sendingToRelay(node: node)))
         }
         noteAttempt(id)
+        announceSilent(id, node: node)
         switch ensureLink(
             .relay(node), publicKey: relay.announce.publicKey, linkCost: relay.linkCost,
             nextHop: nil, hops: relay.announce.pathHops
@@ -323,6 +324,8 @@ extension EngineCore {
         if message.preparingAhead != node || preparationTasks[id] == nil {
             preparationTasks.removeValue(forKey: id)?.cancel()
             startDepositPreparation(id, node: node, recipient: recipient)
+        } else {
+            announceSilent(id, node: node)
         }
         let delay = configuration.preparingReportDelay
         preparingReports[id] = Task { [weak self] in
@@ -344,12 +347,18 @@ extension EngineCore {
             format: "MESSAGE %@: preparing a deposit for %@ (stamp cost %.1f)",
             id.uuidString, node.hex, max(info.requiredStampCost, minimumCost)
         ))
-        preparationTasks[id] = Task { [weak self] in
+        var onSealed: (@Sendable (Data) -> Void)?
+        if message.needsNoAlert {
+            onSealed = { [weak self] transientID in
+                Task { await self?.depositSealed(id, node: node, transientID: transientID) }
+            }
+        }
+        preparationTasks[id] = Task { [weak self, onSealed] in
             let result: Result<LXMFPropagationDeposit, any Error>
             do {
                 result = .success(try await LXMFPropagationDeposit.prepare(
                     message: lxmf, signer: signer, recipient: recipient, messageStamp: stamp, node: info,
-                    minimumStampCost: minimumCost
+                    minimumStampCost: minimumCost, onSealed: onSealed
                 ))
             } catch {
                 result = .failure(error)
@@ -400,7 +409,8 @@ extension EngineCore {
     /// Sends the prepared deposit on an established link to the node.
     func sendDeposit(_ id: UUID, on linkID: Data) {
         guard var message = outbound[id], case .depositing(let node) = message.phase,
-              let deposit = message.deposits[node], var link = links[linkID] else { return }
+              let deposit = message.deposits[node], !waitsForSilentAnswer(deposit.transientID),
+              var link = links[linkID] else { return }
         let time = now()
         do {
             let transfer: Data

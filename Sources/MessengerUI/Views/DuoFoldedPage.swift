@@ -79,6 +79,11 @@ extension View {
         modifier(DuoFoldMeter())
     }
 
+    /// Keeps a page on the first side of a display folded like a book, at accessibility text sizes.
+    func staysOnFirstSide() -> some View {
+        modifier(DuoFirstSideModifier())
+    }
+
     /// Keeps the view above the fold found by the page around it.
     func standsAboveFold() -> some View {
         modifier(DuoAboveFoldModifier())
@@ -102,7 +107,8 @@ extension MainRoute {
         switch self {
         case .chat, .chatMessage, .contacts, .connection, .serverDetail, .shareContact, .reviewSharedContact:
             .own
-        case .settings, .contact, .licenses, .help, .myProfile, .offlineDelivery, .deliveryPath, .appLock, .importIdentity:
+        case .settings, .contact, .licenses, .help, .myProfile, .offlineDelivery, .deliveryPath, .appLock, .importIdentity,
+             .instantNotificationDetails:
             .split
         default:
             .above
@@ -116,6 +122,12 @@ private struct DuoPageModifier: ViewModifier {
     @Environment(\.duoSeating) private var seating
     @Environment(\.offersActivePeerPanes) private var fillsDisplay
 
+    /// Whether the page ends at the fold at accessibility text sizes. It came with Instant notifications,
+    /// and every page keeps its earlier width until they ship.
+    private var endsAtFold: Bool {
+        fillsDisplay && InstantNotificationEnvironment.shared.isAvailable
+    }
+
     /// The screen with the space of the fold in its environment, or above it.
     func body(content: Content) -> some View {
         let page = fillsDisplay ? DuoFoldedPage(seating) : nil
@@ -123,12 +135,33 @@ private struct DuoPageModifier: ViewModifier {
         case .own:
             content
         case .split:
-            content.environment(\.duoFoldedPage, page)
+            content
+                .environment(\.duoFoldedPage, page)
+                .modifier(DuoFirstSideModifier(isActive: endsAtFold))
         case .above:
             content
                 .standsAboveFold()
                 .environment(\.duoFoldedPage, page)
+                .modifier(DuoFirstSideModifier(isActive: endsAtFold))
         }
+    }
+}
+
+/// Applies `staysOnFirstSide()`.
+private struct DuoFirstSideModifier: ViewModifier {
+    /// Whether the page has the main display, not a sheet on it.
+    var isActive = true
+    @Environment(\.duoFirstSide) private var firstSide
+
+    /// The page, ending at the fold, with the canvas beside it.
+    func body(content: Content) -> some View {
+        let width = isActive ? firstSide : nil
+        content
+            .frame(maxWidth: width)
+            .frame(maxWidth: width == nil ? nil : .infinity, alignment: .leading)
+            .background {
+                if width != nil { MagHopSurface.background.ignoresSafeArea() }
+            }
     }
 }
 

@@ -108,6 +108,7 @@ extension EngineCore {
             id: id, destination: Data(destination), message: message, windowStart: now(), deadline: retryUntil
         )
         entry.radioUse = onceByRadio(id, issuedAt: issuedAt)
+        entry.needsNoAlert = Self.needsNoAlert(message)
         outbound[id] = entry
         outboundOrder.append(id)
         receiptState.receiptIDs.insert(id)

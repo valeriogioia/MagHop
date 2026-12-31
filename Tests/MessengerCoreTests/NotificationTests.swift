@@ -211,6 +211,29 @@ struct BackgroundModelTests {
         #expect(harness.notifier.badges.last == 2)
     }
 
+    @Test("The server's alert goes when MagHop's relay has no more messages, not before, and only with the feature", arguments: [true, false])
+    func removesServerAlert(hasFeature: Bool) throws {
+        let harness = try Harness()
+        let model = harness.model
+        model.enableNotifications(harness.notifier)
+        if hasFeature {
+            model.enableInstantNotifications(InstantNotifications(
+                service: DemoInstantNotificationService(), storage: InstantNotificationStorage(directory: harness.directory.url),
+                permission: NotificationPermissionAccess(current: { .denied }, ask: {})
+            ))
+        }
+        // A message that came directly says nothing about those that wait on the relay.
+        model.handle(.received(Fixture.inbound(Fixture.hash(1), from: Self.alice)))
+        model.handle(.inboxSync(.checking))
+        model.handle(.relayActivity(RelayActivity(node: MagHopInbox.destination, kind: .checkFailed, at: Self.now)))
+        // Nor does another relay: the server only sees its own.
+        model.handle(.relayActivity(RelayActivity(node: Fixture.destination(7), kind: .checkSucceeded, at: Self.now)))
+        #expect(harness.notifier.removedServerAlerts == 0)
+        model.handle(.relayActivity(RelayActivity(node: MagHopInbox.destination, kind: .checkSucceeded, at: Self.now)))
+        #expect(harness.notifier.removedServerAlerts == (hasFeature ? 1 : 0))
+        #expect(harness.notifier.removedAll == 0)
+    }
+
     @Test("The sender name comes from the app when it provides one")
     func customSenderName() async throws {
         let harness = try Harness()

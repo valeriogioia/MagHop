@@ -5,7 +5,7 @@
 import Foundation
 
 /// The public server that **Choose a server** offers at first launch. It is saved only when the
-/// user presses Connect with it selected: it is never added to a saved list, and the Add and Edit
+/// user presses Connect with it selected, or later Add server in Add MagHop server. The Add and Edit
 /// server forms never suggest it.
 public enum DefaultServer {
     /// The name it is saved with.

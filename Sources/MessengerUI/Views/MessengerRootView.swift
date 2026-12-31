@@ -133,6 +133,7 @@ public struct MessengerRootView: View {
         guard case .loading = state, options.launchFrame == nil else { return }
         if let directory = try? dataDirectory(), IdentityRemoval.isAwaitingSetup(directory: directory),
            !(options.useMockEngine && options.resetData) {
+            InstantNotificationEnvironment.shared.useNoIdentity()
             state = .awaitingSetup
             return
         }
@@ -156,6 +157,7 @@ public struct MessengerRootView: View {
         let store = MessengerBootstrap.identityStore(options: activeOptions)
         do {
             if try !store.hasKey() {
+                InstantNotificationEnvironment.shared.useNoIdentity()
                 guard activeOptions.createsMockIdentity else {
                     state = .choosingIdentity(store)
                     return
@@ -353,6 +355,10 @@ enum MainRoute: Hashable {
     case blockedContacts
     /// Settings → Notifications: the permission and the link to Notification previews.
     case notifications
+    /// Settings → Notifications → What our server sees.
+    case instantNotificationDetails
+    /// Settings → Notifications → Add MagHop server, on iPhone.
+    case addMagHopServer
     /// Settings → Privacy → Notification previews, also linked from Settings → Notifications.
     case notificationPreviews
     /// Blocked contacts → Block by address.
@@ -397,6 +403,8 @@ struct HomeView: View {
     let onboardingStart: OnboardingStart?
 
     @ViewState private var path: [MainRoute] = []
+    /// What was changed in Get messages sooner, kept while the notice moves between displays.
+    @ViewState private var noticeDraft = InstantNoticeDraft()
     /// Whether the setup is on screen; it stays until the user opens the chats.
     @ViewState private var isOnboarding: Bool
     /// The connection phase last announced to VoiceOver.
@@ -500,6 +508,9 @@ struct HomeView: View {
             .standsAboveMeasuredFold()
         } else {
             mainScreens
+            .modifier(InstantNoticePresenter(
+                instant: model.instantNotifications, style: isOnDuo ? nil : Self.isPad ? .pad : .phone, draft: $noticeDraft
+            ))
             .environment(\.pushRoute, PushRoute(leavingIn: $path, push: push))
             .environment(\.savedContactReturn, path.contains(.contacts) ? SavedContactReturn(show: showSavedContact) : nil)
             .onAppear {
@@ -558,7 +569,7 @@ struct HomeView: View {
             }
             // Over every width of the window, so a resized window keeps the sheet as it is.
             .sheet(isPresented: Binding(
-                get: { contactsSheet != nil },
+                get: { contactsSheet != nil && !isNoticeDue },
                 set: { if !$0 { closeContacts() } }
             )) {
                 contactsStack
@@ -595,6 +606,7 @@ struct HomeView: View {
         return splitScreens(layout: layout, listWidth: listWidth, gap: gap, keepsConversation: true)
         // Behind the fold.
         .background(MagHopSurface.background.ignoresSafeArea())
+        .modifier(InstantNoticePresenter(instant: model.instantNotifications, style: .duo, draft: $noticeDraft))
         .environment(\.windowLayout, layout)
         .environment(\.conversationAnchors, anchors)
         .onChange(of: ActivePeerSplit(arrangement: arrangement, seating: nil) != nil, initial: true) { _, hasPanes in
@@ -635,6 +647,11 @@ struct HomeView: View {
         .onChange(of: layout, initial: true) { previous, current in
             changeLayout(from: windowLayout == nil ? current : previous, to: current)
         }
+    }
+
+    /// Whether Get messages sooner is over the chats: the other sheets wait until Continue.
+    private var isNoticeDue: Bool {
+        model.instantNotifications?.isNoticeDue == true
     }
 
     /// Whether the main screens are those of iPhone Duo, which keep their conversation built.
@@ -763,7 +780,7 @@ struct HomeView: View {
                 .environment(\.isConversationCovered, keepsConversation && usesSheets)
                 .environment(\.toggleSidebar, fillsDuo ? nil : sidebarToggle(in: layout))
                 .sheet(isPresented: Binding(
-                    get: { usesSheets && layout != .inspector && SplitRoutes(path: path).contact != nil },
+                    get: { usesSheets && !isNoticeDue && layout != .inspector && SplitRoutes(path: path).contact != nil },
                     set: { if !$0, usesSheets, layout != .inspector { closeContact() } }
                 )) {
                     contactStack(showsClose: true)
@@ -796,7 +813,7 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { usesSheets && contactsSheet == nil && SplitRoutes(path: path).sheet != nil },
+            get: { usesSheets && !isNoticeDue && contactsSheet == nil && SplitRoutes(path: path).sheet != nil },
             set: { if !$0, usesSheets, contactsSheet == nil { closeSheet() } }
         )) {
             sheetStack
@@ -1344,6 +1361,8 @@ struct HomeView: View {
         case "relay-stop-previous": return [.settings, .offlineDelivery, .stopPreviousRelay]
         case let screen? where NotificationPreviewEnvironment.screenshot(options: options) != nil:
             return NotificationPreviewEnvironment.Screenshot(rawValue: screen)?.settingsPath ?? []
+        case "instant-details": return [.settings, .notifications, .instantNotificationDetails]
+        case "instant-server": return [.settings, .notifications, .addMagHopServer]
         case let screen? where AppLockEnvironment.Screenshot(rawValue: screen)?.settingsPath != nil:
             return AppLockEnvironment.Screenshot(rawValue: screen)?.settingsPath ?? []
         case "activity-detail":
@@ -1624,7 +1643,14 @@ struct HomeView: View {
         case .deviceBackups:
             DeviceBackupsView()
         case .notifications:
-            NotificationSettingsView(previews: NotificationPreviewEnvironment.settings)
+            NotificationSettingsView(previews: NotificationPreviewEnvironment.settings, model: model)
+        case .instantNotificationDetails:
+            InstantNotificationExplanation(isPad: Self.isPad)
+        case .addMagHopServer:
+            AddMagHopServerView(model: model, style: isOnDuo ? .duo : .phone) { _ in
+                if path.last == .addMagHopServer { path.removeLast() }
+            }
+            .magHopNavigationTitle()
         case .notificationPreviews:
             NotificationPreviewsView(settings: NotificationPreviewEnvironment.settings)
         case .blockedContacts:

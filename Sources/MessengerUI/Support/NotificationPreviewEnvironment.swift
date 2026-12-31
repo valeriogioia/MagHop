@@ -166,8 +166,7 @@ final class NotificationAuthorization {
     /// Reads the system's state; a fixed model keeps its own.
     func refresh() async {
         guard !isFixed else { return }
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        status = Self.status(of: settings.authorizationStatus)
+        status = await SystemNotificationPermission.status()
     }
 
     /// The state shown for a system authorization status.
@@ -184,12 +183,12 @@ final class NotificationAuthorization {
     /// notification banner with Allow; a refusal or an error leaves the state as read after.
     func request() async {
         guard !isFixed else { return }
-        do {
-            _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
-        } catch {
-            #if os(macOS)
-            NSLog("MagHop notification authorization failed: %@", String(describing: error))
-            #endif
+        let instant = InstantNotificationEnvironment.shared
+        if instant.isAvailable {
+            // Never before Continue; the answer also decides about the link.
+            await instant.askForPermission()
+        } else {
+            await SystemNotificationPermission.ask()
         }
         await refresh()
     }

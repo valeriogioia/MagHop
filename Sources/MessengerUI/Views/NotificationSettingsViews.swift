@@ -10,9 +10,12 @@ import SwiftUI
 /// notifications, Open Settings or Manage in Settings). The permission is read again whenever
 /// the app returns, even when nothing changed. Choosing a preview never asks for it. In the Mac
 /// Settings window the pane follows the `notifications` board: the permission and its action in
-/// one group, and the three preview choices inline above the sample alert.
+/// one group, and the three preview choices inline above the sample alert. Where the app has
+/// Instant notifications, their switch follows the permission (`mvp-instant-states` boards).
 struct NotificationSettingsView: View {
     let previews: NotificationPreviewSettings
+    /// The model with Instant notifications and the servers; nil without them.
+    var model: MessengerModel?
 
     @ViewState private var authorization: NotificationAuthorization
     @Environment(\.scenePhase) private var scenePhase
@@ -20,13 +23,27 @@ struct NotificationSettingsView: View {
 
     /// Opens Notifications on the system's permission, or on a fixed `authorization` for
     /// previews and renders.
-    init(previews: NotificationPreviewSettings, authorization: NotificationAuthorization = NotificationAuthorization()) {
+    init(
+        previews: NotificationPreviewSettings, model: MessengerModel? = nil,
+        authorization: NotificationAuthorization = NotificationAuthorization()
+    ) {
         self.previews = previews
+        self.model = model
         _authorization = ViewState(initialValue: authorization)
     }
 
-    /// The permission, the rows and the action.
+    /// The permission, the rows and the action, with the switch of Instant notifications where
+    /// the app has them.
     var body: some View {
+        if let model, let instant = model.instantNotifications, instant.isAvailable {
+            InstantNotificationSettingsView(model: model, instant: instant, previews: previews, authorization: authorization)
+        } else {
+            permissionBody
+        }
+    }
+
+    /// The permission, the rows and the action.
+    private var permissionBody: some View {
         ScrollView {
             if settingsPane {
                 paneContent
@@ -297,26 +314,7 @@ struct NotificationPreviewsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 NotificationSampleWall(notification: .sample(for: settings.preview))
-                VStack(alignment: .leading, spacing: 7) {
-                    RowGroup {
-                        ForEach(Array(NotificationPreview.allCases.enumerated()), id: \.element) { index, choice in
-                            if index > 0 {
-                                Divider().magHopGroupDividerInsets(leading: 16)
-                            }
-                            choiceRow(choice)
-                        }
-                    }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Show in notifications")
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(Self.appLockNote)
-                        if settings.preview == .hidden {
-                            Text("You’ll still get a “New message” alert if notifications are on.")
-                        }
-                    }
-                    .magHopSettingsNote()
-                    .padding(.top, 4)
-                }
+                NotificationPreviewChoices(settings: settings)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .magHopScreenInsets(top: 12)
@@ -324,6 +322,36 @@ struct NotificationPreviewsView: View {
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .magHopNavigationTitle()
+    }
+}
+
+/// The three choices of Notification previews and their notes, in the picker and in the
+/// Notifications pane of iPad.
+struct NotificationPreviewChoices: View {
+    let settings: NotificationPreviewSettings
+
+    /// The choices and the hints.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            RowGroup {
+                ForEach(Array(NotificationPreview.allCases.enumerated()), id: \.element) { index, choice in
+                    if index > 0 {
+                        Divider().magHopGroupDividerInsets(leading: 16)
+                    }
+                    choiceRow(choice)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Show in notifications")
+            VStack(alignment: .leading, spacing: 10) {
+                Text(NotificationPreviewsView.appLockNote)
+                if settings.preview == .hidden {
+                    Text("You’ll still get a “New message” alert if notifications are on.")
+                }
+            }
+            .magHopSettingsNote()
+            .padding(.top, 4)
+        }
     }
 
     /// One choice: the whole row selects it; the checkmark and the selected trait mark it.

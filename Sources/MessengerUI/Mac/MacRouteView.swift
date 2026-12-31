@@ -128,6 +128,9 @@ struct MacRouteView: View {
             }
         case .notifications:
             NotificationSettingsView(previews: NotificationPreviewEnvironment.settings)
+        case .instantNotificationDetails, .addMagHopServer:
+            // Instant notifications are for iPhone, iPad and iPhone Duo only.
+            EmptyView()
         case .notificationPreviews:
             NotificationPreviewsView(settings: NotificationPreviewEnvironment.settings)
         case .blockedContacts:

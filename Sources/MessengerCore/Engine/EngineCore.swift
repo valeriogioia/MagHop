@@ -304,6 +304,10 @@ actor EngineCore {
     var suspension = SuspensionState()
     /// The messages still to be left on the MagHop inbox (`EngineCore+RelayCopies`).
     var relayCopies = RelayCopyState()
+    /// The requests to the notification service (`EngineCore+Notifier`).
+    var notifier = NotifierState()
+    /// The messages without an alert that the service hears about (`EngineCore+SilentMessages`).
+    var silentMessages = SilentMessageState()
 
     // MARK: Relays and inbox checks
 
@@ -718,6 +722,7 @@ actor EngineCore {
         pauseRadio()
         // Its link closes with the run; that is no failed attempt.
         endActiveRelayCopy()
+        endNotifierRequests()
         // Where each message stands before the connections close (which gives back the
         // transmissions of the lost connection), so that `resume` goes on from there.
         let standing = outbound.mapValues { (phase: $0.phase, transmissions: $0.transmissions) }
@@ -763,6 +768,8 @@ actor EngineCore {
         stampTask?.cancel()
         stampTask = nil
         endActiveRelayCopy()
+        endNotifierRequests()
+        useSilentService(nil)
         for task in preparationTasks.values {
             task.cancel()
         }
@@ -1679,6 +1686,7 @@ actor EngineCore {
             }
             restartSuspendedLinks(at: time)
             tickLinks(at: time)
+            advanceNotifierRequests()
             reportTransferProgress()
         }
         if lastRouterCull.map({ time.timeIntervalSince($0) >= 60 }) ?? true {
@@ -1697,6 +1705,8 @@ actor EngineCore {
             case .delivery(let destination):
                 // Leave the expired deadline in place until linkRoute chooses its fallback.
                 resumePathWaiters(for: destination)
+                linkPathWaits[purpose] = nil
+            case .notifier:
                 linkPathWaits[purpose] = nil
             }
         }
@@ -1813,7 +1823,7 @@ actor EngineCore {
 
     /// Starts generating the stamp of our destination, once per engine.
     func prepareAnnounceStamp() {
-        guard announceStampValue == nil, stampTask == nil else { return }
+        guard announceStampValue == nil, stampTask == nil, !configuration.sendsRequestsOnly else { return }
         let identity = identity
         let value = configuration.announceStampValue
         log("Generating the announce stamp")
@@ -1865,7 +1875,7 @@ actor EngineCore {
     /// send what is for us through that server, although we are connected to them. The others
     /// then follow its schedule, so that the servers do not announce in turns.
     func sendAnnounceIfReady() {
-        guard !announceWanted.isEmpty, let stamp = announceStampValue else { return }
+        guard !announceWanted.isEmpty, let stamp = announceStampValue, !configuration.sendsRequestsOnly else { return }
         let time = now()
         let ready = onlineInterfaces.filter { id in
             announceWanted.contains(id) && (announceNotBefore[id].map { time >= $0 } ?? true)
@@ -2001,7 +2011,8 @@ actor EngineCore {
     }
 
     /// Takes a received announce. Returns true when it is a valid `lxmf.delivery`
-    /// announce of a peer, or a valid `lxmf.propagation` announce of a node.
+    /// announce of a peer, a valid `lxmf.propagation` announce of a node, or one of the notification
+    /// service in use.
     ///
     /// - Parameter interface: The server it was heard on; nil for a seeded announce.
     @discardableResult
@@ -2010,7 +2021,9 @@ actor EngineCore {
         // default settings requires it.
         guard let announce = try? Announce(packet: packet), announce.isValid,
               announce.stampSatisfies(cost: Self.requiredAnnounceCost) else { return false }
-        guard announce.aspect == .lxmfPropagation || announce.aspect == .lxmfDelivery else { return false }
+        guard announce.aspect == .lxmfPropagation || announce.aspect == .lxmfDelivery else {
+            return learnNotifier(announce, packet: packet, from: interface, at: time)
+        }
         guard announce.destinationHash != ownDestination else {
             log("ANNOUNCE <  our own announce, hops=\(packet.hops)")
             return false
@@ -2101,6 +2114,7 @@ actor EngineCore {
 
     /// Resumes all pending sends and the inbox check that share this destination.
     func resumePathWaiters(for destination: Data) {
+        if notifier.services.contains(destination) { advanceNotifierRequests() }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             switch message.phase {

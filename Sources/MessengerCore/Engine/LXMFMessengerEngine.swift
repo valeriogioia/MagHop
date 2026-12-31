@@ -314,3 +314,16 @@ public final class LXMFMessengerEngine: MessengerEngine {
         return 0
     }
 }
+
+extension LXMFMessengerEngine: NotifierRequesting {
+    /// Sends one request to the notification service (see `NotifierRequesting.ask`). It waits for a
+    /// connection, too.
+    public func ask(_ request: NotifierRequest, of service: NotifierDestination, within limit: TimeInterval) async throws -> NotifierAnswer {
+        try await core.askNotifier(request, of: service, within: limit)
+    }
+
+    /// Tells the service about the messages that need no alert (see `NotifierRequesting`).
+    public func announceSilentMessages(to service: NotifierDestination?) async {
+        await core.useSilentService(service)
+    }
+}

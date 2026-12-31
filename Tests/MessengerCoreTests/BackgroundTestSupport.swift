@@ -174,6 +174,7 @@ final class RecordingNotifier: MessageNotifying {
     private(set) var badges: [Int] = []
     private(set) var removed: [Data] = []
     private(set) var removedAll = 0
+    private(set) var removedServerAlerts = 0
 
     /// Records the notification.
     func deliver(_ notification: MessageNotification) {
@@ -193,6 +194,11 @@ final class RecordingNotifier: MessageNotifying {
     /// Records the removal of every notification.
     func removeAllDelivered() {
         removedAll += 1
+    }
+
+    /// Records the removal of the server's alert.
+    func removeServerAlert() {
+        removedServerAlerts += 1
     }
 }
 

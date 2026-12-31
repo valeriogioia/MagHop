@@ -45,6 +45,15 @@ final class SystemMessageNotifier: MessageNotifying {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
+    /// Removes the alerts that came from Apple. The app's own ones stay.
+    func removeServerAlert() {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let alerts = await center.deliveredNotifications().filter { $0.request.trigger is UNPushNotificationTrigger }
+            center.removeDeliveredNotifications(withIdentifiers: alerts.map(\.request.identifier))
+        }
+    }
+
     /// Removes every delivered and pending notification of the app.
     func removeAllDelivered() {
         NotificationPreviewEnvironment.removeRevealingNotifications()
