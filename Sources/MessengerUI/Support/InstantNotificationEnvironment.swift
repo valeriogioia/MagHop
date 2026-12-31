@@ -4,6 +4,7 @@
 
 import Foundation
 import MessengerCore
+import RNSKit
 import UserNotifications
 
 /// The system's notification permission: the one place that reads it and asks for it.
@@ -108,19 +109,47 @@ enum InstantNotificationEnvironment {
 
     /// The service that links this device, and with it the switch of the whole feature.
     ///
-    /// There is no server for it yet: every build without a demo state has no service, so it
-    /// shows no notice and no switch, asks for the permission as before, and links nothing.
-    /// Return the real service here once the server exists.
+    /// It is off until the feature ships (`isReleased`): every build without a demo state has no
+    /// service, so it shows no notice and no switch, asks for the permission as before, and links
+    /// nothing.
     static func service(options: MessengerLaunchOptions) -> (any InstantNotificationService)? {
         #if DEBUG && os(iOS)
         if sample(options: options) != nil { return demoService }
         #endif
+        #if os(iOS)
+        guard isReleased || usesLocalService(options: options), !options.useMockEngine,
+              let destination = NotifierDestination(publicKey: NotifierKey.current) else { return nil }
+        return NotifierLinkService(service: destination, server: NotifierKey.server) { identity, configuration in
+            EngineFactory.makeRequestEngine(identity: identity, configuration: configuration)
+        }
+        #else
         return nil
+        #endif
     }
 
-    /// Makes the state for a launch: demo runs keep their own file, apart from the real one.
+    /// Whether the app has the feature. Turning it on also needs the push entitlement.
+    nonisolated static var isReleased: Bool { false }
+
+    /// Whether a debug run asks for the service that `tools/local` of maghop-notifier runs on this
+    /// Mac (`--instant-notifications local`, with the real engine).
+    static func usesLocalService(options: MessengerLaunchOptions) -> Bool {
+        #if DEBUG
+        options.instantNotifications == "local"
+        #else
+        false
+        #endif
+    }
+
+    /// How Apple reaches this app with the token iOS gave it.
+    static func device(token: Data) -> NotificationDevice {
+        NotificationDevice(token: token, environment: PushEnvironment.current)
+    }
+
+    /// Makes the state for a launch: demo runs and runs with the local service keep their own file,
+    /// apart from the real one.
     static func make(options: MessengerLaunchOptions) -> InstantNotifications {
-        let name = options.useMockEngine ? "InstantNotifications-Mock" : "InstantNotifications"
+        let name = options.useMockEngine ? "InstantNotifications-Mock"
+            : usesLocalService(options: options) ? "InstantNotifications-Local" : "InstantNotifications"
         let directory = (try? MessengerStore.defaultDirectory(name: name))
             ?? URL.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
         let storage = InstantNotificationStorage(directory: directory)
@@ -130,8 +159,9 @@ enum InstantNotificationEnvironment {
             SystemNotificationPermission.sample = sample.permission
         }
         #endif
-        return InstantNotifications(
-            service: service(options: options),
+        let service = service(options: options)
+        let state = InstantNotifications(
+            service: service,
             storage: storage,
             permission: NotificationPermissionAccess(
                 current: { await SystemNotificationPermission.status().permission },
@@ -141,6 +171,13 @@ enum InstantNotificationEnvironment {
                 }
             )
         )
+        #if DEBUG
+        if service is DemoInstantNotificationService {
+            // The stand-in needs no token of Apple.
+            state.useDevice(NotificationDevice(token: Data(repeating: 0, count: 32), environment: .sandbox))
+        }
+        #endif
+        return state
     }
 
     #if DEBUG

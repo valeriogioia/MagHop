@@ -165,9 +165,14 @@ public protocol MessageNotifying: AnyObject {
     func removeAllDelivered()
     /// Removes the delivered notification with this identifier, silently (a withdrawn reaction).
     func removeDelivered(identifier: String)
+    /// Removes the alert of MagHop's server, once everything on MagHop's relay has arrived: each
+    /// message then has a notification of its own.
+    func removeServerAlert()
 }
 
 extension MessageNotifying {
+    /// Does nothing: without Instant notifications there is no such alert.
+    public func removeServerAlert() {}
     /// Does nothing: notifiers that show reaction alerts remove them by identifier.
     public func removeDelivered(identifier: String) {}
 }

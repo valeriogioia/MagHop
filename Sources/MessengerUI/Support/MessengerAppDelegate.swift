@@ -117,6 +117,7 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
         let instant = InstantNotificationEnvironment.shared
         guard instant.isAvailable else { return }
         model.enableInstantNotifications(instant)
+        instant.requestDevice { UIApplication.shared.registerForRemoteNotifications() }
         Task {
             #if DEBUG
             await InstantNotificationEnvironment.prepare(model, options: .current)
@@ -271,6 +272,17 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
 
     // MARK: - Notifications
 
+    /// iOS gave the app its token for alerts from MagHop's server.
+    public func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        InstantNotificationEnvironment.shared.useDevice(InstantNotificationEnvironment.device(token: deviceToken))
+    }
+
+    /// iOS could not give the app a token.
+    public func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
+        Self.logger.error("No token for alerts: \(error.localizedDescription, privacy: .public)")
+        InstantNotificationEnvironment.shared.deviceUnavailable()
+    }
+
     /// Asks for permission to show notifications when the user was never asked. A denial
     /// changes nothing else. Debug runs with `--no-notification-prompt` never ask, so that
     /// screenshots show no system alert.
@@ -281,7 +293,8 @@ public final class MessengerAppDelegate: NSObject, UIApplicationDelegate, UNUser
         await SystemNotificationPermission.ask()
     }
 
-    /// Shows nothing while the app is in the foreground: the chats show the message already.
+    /// Shows nothing while the app is in the foreground, also no alert of MagHop's server: the
+    /// chats show the message already, or once it arrives from the relay.
     public nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,

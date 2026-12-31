@@ -2337,7 +2337,8 @@ public final class MessengerModel {
         }
     }
 
-    /// The notifier, for the quiet alerts of reactions (see `MessengerModel+Reactions`).
+    /// The notifier, for the quiet alerts of reactions (see `MessengerModel+Reactions`) and the alert
+    /// of MagHop's server.
     var reactionNotifier: (any MessageNotifying)? {
         notifier
     }

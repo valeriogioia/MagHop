@@ -51,7 +51,9 @@ import RNSKit
 ///   Instant notifications on with a stand-in for the server: `demo` (nothing decided yet, with
 ///   the system's own permission), or a fixed state for `--screen notifications`: `on`, `quiet`,
 ///   `off`, `pending`, `removing`, `other`, `denied`, `ask`, and `notice` or `update` for Get
-///   messages sooner (see `InstantNotificationEnvironment`). Without it the feature does not exist.
+///   messages sooner (see `InstantNotificationEnvironment`). `local`, with the real engine, uses
+///   the service that `tools/local` of maghop-notifier runs on this Mac. Without it the feature
+///   does not exist.
 /// - `--attach-sample NAME`: with `--mock-engine`, puts a draft of the attachment boards in
 ///   Alice's composer: `photo` (the photo at Small), `mixed` (the photo and two files),
 ///   `medium` (the photo at Medium, over the relay limit), `original` (at Original, over 1 MB), or

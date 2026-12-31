@@ -56,6 +56,12 @@ enum EngineFactory {
         return engine
     }
 
+    /// Returns an engine for one request without an identity of the app, as the removal of a link
+    /// after Delete identity. It counts its connection with the others of the process.
+    static func makeRequestEngine(identity: Identity, configuration: EngineConfiguration) -> LXMFMessengerEngine {
+        LXMFMessengerEngine(identity: identity, configuration: configuration, hubGuard: hubGuardStore)
+    }
+
     /// Keychain service of the hub guard mirror: the app's service (`MessengerBootstrap.keychainService`).
     private static let hubGuardKeychainService = "MagHop"
 

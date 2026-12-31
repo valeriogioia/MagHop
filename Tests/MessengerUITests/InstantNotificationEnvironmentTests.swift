@@ -5,6 +5,7 @@
 import Foundation
 @testable import MessengerCore
 @testable import MessengerUI
+import RNSKit
 import Testing
 
 /// The one switch of Instant notifications in the app, the words of the design, and the
@@ -67,6 +68,27 @@ struct InstantNotificationEnvironmentTests {
         let erasure = AppLockErasureText.alertMessage(isLinked: false)
         #expect(erasure == AppLockErasureText.warning)
         #expect(AppLockErasureText.alertMessage(isLinked: true) == erasure + " " + sentence)
+    }
+
+    @Test("The key of a release belongs to the address of the service, and is not the one of this debug build")
+    func keys() throws {
+        let release = try #require(NotifierDestination(publicKey: NotifierKey.release))
+        #expect(release.hash == Data(hex: "832ab4803d8e7392738ff82c058af694"))
+        let debug = try #require(NotifierDestination(publicKey: NotifierKey.current))
+        #expect(debug.hash == Data(hex: "5f67d755f87241b8193c380a96899503"))
+        #expect(NotifierKey.server.host == "127.0.0.1")
+        #expect(!InstantNotificationEnvironment.isReleased)
+    }
+
+    @Test("The push service of a build follows from its profile; without one it is production", arguments: [
+        ("development", NotifierRequest.Environment.sandbox), ("production", .production), (nil, .production),
+    ] as [(String?, NotifierRequest.Environment)])
+    func pushEnvironment(value: String?, environment: NotifierRequest.Environment) throws {
+        let entitlements = value.map { ["aps-environment": $0] } ?? [:]
+        let list = try PropertyListSerialization.data(fromPropertyList: ["Entitlements": entitlements], format: .xml, options: 0)
+        #expect(PushEnvironment.of(profile: Data([0x30, 0x82, 0xFF]) + list + Data([0x00, 0xA0])) == environment)
+        #expect(PushEnvironment.of(profile: Data(list.prefix(60))) == .production)
+        #expect(PushEnvironment.of(profile: nil) == .production)
     }
 
     @Test("Quiet delivery counts as allowed, and an unknown state as no answer")
