@@ -82,6 +82,8 @@ public struct ResourceReceiver: Sendable {
 
     private let cipher: LinkCipher
     private let partSize: Int
+    /// The RTT of the link, in seconds.
+    private let linkRTT: TimeInterval
     /// Largest data size of this resource or segment after decompression.
     private let maximumSize: Int
     private var parts: [Data?]
@@ -167,6 +169,7 @@ public struct ResourceReceiver: Sendable {
         self.advertisement = advertisement
         self.cipher = cipher
         self.partSize = partSize
+        self.linkRTT = linkRTT
         self.partCount = partCount
         self.maximumSize = segmentLimit
         parts = [Data?](repeating: nil, count: partCount)
@@ -190,6 +193,39 @@ public struct ResourceReceiver: Sendable {
     public mutating func start(at now: Date) -> [Data] {
         applyHashmap(segment: 0, hashes: advertisement.hashmap)
         return requestNext(at: now)
+    }
+
+    /// Asks for the first parts again when the sender repeats the advertisement: it does so only while no
+    /// request reached it, and gives up after a few repeats, on a slow link before our own wait ends.
+    /// The reference waits then, and loses the transfer. A request sent within the last round trip may
+    /// still be on its way, so it is not repeated.
+    ///
+    /// - Returns: The part request, or nothing when parts arrived already or the request is recent.
+    public mutating func handleRepeatedAdvertisement(at now: Date) -> [Data] {
+        guard state == .transferring, receivedCount == 0, let requestSentAt,
+              now.timeIntervalSince(requestSentAt) >= linkRTT else { return [] }
+        return repeatRequest(at: now)
+    }
+
+    /// Asks for the missing parts at once when the sender asks for our proof: it does so only after it
+    /// sent every part, three times at most, and then it gives up. The query comes unencrypted, so it
+    /// changes no window and uses no retry, and it counts only after a round trip of silence
+    /// that is no shorter than the longest gap between two parts.
+    ///
+    /// - Returns: The part request, or nothing when parts may still be on their way.
+    public mutating func handleProofQuery(at now: Date) -> [Data] {
+        guard state == .transferring,
+              now.timeIntervalSince(lastActivity) >= max(linkRTT, flow.smoothedRTT, flow.longestGap) else { return [] }
+        return repeatRequest(at: now)
+    }
+
+    /// Asks once more for what the last request did not bring.
+    private mutating func repeatRequest(at now: Date) -> [Data] {
+        waitingForHashmap = false
+        let packets = requestNext(at: now)
+        isRepeat = true
+        doubtfulRounds = 2
+        return packets
     }
 
     /// Takes a hashmap update (RESOURCE_HMU, `Resource.hashmap_update_packet`).
@@ -329,11 +365,7 @@ public struct ResourceReceiver: Sendable {
         latestLoss = (pause, flow)
         flow.recordLoss(parts: roundParts, arrived: max(0, roundParts - outstandingParts), wait: pause)
         retriesLeft -= 1
-        waitingForHashmap = false
-        let packets = requestNext(at: now)
-        isRepeat = true
-        doubtfulRounds = 2
-        return (packets, .none)
+        return (repeatRequest(at: now), .none)
     }
 
     /// When the parts still missing count as lost, unless one arrives before; nil when the transfer is over.
