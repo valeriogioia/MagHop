@@ -309,9 +309,10 @@ struct MessageMenuOverlay: View {
                 bubble: request.frame, window: window, width: columnWidth,
                 isTrailing: request.isOutgoing, direction: layoutDirection
             )
-            // Below the buttons of a small iPad window, which lie over the menu.
+            // Below the buttons of a small iPad window, which lie over the menu. A closed iPhone Duo
+            // has an inset in a corner too, beside the menu.
             let corners = proxy.containerCornerInsets
-            let top = max(8, corners.topLeading.height, corners.topTrailing.height)
+            let top = MagHopDevice.isPhone ? 8 : max(8, corners.topLeading.height, corners.topTrailing.height)
             let y = min(max(desired, top), maxY)
             let fit = MessageMenuFit(height: height, bar: barHeight, preview: previewHeight, actions: menuHeight)
             // At accessibility sizes the menu takes the width inside the margins.
