@@ -6,7 +6,7 @@
 
 MagHop is a messenger for iPhone, iPad and Mac on the [Reticulum](https://reticulum.network/) network, built on [LXMF](https://github.com/markqvist/LXMF). It is free software under the GNU General Public License, version 3 or later, with an additional permission for app stores.
 
-[Website](https://maghop.app/) · [Technical guide](TECHNICAL.md) · [Changelog](CHANGELOG.md) · [Releasing](docs/releasing.md) · [Design reference](design/README.md)
+[App Store](https://apps.apple.com/app/id6851643540) · [Website](https://maghop.app/) · [Technical guide](TECHNICAL.md) · [Changelog](CHANGELOG.md) · [Releasing](docs/releasing.md) · [Design reference](design/README.md)
 
 ## Screenshots
 
@@ -32,7 +32,7 @@ Not yet: calls, group chats, direct radio interfaces and Tor.
 
 ## Status
 
-MagHop is in development. It runs on iPhone and iPad with iOS 26 or later. An App Store release is coming; until then, you can build it from source. A native Mac app for macOS 26 or later can be built from source too.
+MagHop is on the [App Store](https://apps.apple.com/app/id6851643540) for iPhone and iPad with iOS 26 or later. The native Mac app for macOS 26 or later is waiting for Apple's review; until then, you can build it from source.
 
 ## How it works
 

@@ -40,6 +40,8 @@
   itself only when it stopped short of the end.
 - On a very busy device a chat could reach its end without noticing. **Jump to latest message** then stayed
   on screen, and the next message was not followed until you scrolled. The chat now checks again.
+- On a half-open iPhone Duo that is very busy, a chat at its end no longer goes back for a moment to an
+  older place when the keyboard opens.
 - A chat no longer opens with its last message behind the message field or the panel of a blocked contact.
   It could happen when the app started slowly, above all with large text.
 - **Back to reply** and search results show the whole message when it is the first unread one. Before, the
