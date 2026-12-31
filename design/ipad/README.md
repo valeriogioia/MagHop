@@ -259,9 +259,9 @@ The [SwiftUI example](MagHopPadKit.swift) demonstrates layout, selection, adapti
 
 ## Server setup
 
-Follow the [native setup layout](../Implementation-review-2026-12-22.md#setup-and-connection) where earlier boards differ. On regular-width iPad, center the panel only for **Choose a server** and **Connect to a server**. Keep the existing name, restore and import layouts. Stack the fields at compact widths or accessibility text sizes.
+Follow the [native setup layout](../Implementation-review-2026-12-22.md#setup-and-connection) where earlier boards differ. On regular-width iPad, center the setup panel for **Choose a connection**, the custom server form and radio setup. Keep the existing name, restore and import layouts. Stack the fields at compact widths or accessibility text sizes.
 
-After the public name step, including after restore or import, open [Choose a server](../MagHop-iPadOS.html?screen=server-choice) if there are no saved servers. Skip this step when servers were kept after deleting an identity. Preselect **Prometheus One** at `1.maghop.app:4242` for a new setup. Show **If you’re not sure, use Prometheus One.** Make the whole row selectable. **Custom server** changes the action to **Continue** and opens the form. Keep the selection and entered values through rotation and resizing. Save only on Connect.
+After the public name step show [Choose a connection](../MagHop-iPadOS.html?screen=server-choice) when the device has no saved route. Preselect **Prometheus One** at `1.maghop.app:4242`. Keep **If you’re not sure, use Prometheus One.** Make the whole row selectable. Only **Connect** starts the default server. Use **Continue** for the custom form or [LoRa radio](../radio/index.html?device=ipad&screen=first-radio). Save only on Connect. Preserve field values and selection through Back and resizing.
 
 [Connect to a server](../MagHop-iPadOS.html?screen=setup) places the address beside a **132 pt Port field** with room for Clear. **Name (optional)** spans the next row. Only the editable port starts filled, with 4242. The address placeholder `node.example` cannot be selected as a server. Back keeps the draft.
 
@@ -273,9 +273,19 @@ For a local address, show **For this local server, join the same network.** inli
 
 If iPadOS reports that access was denied, keep the address, port and name. Show **Local access off** with **Open Settings** and **Choose another server**. Recheck when the app returns to the foreground. A timeout alone does not establish a denial. Follow the [shared validation and permission rules](../README.md#server-setup).
 
+### First radio setup · MH-033
+
+Use the same centered setup panel through the [method choice](../radio/index.html?device=ipad&screen=first-method), manual settings and review. **LoRa radio** reads **Use an RNode over Bluetooth or Wi-Fi.** Only this selection reveals **Large files may not send. Offline delivery needs a relay your radio can reach.** Arrow keys change selection only. Back restores the draft. With [radio unavailable](../MagHop-iPadOS.html?screen=server-choice&radio=0), keep **Choose a server** and its two options.
+
+After deleting an identity, restoring or importing, check the routes kept on this device. The backup and imported key supply no connection settings. Try [a retained radio](../MagHop-iPadOS.html?screen=onboarding-restored&retained=radio), [one server](../MagHop-iPadOS.html?screen=onboarding-imported&retained=server) or [both](../MagHop-iPadOS.html?screen=onboarding&retained=both). Continue from the name to Connection without asking again. With [neither](../MagHop-iPadOS.html?screen=onboarding&retained=none), show the choice.
+
+- [Connected](../radio/index.html?device=ipad&screen=first-connected) and [Listen only](../radio/index.html?device=ipad&screen=first-listen) both allow **Open chats**. Explain that a lone receive-only radio cannot send.
+- A [failed attempt](../radio/index.html?device=ipad&screen=first-failed) offers the specific recovery action, **Choose a server**, then **Open chats**. Keep the radio draft. Avoid repeated setup once Chats opens.
+- [No saved TCP server](../radio/index.html?device=ipad&screen=no-servers) shows **None saved**. The [empty list](../radio/index.html?device=ipad&screen=empty-servers) explains how to add one. Remove the [last server](../radio/index.html?device=ipad&screen=remove-last) only with a saved radio. Explain how its actual state affects sending. Confirm [removing the only radio](../radio/index.html?device=ipad&screen=remove-only-radio) before showing [Add radio and Add server](../radio/index.html?device=ipad&screen=no-routes). Keep chats and contacts.
+
 ### TCP servers and a Bluetooth radio
 
-For the first release, use [manual Radio settings](../radio/index.html?device=ipad&screen=setup) for **Bandwidth**, **Spreading factor** and **Coding rate**, then [Review your radio](../radio/index.html?device=ipad&screen=review). Named [LoRa presets](../README.md#lora-profiles) in earlier examples are for a future release. Keep at least one saved server even when the radio is the only active route. If that radio can only receive, show [Listen only](../radio/README.md#frequency-and-power) instead of Connected.
+For the first release, use [manual Radio settings](../radio/index.html?device=ipad&screen=setup) for **Bandwidth**, **Spreading factor** and **Coding rate**, then [Review your radio](../radio/index.html?device=ipad&screen=review). Named [LoRa presets](../README.md#lora-profiles) in earlier examples are for a future release. A radio may be the only saved route. If that radio can only receive, show [Listen only](../radio/README.md#frequency-and-power) instead of Connected.
 
 [Both connected](../MagHop-iPadOS.html?screen=connection-radio) · [Add radio](../MagHop-iPadOS.html?screen=radio-add) · [Reconnect](../MagHop-iPadOS.html?screen=radio-down) · [Radio only](../MagHop-iPadOS.html?screen=radio-only)
 

@@ -22,6 +22,26 @@
   const utf8=new TextEncoder(), clusters=new Intl.Segmenter('en',{granularity:'grapheme'});
   const length=text=>utf8.encode(text).length;
   let saved={text:greeting,scope:'everyone'},draft,name='Alex Morgan',page,carry,restored,large;
+  // Keep the draft in this history entry when the shared radio reference opens.
+  let returnedName=history.state?.duoSetup;
+  function nextConnection(){
+    const {theme,scheme}=D.state;
+    const params=new URLSearchParams(location.search),kept=params.get('retained');
+    const supportsRadio=params.get('radio')!=='0';
+    if(kept==='server'||kept==='both'){
+      if(!supportsRadio){
+        const pose=['Open','Seated'].includes(D.view().pose)?D.view().pose.toLowerCase():'cover';
+        return D.show('peer-search-'+pose+'-zero');
+      }
+      return D.show(kept==='both'?'connection-radio':'radio-add');
+    }
+    const screen=supportsRadio&&kept==='radio'?'first-connected':'first-choice';
+    const query=new URLSearchParams({device:'duo',screen,theme,scheme});
+    if(screen==='first-choice')query.set('origin','duo-name');
+    if(!supportsRadio)query.set('radio','0');
+    history.replaceState({duoSetup:{name,large,restored}},'');
+    location.assign('radio/index.html?'+query);
+  }
   const split=()=>D.view().split;
   const seated=()=>D.view().pose==='Seated';
   const pair=(a,b)=>split()||seated()?pane(a)+pane(b):pane(a+b);
@@ -150,6 +170,10 @@
       page=['status-setup','status-restored','status-large'].includes(id)?'setup':
         scope||id==='status-empty'||id==='status-upright'?'profile':id==='status-privacy'?'privacy':'editor';
     }
+    if(returnedName){
+      ({name,restored,large}=returnedName);
+      returnedName=null;page='setup';carry={focus:'#ps-name'};
+    }
     if(carry){
       const label={editor:'Personal status',privacy:'Status privacy',profile:'My profile',setup:'Choose your name'}[page];
       document.querySelector('#duo-pose').textContent=D.view().pose+' · '+label;
@@ -193,7 +217,7 @@
     const action=e.target.closest('button')?.dataset.ps;
     if(!action)return;
     if(action==='settings'||action==='cancel'||action==='back')return back();
-    if(action==='next'){name=name.trim();large=false;return open('profile')}
+    if(action==='next'){name=name.trim();return nextConnection()}
     if(action==='edit'){draft={...saved};return open('editor')}
     if(action==='privacy'){
       if(split())return find('[data-ps=choose-'+draft.scope+']').focus();

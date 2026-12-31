@@ -2966,7 +2966,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Attachments</h4><p>Preview a photo or video with files and text. Check the prepared message against 25 MB and the current relay limit. Keep video playback off until the complete file passes its checks and the user presses Play.</p><a href="#library" data-ds-screen="mvp-maPick">Open attachment menu →</a></div>
         <div><h4>Sending media after 1.0.0</h4><p>Prepare photos and videos silently. Allow Send immediately and omit unknown sizes. For unfinished work, show an outline clock beside Preparing video… or Preparing photo… only under the outgoing message. Announce the transition once. Keep Stop sending in the message menu. Late errors and direct delivery decisions belong to that message.</p><a href="#library" data-ds-screen="mvp-viPending">Send a video →</a></div>
         <div><h4>Send by radio</h4><p>Ask in a MagHop sheet if the upper estimate exceeds 30 seconds or is unknown. Use Radio time unavailable until measurements support a range. Keep the system tint. Use dark text on lime in Pop Dark and on blue in Glass Dark.</p><a data-radio-send href="radio-send/index.html?device=iphone&amp;screen=draft">Preview a radio transfer →</a> · <a data-radio-example="unknown" href="radio-send/index.html?screen=unknown">Without an estimate →</a></div>
-        <div><h4>File too large for radio</h4><p>Check whether a required radio pause would make this transfer time out before applying the 30-second rule. Omit Send by radio if it cannot finish. Only Wait for server commits to a saved TCP server. Cancel keeps the draft.</p><a data-radio-example="too-large" href="radio-send/index.html?screen=too-large">With a saved server →</a> · <a data-radio-example="too-large-radio-only" href="radio-send/index.html?screen=too-large-radio-only">Future · No saved server →</a></div>
+        <div><h4>File too large for radio</h4><p>Check whether a required radio pause would make this transfer time out before applying the 30-second rule. Omit Send by radio if it cannot finish. Only Wait for server commits to a saved TCP server. Cancel keeps the draft.</p><a data-radio-example="too-large" href="radio-send/index.html?screen=too-large">With a saved server →</a> · <a data-radio-example="too-large-radio-only" href="radio-send/index.html?screen=too-large-radio-only">No saved server →</a></div>
         <div><h4>Review after Send</h4><p>Keep the original message and deadline. Show Review below the bubble. Decide later leaves radio paused. A usable server can resume the original send.</p><a data-radio-example="review" href="radio-send/index.html?screen=review">Send by radio? →</a> · <a data-radio-example="review-too-large" href="radio-send/index.html?screen=review-too-large">Too large for radio →</a></div>
         <div><h4>Radio send limit</h4><p>Keep the radio connected. Show the next automatic attempt only when its time is known.</p><a data-radio-limit href="radio/index.html?screen=limit">View Connection →</a> · <a data-radio-limit href="radio-send/index.html?screen=limit">View the waiting message →</a></div>
         <div><h4>Voice transcripts</h4><p>Keep recognition on this device. Omit automatic labels and empty caption rows. Place Transcribe beside the time. Show up to eight lines in the bubble before expansion. Keep previews audio-only.</p><a href="#library" data-ds-screen="mvp-maTxIdle">Try transcription →</a></div>
@@ -2987,8 +2987,10 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Active peer actions</h4><p>Show just the personal status text below the name when available. Move last heard beside the name. Keep the saved contact symbol and chevron. Open the peer sheet for the full note and its source. <a data-ds-screen="mvp-apServer" href="#library">Rows</a> · <a data-ds-screen="mvp-apNew" href="#library">Peer sheet</a> · <a data-ds-screen="mvp-apLarge" href="#library">Largest text</a></p></div>
         <div><h4>Active peer search</h4><p>Reuse the New chat field directly above the active list. Pin it below the navigation bar while typing. The count and rows filter locally, with no change to the servers. <a data-ds-screen="mvp-apSearchEmpty" href="#library">Connection</a> · <a data-ds-screen="mvp-apSearchServer" href="#library">One server</a> · <a data-ds-screen="mvp-apSearchLarge" href="#library">Largest text</a></p></div>
         <div><h4>First setup without a connection</h4><p>Keep both recovery actions. Place Open chats last as a quiet button only at the end of first setup. It opens Chats with Disconnected. That status returns to the same issue with Back and the two recovery actions.</p><a href="#library" data-ds-screen="mvp-unreachable">Server unreachable →</a> <a href="#library" data-ds-screen="mvp-denied">Local access off →</a></div>
-        <div><h4>Server setup</h4><p>After the public name, offer Prometheus One or a custom server. Continue opens the custom form with port 4242 filled. Connect starts the connection immediately. For local addresses, keep the same-network hint in the form and let iOS handle permission.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a server →</a></div>
-        <div><h4>Adding a radio</h4><p>Save a server during first setup. Keep the last saved server even if the radio is the only working route. Add a radio in Connection. Choose Bluetooth LE or Wi-Fi, set the modem values and review before connecting.</p><a data-radio-example="choose" href="radio/index.html?screen=choose">Choose a method →</a> · <a data-radio-example="setup" href="radio/index.html?screen=setup">Radio settings →</a> · <a data-radio-example="remove" href="radio/index.html?screen=remove">Remove radio →</a></div>
+        <div><h4>First connection</h4><p>After the public name, offer Prometheus One, a custom server or a LoRa radio. Skip the choice if a radio or server is already saved on this device. When radio is unavailable, keep the two server choices.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a connection →</a> · <a data-radio-example="first-radio" href="radio/index.html?screen=first-radio">LoRa radio →</a></div>
+        <div><h4>First radio</h4><p>Continue opens Bluetooth LE or Wi-Fi. Connect only after review. End setup on Connection and let the user open Chats even if the radio is unavailable or can only receive.</p><a data-radio-example="first-method" href="radio/index.html?screen=first-method">Choose a method →</a> · <a data-radio-example="first-failed" href="radio/index.html?screen=first-failed">Connection failed →</a> · <a data-radio-example="first-listen" href="radio/index.html?screen=first-listen">Listen only →</a></div>
+        <div><h4>Saved connections</h4><p>A saved radio allows removal of the final TCP server. Removing the only radio can leave MagHop disconnected. Preserve chats and contacts.</p><a data-radio-example="no-servers" href="radio/index.html?screen=no-servers">None saved →</a> · <a data-radio-example="remove-last" href="radio/index.html?screen=remove-last">Remove last server →</a> · <a data-radio-example="remove-only-radio" href="radio/index.html?screen=remove-only-radio">Remove only radio →</a> · <a data-radio-example="no-routes" href="radio/index.html?screen=no-routes">No connections →</a></div>
+        <div><h4>Adding a radio</h4><p>From Connection, choose Bluetooth LE or Wi-Fi, set the modem values and review before connecting. A Wi-Fi bridge is a radio route.</p><a data-radio-example="choose" href="radio/index.html?screen=choose">Choose a method →</a> · <a data-radio-example="setup" href="radio/index.html?screen=setup">Radio settings →</a> · <a data-radio-example="remove" href="radio/index.html?screen=remove">Remove radio →</a></div>
         <div><h4>Radio frequency and power</h4><p>Disable Apply for an invalid number or unsupported frequency. A valid channel can still be receive-only if it touches an alarm band or extends beyond the band edge. Show “Listen only. MagHop won’t transmit on this frequency.” Keep Apply available and disable TX power. A power warning alone leaves both available.</p><a data-radio-example="invalid-frequency" href="radio/index.html?screen=invalid-frequency">Invalid number</a> · <a data-radio-example="unsupported-frequency" href="radio/index.html?screen=unsupported-frequency">Unsupported frequency</a> · <a data-radio-example="listen-only" href="radio/index.html?screen=listen-only">Listen only</a> · <a data-radio-example="band-edge" href="radio/index.html?screen=band-edge">Band edge</a> · <a data-radio-example="power-warning" href="radio/index.html?screen=power-warning">Power warning</a></div>
         <div><h4>PIN first, Face ID optional</h4><p>Choose and confirm a six-digit app PIN in Settings → Privacy → App Lock. Keep Use PIN available after a cancelled scan.</p><a href="#library" data-ds-screen="mvp-lkPrivacy">Open App Lock →</a></div>
         <div><h4>Import identity</h4><p>Distinguish a raw private key from an encrypted backup. Keep the key masked and show the full LXMF address before saving.</p><a href="#library" data-ds-screen="mvp-ikSource">Review import →</a></div>
@@ -3083,8 +3085,8 @@ describe("keyreview","Review the identity","A preview helps the owner confirm th
  ["Identifiers","Display the file name, public LXMF address and distinct identity hash. Provide separate copy affordances."],
  ["Name","Allow a public display name before confirming the import."],
  ["Confirmation","Activate the imported identity on first launch, then choose the network connection."]],["mode"]);
-const modeSpecs=[["Choices","Internet uses Wi-Fi or mobile data to reach a Reticulum server. Radio uses an external RNode."],["Earlier concept","The first release starts with a server and keeps at least one saved server. Add a radio later from Connection. Starting with only a radio is a future option."]];
-describe("mode","Choose a connection","This earlier study explores a choice before server setup. Use Choose a server for the first release.",modeSpecs,["mvp-serverChoice","radio"]);
+const modeSpecs=[["Choices","Internet uses Wi-Fi or mobile data to reach a Reticulum server. Radio uses an external RNode."],["Earlier concept","The current choice combines the two server options and LoRa radio on one page."]];
+describe("mode","Choose a connection","This earlier two-way study is superseded by the first-launch connection choice.",modeSpecs,["mvp-serverChoice","radio"]);
 describe("internet","Internet selected","Internet connects through a server over Wi-Fi or mobile data.",modeSpecs,["mvp-serverChoice","radio"]);
 describe("server","Set up the server","Use the address supplied by the server operator.",[
  ["Fields","Start with an empty address, editable TCP port 4242 and a blank optional name. The host placeholder is an example only."],
@@ -3092,7 +3094,7 @@ describe("server","Set up the server","Use the address supplied by the server op
  ["Submit","Validate the host and a port from 1 to 65535. Preserve all three fields on connection failure."]],["online","internet"]);
 describe("online","Internet connection active","Show the server endpoint separately from the peers the app has heard.",[
  ["Status","Show Connected when the transport is ready. Names, peer count and elapsed time are sample data here."],["Activity","The peer list changes as announcements arrive. Show the most recent received announcement relative to now."],["Next","Open chats is the handoff to messaging. The screen library ends at that handoff."]],["radio"]);
-describe("radio","Radio selected","Future first-run option. In the first release, add an external RNode in Connection after saving a server.",[
+describe("radio","Radio selected","Earlier selector study. In the current design choose LoRa radio during first setup or add a radio later in Connection.",[
  ["Selection","Move the selected glass lens onto Radio. Keep the same selector the user saw after identity setup."],["Continue","Open device setup. On iOS the available ways to reach the radio are Bluetooth LE and a Wi-Fi TCP bridge."]],["bt","wifi"]);
 describe("bt","Find a Bluetooth RNode","Prepare the physical radio before asking iOS to discover it.",[
  ["Radio","Use compatible RNode firmware. On a supported handheld, enter RNode mode and enable its pairing mode."],["Permission","Request Bluetooth access at first use. Offer Open Settings for a confirmed denial. During first discovery show “Bluetooth is off. Turn it on to find nearby radios.” Resume when Bluetooth returns."],["Scan","While scanning, show “Searching for radios…”. An empty result offers Scan again after checking pairing mode."]],["found","wifi"]);
@@ -3748,11 +3750,15 @@ window.addEventListener('storage',e=>{
 });
 
 // The MVP boards lead the library. Each tab also has a directly linkable specification.
+// MH-033. The two-row layout remains available to builds without radio support.
+const setupRadioEnabled=displayParams.get('radio')!=='0';
+const isConnectionChoice=id=>id==='serverChoice'||id==='serverRadio';
 const mvpBoards = [
   ['mvp-start','First launch',[
     ['launch','Launch','Three dots form a network. Compare the bubble with the MagHop name beneath it or centered on its own.','Cold launch|Start with three still dots at the center of the iOS launch screen. Animate once in the app for up to 980 ms. Open the destination as soon as it’s ready. Skip the motion on resume and with Reduce Motion.','name'],
     ['name','Public name','Before the first announce, disclose the name and starter status together. Only new identities start with Everyone.','Continue|Enable for a nonblank trimmed name. Preserve the draft on Back. Restore and Import remain available without entering a name and never receive the starter status.','serverChoice,psNameLarge,rFile,ikSource,psProfile'],
-    ['serverChoice','Choose a server','Start with Prometheus One selected. Connect uses 1.maghop.app:4242 and opens Connection without a local network prompt. Select Custom server to continue to the address form.','Selection|Use one radio group. VoiceOver reads the name, description and selection. Back keeps the choice and draft. Save only after an explicit Connect. Upgrades and existing server lists stay unchanged.','online,server,unreachable'],
+    ['serverChoice',setupRadioEnabled?'Choose a connection':'Choose a server','Start with Prometheus One selected. Connect uses 1.maghop.app:4242. Custom server opens the address form. When supported, LoRa radio opens the method picker.','Selection|Use one selection group. Back keeps the choice and draft. A saved radio or server on this device skips this step after identity deletion, restore or import.','online,server,unreachable'],
+    ...(setupRadioEnabled?[['serverRadio','LoRa radio','Continue opens the Bluetooth LE or Wi-Fi choice without saving a server. Keep the limits visible only when LoRa radio is selected.','First connection|Review settings before Connect. Stay on Connection until Open chats, even after a failure or with Listen only. Back preserves all entries.','serverChoice,server']]:[]),
     ['server','Custom server','Enter the server address and check the port. Name (optional) helps identify the server on this device.','Custom setup|Only the port starts filled, with 4242. Use node.example as a placeholder only. Connect requires a valid host, port 1–65535 and a name of at most 64 characters after trimming. Blank names are valid. Keep the same-network hint inline. Connect starts the connection directly. iOS handles any permission alert.','online,denied,unreachable,serverChoice']]],
   ['mvp-appearance','Appearance',[
     ['apSettings','Settings','Open Appearance from Settings. The value shows the selected theme and color scheme.','Default|Start with Pop and System. If the device already has a color preference, retain it.','appearance,settings,chats'],
@@ -3929,7 +3935,7 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-states')+1,0,
  ['mvp-identity-removal','Delete identity',[
   ['idManage','Identity settings','Place Back up identity and Import identity below the public address and above Delete identity… in Settings.','Entry|The first tap opens the native confirmation. The phone on this board is scrolled to Identity.','idConfirmDelete,bkStart,idCard'],
   ['idConfirmDelete','Confirm deletion','Identify the current address and explain the need for a private-key backup before removing anything.','Actions|Cancel is the safe default. Back up first exits the destructive flow. Only Delete identity authorizes removal from this device. Remove the old address link after success, retrying when online if needed. Return focus to the initiating row on cancellation.','idManage,bkStart,idDeleted,idDeleteError'],
-  ['idDeleted','Identity deleted','Confirm local removal after it succeeds. Offer Set up MagHop and start first launch without the old identity.','Scope|The public address card cannot restore the private key. Never reuse the previous identity’s data for a new identity.','name,idManage'],
+  ['idDeleted','Identity deleted','Confirm local removal after it succeeds. Offer Set up MagHop and start first launch without the old identity.','Scope|The public address card cannot restore the private key. Keep device connections separate from identity data. Skip the choice if a server or radio remains on this device.','name,idManage'],
   ['idDeleteError','Removal failed','Explain that the identity could not be removed from this device. Return to Settings to review and confirm any later attempt.','Recovery|Keep the user on the current identity after a failed key removal. Report success only after durable deletion.','idManage,idConfirmDelete']]]);
 
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-removal'),0,
@@ -3947,9 +3953,9 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-removal'),0,
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-link')+1,0,
  ['mvp-connection-radio','TCP & Bluetooth',[
   ['rnBoth','Servers and radio','Connection shows saved TCP servers and one nearby RNode together. The Bluetooth link connects this device to the radio. LoRa carries traffic from there.','Independent connections|Open TCP servers to manage endpoints. Tap the RNode to edit its radio settings. Keep the network status Connected while either transport is ready. Count each recent LXMF destination once across both.','rnAdd,rnDown,rnOnly,svList,online'],
-  ['rnAdd','Add a radio','This embedded example shows the earlier Bluetooth flow. For the first release, save a server, then open Choose a method below for Bluetooth LE or Wi-Fi. Set Bandwidth, Spreading factor and Coding rate directly.','Discovery|Show “Searching for radios…” during discovery. Request access only when needed. Keep TCP sessions running and wait for radio initialization before showing Connected.','rnBoth,rnDown,svList'],
+  ['rnAdd','Add a radio','This embedded example shows the earlier Bluetooth flow. Use Choose a method below for Bluetooth LE or Wi-Fi. A saved TCP server is optional. Set Bandwidth, Spreading factor and Coding rate directly.','Discovery|Show “Searching for radios…” during discovery. Request access only when needed. Keep TCP sessions running and wait for radio initialization before showing Connected.','rnBoth,rnDown,svList'],
   ['rnDown','Radio disconnected','The saved radio disconnected for an unknown reason. Reconnect retries only the saved radio. The TCP servers remain available.','Recovery|Show the radio name and status together. Announce the radio transition once without interrupting Chats. If the cause is known, show the matching explanation and action instead.','rnBoth,rnOnly,rnAdd'],
-  ['rnOnly','Radio only','An initialized RNode keeps MagHop connected while every TCP server is disconnected. Open TCP servers to connect one saved endpoint.','Availability|The RNode being ready says nothing about a specific peer or relay. Keep the offline delivery preference separate from relay reachability. Preserve each interface’s own status and retry schedule.','rnBoth,svList,rnDown']
+  ['rnOnly','Radio only','With a working radio, open TCP servers to reconnect a saved endpoint or add the first one. See None saved below for a radio-only installation.','Availability|Use Listen only if the sole radio can receive but cannot send. A radio connection does not guarantee access to a specific peer or relay.','rnBoth,svList,rnDown']
  ]],
  ['mvp-manual-announce','Manual announce',[
   ['anHold','Hold the connection row','In Chats, touch and hold the connection status to reveal Announce now. A regular tap still opens Connection.','Gesture|Scope the gesture to the existing status button. Scrolling, lifting early or dismissing the menu must never request an announce.','anMore,anRequested,online'],
@@ -3972,7 +3978,7 @@ mvpBoards.push(
   ["rPicker","Files","Use the system document picker. This preview contains a sample backup.","Selection|Filter for .reticulumbackup and validate the contents. A cancelled picker returns to Choose a backup.","rPass,rFile"],
   ["rPass","Backup password","Show the selected filename and one secure field. Allow paste and password managers.","Prototype|Enter the sample password “trail lantern” to unlock the example. Values stay in the field and clear on exit.","rConfirm,rAuth,rFile"],
   ["rConfirm","Confirm identity","After unlocking, show the derived address suffix and the authenticated backup creation date in local time.","Install|Only Restore identity installs the key and blocked destinations together. Read older backups with an empty list. If another identity exists, stop. A save failure keeps the confirmation and permits retry. Returning to the password step requires entering the password again.","rName,rPass"],
-  ["rName","Choose a name after restore","Only the name is public here. Do not generate a status for a restored identity.","Navigation|Preserve existing preferences. Without a saved audience, start with My Contacts for the first note. Announce the restored block count only when positive.","serverChoice,psEmpty"]
+  ["rName","Choose a name after restore","Only the name is public here. Do not generate a status for a restored identity.","Navigation|Preserve existing preferences. Without a saved audience, start with My Contacts for the first note. Announce the restored block count only when positive. Skip the connection choice if a server or radio remains on this device.","serverChoice,psEmpty"]
  ]],
  ["mvp-restore-errors","Restore errors",[
   ["rWrong","Wrong file","Explain which file to choose and keep the picker available.","Recovery|Validate the file contents even if the extension matches. Choosing the wrong file never changes the identity.","rPicker,rFile"],
@@ -3992,14 +3998,14 @@ mvpBoards.push(
   ["netMixed","Partial availability","Keep the overall connection healthy and identify the one server waiting to retry.","Routing|Open the affected detail to retry just that server. Other routes, chats and transfers continue.","svOrder,svList,svHold,chMixed"],
   ["svList","Servers","Open from Settings. Show the saved order, endpoint and status. Press and hold any row to reorder two or more saved servers.","Rows|Keep the full endpoint in detail and peer counts on working rows. Disconnected servers have a neutral status. Add server opens a separate form.","svOrder,svOK,svHold,svOffice,svAdd"],
   ["svHold","Server waiting","Show the repeated-close reason, engine deadline and one Retry now action beside the explanation.","Retry scope|Use the server ID and one in-flight request. Do not restart healthy connections or reset accumulated backoff on foreground.","svList,svOK,svEdit"],
-  ["svOK","Connected server","Tap a row under Active peers to see the full address before messaging or adding a contact.","Management|Keep address, Last announce heard, per-server active peers and management together. The final saved server may be disconnected but cannot be removed.","svList,svEdit,svRemove"]
+  ["svOK","Connected server","Tap a row under Active peers to see the full address before messaging or adding a contact.","Management|Keep address, Last announce heard, per-server active peers and management together. Remove the last server only with a saved radio, even when the radio is offline.","svList,svEdit,svRemove"]
  ]],
  ["mvp-server-management","Manage servers",[
   ["svOrder","Reorder servers","Hold a server for 350 ms. It lifts as a line marks the drop position. Drag, then release to save on this device. A quick tap opens details. Use Move up or Move down with VoiceOver.","Display order|Keep the list of stable server IDs separate from network routing. Preserve enabled states, open connections, retry times and selection. Read the name and position with VoiceOver. Under Reduce Motion, show the outline and insertion line without lift or slide.","svList,netMixed,svAdd"],
   ["svOffice","Another connected server","Each server is an independent Reticulum interface.","Details|Keep the selected server’s own endpoint, peers and last heard time throughout its management flow.","svList,svEdit"],
   ["svAdd","Add server","Use the same fields as Custom server. Leave the address and optional name empty. Start the port at 4242.","Save|Validate the endpoint and port. Add the server directly and keep the other routes. Leave permission alerts to iOS.","svList"],
   ["svEdit","Edit server","Prefill the selected server and keep the same form hierarchy.","Save|Save edits directly and return to the same server. Only a network operation can trigger the system alert.","svHold,svList"],
-  ["svRemove","Confirm removal","Confirm removal for the named server. Cancelling returns to its detail.","Scope|Remove only this entry. Chats and contacts stay on this device. Disable removal for the last saved server.","svList,svOK"]
+  ["svRemove","Confirm removal","Confirm removal for the named server. Cancelling returns to its detail.","Scope|Remove only this entry. Chats and contacts stay on this device. Hide removal for the last server unless a radio is saved.","svList,svOK"]
  ]],
  ["mvp-notifications","Notification permission",[
   ["nAsk","Permission not requested","The notice was completed before the app closed. Enable notifications resumes the unanswered system question, preserving the existing choice.","iOS|The system supplies the permission dialog and button labels. Ask only if permission is still undecided.","nPrompt,nDenied,nOn,settings"],
@@ -4415,7 +4421,7 @@ const lkBoards=[
   ["ikPaste","Paste key","Read the clipboard only through an explicit Paste action. Use a protected, masked control.","Input|Accept 128 hexadecimal digits or standard Base64 decoding to 64 bytes. A public address cannot import an identity. The browser supplies a simulated key.","ikPasted,ikBroken"],
   ["ikPasted","Key entered","Use a fixed mask. Keep private bytes out of labels, logs, state restoration, previews and analytics.","Review|Clear the temporary entry on cancellation or completion. Never alter the original file or clipboard without permission.","ikReview,ikBroken"],
   ["ikReview","Verify address","Derive the full LXMF delivery destination locally. Ask the owner to compare it with the address in the source app.","Trust|A structurally valid but different key can yield another address. Do not save, connect or announce before explicit confirmation.","ikName,ikFailed"],
-  ["ikName","Imported","Choose a public name before connecting. Imported identities get no starter status.","Scope|A bare key imports no block list. Never carry the previous identity’s list or status over. Use My Contacts for a first note only when there is no preference.","serverChoice,ikSource,psEmpty"]]],
+  ["ikName","Imported","Choose a public name before connecting. Imported identities get no starter status.","Scope|Keep locally saved routes and skip the choice if any remain. A bare key imports no block list. Never carry the previous identity’s list or status over. Use My Contacts for a first note only when there is no preference.","serverChoice,ikSource,psEmpty"]]],
  ["mvp-import-replace","Replace identity",[
   ["ikSettings","Identity settings","Offer Import identity after Back up identity and before Delete identity. Keep encrypted restore in initial setup.","Protection|If App Lock is on, require the current PIN before opening replacement. The standalone example has a PIN.","ikVerify,ikSource,bkStart"],
   ["ikVerify","Verify PIN","Verify the current app PIN before handling the replacement.","Authorization|Use 246810 in the preview. Unlocking with Face ID alone does not authorize replacement.","ikSource,lkWait"],
@@ -4661,6 +4667,8 @@ const mvPeers=[
 ];
 const mvUnheard={name:'',addr:'b04aba23212897fea2af1011dc2418ce'};
 // The suggested endpoint is opt-in at first launch. Keep it out of saved lists and form drafts.
+// A retained route belongs to this device. Neither an identity key nor a backup supplies it.
+let retainedRoutes=displayParams.get('retained');
 const onboardingServer={label:'Prometheus One',endpoint:'1.maghop.app:4242'};
 const mvState={name:null,editName:null,serverChoice:'prometheus',host:'',port:'4242',serverName:'',server:null,
   connected:true,recipient:mvPeers[0],candidate:mvPeers[1],query:'',addr:'',alias:null,filter:'All',inboxQuery:'',
@@ -7334,6 +7342,22 @@ const serverScreen=id=>id==='bay'?'svHold':id==='lake'?'svOffice':'svOK';
 const rnFrames=new Set(['rnBoth','rnAdd','rnDown','rnOnly']);
 let rnCurrent='rnBoth',rnSaved={...defaults},rnSetup=null,rnPending=false;
 const rnPaused=new Set();
+const hasSavedRadio=()=>setupRadioEnabled&&rnCurrent!=='rnAdd';
+const canRemoveServer=list=>list.length>1||list.length===1&&hasSavedRadio();
+if(retainedRoutes==='server'||!setupRadioEnabled)rnCurrent='rnAdd';
+if(retainedRoutes==='radio'&&setupRadioEnabled){
+ serverDemo=[];serverSelection='';rnCurrent='rnOnly';
+}
+// Only a local connection can bypass first setup. The gallery's sample servers are not a fresh install.
+function keptConnection(){
+ if(!['radio','server','both'].includes(retainedRoutes))return '';
+ const radio=retainedRoutes!=='server'&&hasSavedRadio();
+ const tcp=retainedRoutes!=='radio'&&serverDemo.length>0;
+ if(!radio&&!tcp)return '';
+ const connected=tcp&&serverDemo.some(row=>row.phase==='Connected'&&!rnPaused.has(row.id));
+ mvState.connected=!!(connected||radio&&rnCurrent!=='rnDown');
+ return radio?rnCurrent:'rnAdd';
+}
 /** Keep the current radio example across a round trip through Chats or Settings. */
 function rnDestination(){
  return mvState.connected?rnCurrent:'online';
@@ -7355,7 +7379,8 @@ function rnOverview(frame,snapshot){
  const ready=up>0||linked;
  const phase=ready?'Connected':waiting||pending?'Reconnecting':'Disconnected';
  const tcpState=up?up+' connected':waiting?'Reconnecting':'Disconnected';
- const servers=rnRow('globe','TCP servers',routes.length+' saved',mvStateLabel(up?'good':waiting?'warn':'neutral',tcpState),mvGo('svList'));
+ const servers=routes.length?rnRow('globe','TCP servers',routes.length+' saved',mvStateLabel(up?'good':waiting?'warn':'neutral',tcpState),mvGo('svList')):
+  rnRow('globe','TCP servers','None saved','',mvGo('svList'));
  const device=linked?rnRow('bt',saved.name,'Bluetooth LE · SF'+saved.sf,mvStateLabel('good','Connected'),mvAct('rnEdit')):
   frame==='rnAdd'?rnRow('bt','Add radio','RNode via Bluetooth LE','',mvAct('rnPair')):
   rnRow('bt',saved.name,pending?'Bluetooth LE':'Bluetooth LE · Disconnected',pending?mvStateLabel('warn','Connecting'):'<span class="rn-retry">Reconnect</span>',mvAct('rnReconnect')+(pending?' disabled':''),false);
@@ -7431,8 +7456,8 @@ function serverDetail(row,list,frame,snapshot){
  mvCard(mvRow('Address',row.host+':'+row.port,'globe')+mvRow('Last announce heard',row.heard,'time'))+
  (ids.length||!snapshot&&phonePeers.hasFilter()?phonePeers.rows(ids,frame,snapshot):phonePeers.cold(row.phase==='Disconnected'?'Disconnected':'No active peers',active?'Listening for announces.':'Peers appear here when the server is connected.'))+
  mvSection('Manage',mvCard(mvRow('Edit server','','compose',mvGo('svEdit'))+
- (list.length>1?mvRow('Remove server…','','idTrash',mvGo('svRemove')):'')))+
- (list.length>1?'':mvHint('Keep at least one saved server.'));
+ (canRemoveServer(list)?mvRow('Remove server…','','idTrash',mvGo('svRemove')):'')))+
+ (canRemoveServer(list)?'':mvHint('This is your only server. You can disconnect it, but you can’t remove it.'));
 }
 const restoreCopy={
  rWrong:'This file isn’t a MagHop identity backup. Choose the .reticulumbackup file you saved.',
@@ -12730,6 +12755,10 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  }
  case 'svOrder':case 'svList':{
   const list=reviewedServers(snapshot,!snapshot&&serverView==='solo');
+  if(!list.length){
+   body=mvTitle('TCP servers')+'<div class="mv-empty">'+mvHero('globe')+mvTitle('No servers saved','Add a TCP server to connect over the internet or a local network.')+'</div>';
+   foot=mvButton('Add server',mvGo('svAdd'));break;
+  }
   body=mvTitle('Servers','MagHop uses every server that is on.')+serverCard(list,list,'',screen==='svOrder')+
    mvButton('Add server',mvGo('svAdd'),true)+mvHint('A message received through multiple servers appears once.');break;
  }
@@ -12747,7 +12776,12 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
    kind='ap-server';
    peerTitle=row.name;body=serverDetail(row,list,frame,snapshot);
    foot=mvButton(row.phase==='Disconnected'?'Connect':'Disconnect',mvAct('serverToggle')+' data-id="'+h(row.id)+'"');
-   if(screen==='svRemove')result='<div class="ctx-local-alert"><section role="alertdialog" aria-modal="true" aria-label="Remove server?" class="id-alert"><h3>Remove server?</h3><p>MagHop will stop using '+h(row.name)+'. Your chats and contacts stay on this device.</p><div class="id-alert-actions">'+mvButton('Cancel',mvAct('back'),true)+mvButton('Remove server',mvAct('svRemove'),true)+'</div></section></div>';
+   if(screen==='svRemove'&&canRemoveServer(list)){
+    const last=list.length===1,title=last?'Remove last server?':'Remove server?';
+    const effect=rnCurrent==='rnDown'?'Your radio is disconnected. You’ll be offline until it reconnects or you add a server.':'If it disconnects, you’ll be offline.';
+    const reason=last?'Without '+row.name+', MagHop will rely on your radio. '+effect:'MagHop will stop using '+row.name+'. Your chats and contacts stay on this device.';
+    result='<div class="ctx-local-alert"><section role="alertdialog" aria-modal="true" aria-label="'+title+'" class="id-alert"><h3>'+title+'</h3><p>'+h(reason)+'</p><div class="id-alert-actions">'+mvButton('Cancel',mvAct('back'),true)+mvButton(last?'Remove':'Remove server',mvAct('svRemove'),true)+'</div></section></div>';
+   }
   }break;
  }
  case 'nSystem':{
@@ -12766,17 +12800,19 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
     psNameField(name,!restored,ax);
   foot=mvButton('Continue',mvGo('serverChoice'),false,!name.trim())+(screen==='name'?lkSetupChoices():'');break;
  }
- case 'serverChoice':{
-  const choice=snapshot?'prometheus':s.serverChoice;
+ case 'serverRadio':case 'serverChoice':{
+  const choice=snapshot?(screen==='serverRadio'?'radio':'prometheus'):s.serverChoice;
   // Separate radio names keep an open board from changing the live selection.
   const option=(value,title,description)=>'<label class="setup-server">'+
-    '<input type="radio" name="setup-server'+(snapshot?'-board':'')+'" value="'+value+'"'+(choice===value?' checked':'')+'>'+
+    '<input type="radio" name="setup-server'+(snapshot?'-board-'+screen:'')+'" value="'+value+'"'+(choice===value?' checked':'')+'>'+
     mvText(title,description)+'<i aria-hidden="true">'+icon('tick')+'</i></label>';
-  body=mvHero('globe')+mvTitle('Choose a server','If you’re not sure, use Prometheus One.')+
-    '<div class="setup-servers" role="radiogroup" aria-label="Server">'+
+  body=mvHero('globe')+mvTitle(setupRadioEnabled?'Choose a connection':'Choose a server','If you’re not sure, use Prometheus One.')+
+    '<div class="setup-servers" role="radiogroup" aria-label="'+(setupRadioEnabled?'Connection':'Server')+'">'+
       option('prometheus',onboardingServer.label,onboardingServer.endpoint)+
-      option('custom','Custom server','Use your own address and port.')+'</div>';
-  foot=mvButton(choice==='custom'?'Continue':'Connect',mvAct('connect'));break;
+      option('custom','Custom server','Use your own address and port.')+
+      (setupRadioEnabled?option('radio','LoRa radio','Use an RNode over Bluetooth or Wi-Fi.'):'')+'</div>'+
+      (setupRadioEnabled?'<p class="mv-hint" data-lora-note aria-live="polite"'+(choice==='radio'?'':' hidden')+'>Large files may not send. Offline delivery needs a relay your radio can reach.</p>':'');
+  foot=mvButton(choice==='prometheus'?'Connect':'Continue',mvAct('connect'));break;
  }
  case 'server':{
   const host=snapshot?'':s.host,port=snapshot?'4242':s.port,label=snapshot?'':s.serverName;
@@ -13029,12 +13065,14 @@ function mvAfterDraw(){
  phoneInstant.mount(stage,demo);
  phoneContacts.mount(stage);
  phonePeers.mount(stage,demo);
- if(stage==='serverChoice'){
+ if(isConnectionChoice(stage)){
   const group=$('#mock .setup-servers'),button=$('#mock [data-mv="connect"]');
   group.addEventListener('change',e=>{
    if(!e.target.matches('input:checked'))return;
    mvState.serverChoice=e.target.value;
-   button.textContent=e.target.value==='custom'?'Continue':'Connect';
+   button.textContent=e.target.value==='prometheus'?'Connect':'Continue';
+   const hint=$('#mock [data-lora-note]');
+   if(hint)hint.hidden=e.target.value!=='radio';
   });
   group.addEventListener('keydown',e=>{
    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();button.click()}
@@ -13101,7 +13139,7 @@ function mvAfterDraw(){
   },1000);
  }
 }
-const mvDefaultBack={contactsMenu:'contacts',contactsActions:'contacts',contactsShare:'contactsActions',contactsRemove:'contacts',contactsReview:'contactsReceived',contactsRestricted:'contacts',contactsDetail:'contacts',contactsBlocked:'contacts',...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,phonePeers.host(frame)==='svOK'?'svList':'chats'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
+const mvDefaultBack={contactsMenu:'contacts',contactsActions:'contacts',contactsShare:'contactsActions',contactsRemove:'contacts',contactsReview:'contactsReceived',contactsRestricted:'contacts',contactsDetail:'contacts',contactsBlocked:'contacts',...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,phonePeers.host(frame)==='svOK'?'svList':'chats'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',serverRadio:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
  phoneInstant.prepare(id.slice(4),from?.slice(4),remember);
  phoneContacts.prepare(id.slice(4),remember);
@@ -13114,7 +13152,10 @@ function mvPrep(id,from,remember=true){
  }
  // Entering the custom form directly also gives Back a matching selection.
  if(searchStage==='server')mvState.serverChoice='custom';
- if(['name','psNameLarge','ikName','rName'].includes(searchStage)&&from!==mid('serverChoice'))mvState.serverChoice='prometheus';
+ // The LoRa gallery tab always starts selected. A Back action instead retains the edited choice.
+ if(isConnectionChoice(searchStage)&&remember&&(searchStage==='serverRadio'||!['name','ikName','rName','psNameLarge'].includes(from?.slice(4))))
+  mvState.serverChoice=searchStage==='serverRadio'?'radio':'prometheus';
+ if(['name','psNameLarge','ikName','rName'].includes(searchStage)&&!isConnectionChoice(from?.slice(4)))mvState.serverChoice='prometheus';
  if(searchStage==='serverChoice'&&remember&&['name','psNameLarge','ikName','rName'].includes(from?.slice(4))){
   psSaved=['name','psNameLarge'].includes(from.slice(4))?psFresh():psEmpty();
   psDraft=null;
@@ -13278,7 +13319,13 @@ document.addEventListener('click',async e=>{
   visit(historyIds.pop()||mid(edit?serverScreen(serverSelection):'svList'),false);break;
  }
  case 'svRemove':
-  if(serverDemo.length>1){serverDemo=serverDemo.filter(row=>row.id!==serverSelection);serverSelection=serverDemo[0].id;
+  if(canRemoveServer(serverDemo)){
+   serverDemo=serverDemo.filter(row=>row.id!==serverSelection);serverSelection=serverDemo[0]?.id||'';
+   if(!serverDemo.length){
+    mvState.server=null;rnPaused.clear();
+    mvState.connected=rnCurrent!=='rnDown';
+    if(mvState.connected)rnCurrent='rnOnly';
+   }
    while(historyIds.length&&historyIds.at(-1)!==mid('svList'))historyIds.pop();
    visit(historyIds.pop()||mid('svList'),false);mvSay('Server removed.')}break;
  case 'npOpen':npOrigin=screen;npGo(npMode);break;
@@ -13398,7 +13445,7 @@ document.addEventListener('click',async e=>{
   if(screen==='bkStart'){bkReturn();break}
   if(['bkPassword','bkMismatch','largeBkPassword'].includes(screen)){visit(mid('bkStart'),false);break}
   visit(historyIds.pop()||mid(screen==='offInfo'?'offLate':mvDefaultBack[screen]||'chats'),false);
-  if(active===mid('serverChoice'))$('#mock .setup-server input:checked')?.focus({preventScroll:true});
+  if(isConnectionChoice(active.slice(4)))$('#mock .setup-server input:checked')?.focus({preventScroll:true});
   break;
  case 'offlineNext':{
   const next=offlineStep(screen);if(next)offlineTransition(next[1],next[2],b);break;
@@ -13429,8 +13476,13 @@ document.addEventListener('click',async e=>{
   visit(mid('offLate'));break;
  }
  case 'connect':{
-  if(screen==='serverChoice'){
-   if(s.serverChoice==='custom')visit(mid('server'));
+  if(isConnectionChoice(screen)){
+   if(setupRadioEnabled&&s.serverChoice==='radio'){
+    // Keep only the setup draft in this history entry so Back can also restore a cold page.
+    const {name,host,port,serverName}=s;
+    history.replaceState({setupDraft:{name,host,port,serverName,screen,steps:historyIds.slice()}},'');
+    location.assign('radio/index.html?'+new URLSearchParams({device:'iphone',screen:'first-method',theme:designTheme,scheme:document.documentElement.dataset.theme,origin:'setup'}));
+   }else if(s.serverChoice==='custom')visit(mid('server'));
    else finishServerSetup(onboardingServer);
    break;
   }
@@ -13523,7 +13575,9 @@ document.addEventListener('click',async e=>{
   s.drafts.clear();s.sent.clear();s.contacts.clear();idCachedArt=null;
   phoneInstant.changeIdentity();brReset();visit(mid('idDeleted'),false);break;
  }
- case 'idSetUp':historyIds.length=0;visit(mid('name'),false);break;
+ case 'idSetUp':
+  if(retainedRoutes!=='none')retainedRoutes=hasSavedRadio()?(serverDemo.length?'both':'radio'):(serverDemo.length?'server':'none');
+  historyIds.length=0;visit(mid('name'),false);break;
  case 'idCopy':await idCopyAddress(b,idProfile(screen));break;
  case 'idShare':await idOpenShare(idProfile(screen),b);break;
  case 'idCancel':idCloseSheet();break;
@@ -13853,7 +13907,7 @@ const libraryNames={
  peerActiveCap:'New chat active peer limit 50',peerEarlierCap:'New chat heard earlier peer limit 50',
  peerNameMatch:'New chat search all peers by name',peerAddressMatch:'New chat search all peers by address',
  maLargePhoto:'Large text photo title and caption',
- launch:'Splash screen launch animation Pop app icon wordmark symbol only',name:'Choose your name',serverChoice:['Choose a server','Prometheus One','1.maghop.app:4242','Default or custom server'],server:['Connect to a server','Local network','Custom server'],
+ launch:'Splash screen launch animation Pop app icon wordmark symbol only',name:'Choose your name',serverRadio:'LoRa radio first setup RNode Bluetooth Wi-Fi without TCP server',serverChoice:['Choose a connection','Choose a server','Prometheus One','1.maghop.app:4242','Default or custom server'],server:['Connect to a server','Local network','Custom server'],
  rnBoth:'Connection TCP servers and Bluetooth LE BLE RNode',rnAdd:'Pair a Bluetooth radio',rnDown:'Reconnect Bluetooth RNode',rnOnly:'Radio without TCP servers',
  settings:'Settings',edit:'Edit public name',appearance:'Appearance Pop Glass Light Dark System color scheme',
  new:'New chat',chats:'Chat list',dpRoute:'Delivery path details',dpRelayDetail:'Recorded relay details',dpLarge:'Delivery path at large text',rxQuick:'React to a message',rxPicker:'Emoji picker',rxPeople:'View reactions',replyCompose:'Reply to a specific message',replyOriginal:'Back to reply',pullStart:'Pull to refresh chats',pullCheck:'Refresh messages',chatMenu:'New chat Add contact',thread:'Chat',contact:'Contact details',
@@ -14096,6 +14150,8 @@ function radioPowerURL(){
 }
 /** Link each setup step to its recovery examples without changing the radio draft. */
 const radioExamples={
+ 'first-choice':'First connection','first-radio':'Start with radio','first-method':'First radio method','first-connected':'Radio connected','first-failed':'Radio connection failed','first-listen':'First radio · Listen only',
+ 'no-servers':'Radio without TCP servers','empty-servers':'No servers saved','remove-last':'Remove last server?','remove-only-radio':'Remove only radio?','no-routes':'No saved connections',
  choose:'Choose a method',search:'Searching for radios…',scan:'Nearby radios','bt-first-off':'Bluetooth off during setup',
  wifi:'Wi-Fi details','wifi-denied':'Local access off',setup:'Radio settings',review:'Review your radio',remove:'Remove radio?',
  'invalid-frequency':'Invalid number','unsupported-frequency':'Unsupported frequency','band-edge':'Band edge',
@@ -14105,11 +14161,14 @@ const radioExamples={
  'listen-only':'Listen only','power-warning':'Power warning'
 };
 const radioRoutes={
- mode:['choose'],radio:['choose'],bt:['search','bt-first-off','bt-denied'],found:['scan','pairing','forgotten'],wifi:['wifi','wifi-denied','connected'],
+ 'mvp-serverChoice':setupRadioEnabled?['first-choice','first-radio','first-method','first-connected','first-failed','first-listen']:[],
+ 'mvp-serverRadio':['first-method','first-connected','first-failed','first-listen','no-servers'],
+ 'mvp-svOK':['remove-last','empty-servers'],'mvp-svList':['empty-servers','remove-last','no-routes'],'mvp-svRemove':['remove-last','remove-only-radio','no-routes'],
+ mode:['first-choice','choose'],radio:['first-radio','choose'],bt:['search','bt-first-off','bt-denied'],found:['scan','pairing','forgotten'],wifi:['wifi','wifi-denied','connected'],
  settings:['setup','invalid-frequency','unsupported-frequency','listen-only','band-edge','power-warning','rejected','unconfirmed'],
  modem:['setup','band-edge','power-warning'],review:['review','rejected','unconfirmed'],
  connecting:['not-rnode','firmware'],failed:['hardware','unresponsive'],
- 'mvp-rnBoth':['setup','connected','remove'],'mvp-rnOnly':['setup','remove'],
+ 'mvp-rnBoth':['setup','connected','remove','remove-last'],'mvp-rnOnly':['no-servers','empty-servers','remove-only-radio','no-routes','setup','remove'],
  'mvp-rnAdd':['search','bt-first-off','scan','wifi','wifi-denied','setup','review'],
  'mvp-rnDown':['bt-off','bt-denied','pairing','forgotten','unresponsive','hardware','not-rnode','firmware','rejected','unconfirmed']
 };
@@ -14123,6 +14182,17 @@ function drawScreenNotes(){
  $('#position').textContent='Screen '+(b[4].indexOf(active)+1)+' of '+b[4].length;
  $('#details').setAttribute('aria-live',board==='mvp-voice-settings'||board.startsWith('mvp-offline-')||board.startsWith('mvp-profile-')||board.startsWith('mvp-calls-')||lkFrames.has(active.slice(4))?'off':'polite');
  $('#details').innerHTML='<p class="kicker">Screen specification</p><h3>'+h(s.title)+'</h3>'+screenTagLinks(active)+'<p class="introtext">'+h(s.description)+'</p><dl>'+s.specs.map(([k,v])=>'<div><dt>'+h(k)+'</dt><dd>'+h(v)+'</dd></div>').join('')+'</dl><p class="kicker">Follow the flow</p><div class="routes">'+s.links.map(id=>'<button data-screen="'+id+'">'+h(screens[id].title)+' →</button>').join('')+'</div>';
+ if(['mvp-name','mvp-rName','mvp-ikName','mvp-idDeleted'].includes(active)){
+  const params=new URLSearchParams({screen:active,theme:designTheme,scheme:document.documentElement.dataset.theme});
+  for(const [retained,label] of [['radio','Kept radio only'],['server','Kept server'],['none','No saved connections']]){
+   params.set('retained',retained);
+   $('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" href="?'+params+'#library">'+label+' →</a>');
+  }
+ }
+ if(active==='mvp-serverChoice'){
+  const params=new URLSearchParams({screen:active,theme:designTheme,scheme:document.documentElement.dataset.theme,radio:setupRadioEnabled?'0':'1'});
+  $('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" href="?'+params+'#library">'+(setupRadioEnabled?'Without radio support':'With radio support')+' →</a>');
+ }
  if(active==='mvp-rnAdd')$('#details .introtext').insertAdjacentHTML('afterend','<a class="utility" data-radio-example="choose" href="radio/index.html?screen=choose">Choose a method →</a>');
  if(board==='mvp-connection-radio')$('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" data-radio-send href="'+radioDraftURL()+'">Send by radio →</a>');
  if(['settings','modem','review','mvp-rnBoth','mvp-rnOnly'].includes(active))$('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" data-radio-power href="'+radioPowerURL()+'">Transmit power adjusted →</a>');
@@ -14144,6 +14214,15 @@ function draw(){
 }
 function visit(id,remember=true,fromChats=false){
  if(!screens[id])return;
+ if(!serverDemo.length&&['svHold','svOffice','svOK','svEdit','svRemove'].includes(id.slice(4)))id=mid('svList');
+ if(id===mid('svRemove')&&!canRemoveServer(serverDemo))id=mid('svOK');
+ if(id===mid('serverChoice')&&remember&&['name','psNameLarge','ikName','rName'].includes(active.slice(4))){
+  const destination=keptConnection();
+  if(destination){
+   psSaved=['name','psNameLarge'].includes(active.slice(4))?psFresh():psEmpty();
+   psDraft=null;id=mid(destination);
+  }
+ }
  // Back from a subpage preserves the originating mode. Catalog links start a fresh first-run example.
  if(remember&&Object.hasOwn(setupFailures,id.slice(4))){
   mvState.reviewingIssue=fromChats;
@@ -14315,7 +14394,17 @@ else if(initial.get('art')==='icon'){
 }
 else {
  setupScreenFinder();
- visit(screens[initial.get('screen')]?initial.get('screen'):'mvp-name',false);
+ const previous=history.state?.setupDraft;
+ if(previous&&setupRadioEnabled){
+  const {name,host,port,serverName,screen,steps}=previous;
+  Object.assign(mvState,{name,host,port,serverName,serverChoice:'radio'});
+  historyIds.push(...steps);
+  visit(mid(screen),false);
+  history.replaceState(null,'');
+ }else{
+  if(initial.get('screen')==='mvp-serverRadio'&&setupRadioEnabled)mvState.serverChoice='radio';
+  visit(screens[initial.get('screen')]?initial.get('screen'):'mvp-name',false);
+ }
  // Following #library can clear dialog focus after the initial render.
  const firstFileControl=$('#mock [data-ma=fdCancel],#mock .sc-ask-layer [data-sc=cancel]')||
   $('#mock .fd-sheet [data-ma=closePage],#mock .fm-menu button,#mock .sc-foot [data-sc=cancel],#mock .sc-foot .sc-main');
