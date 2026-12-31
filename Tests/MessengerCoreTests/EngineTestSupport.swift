@@ -99,6 +99,21 @@ final class ManualClock: Sendable {
 }
 
 extension EngineCore {
+    /// Whether no stamp is being computed.
+    var isIdle: Bool {
+        announceStampValue != nil && stampTask == nil && contactPaths.otherStamps == 0
+    }
+
+    /// Waits until no stamp is being computed. Returns false when that takes five minutes, which only
+    /// end a test that hangs.
+    func becomesIdle() async -> Bool {
+        let giveUp = Date().addingTimeInterval(300)
+        while !isIdle, Date() < giveUp {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return isIdle
+    }
+
     /// Sends a path request for nobody through every connected server, and returns the packet. The
     /// packets of a connection arrive in order: once a node has this one, it has taken the connection
     /// and read all that was sent before.

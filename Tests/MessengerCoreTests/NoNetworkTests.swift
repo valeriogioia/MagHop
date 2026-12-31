@@ -93,6 +93,16 @@ private struct NoNetworkHarness {
         return NoNetworkHarness(node: node, peer: peer, engine: engine, events: events)
     }
 
+    /// Waits until the node has read everything the engine had to send. Without that, a packet that was
+    /// already on its way when a test takes the network away would arrive later, and look as if it had
+    /// been sent without a network.
+    func settle(sourceLocation: SourceLocation = #_sourceLocation) async {
+        // The path request for the inbox leaves only once its stamp is found.
+        #expect(await engine.core.becomesIdle(), sourceLocation: sourceLocation)
+        let last = await engine.core.sendLast()
+        #expect(await eventually { node.packets.contains { $0.raw == last } }, "the last packet arrives", sourceLocation: sourceLocation)
+    }
+
     /// Sends a message of `kind`.
     func send(_ kind: Kind) async -> UUID {
         let id = UUID()
@@ -135,6 +145,7 @@ struct NoNetworkTests {
             #expect(await eventually { harness.events.outbound(first).contains(where: isDelivered) })
             #expect(harness.sentCount(first) == 1)
         }
+        await harness.settle()
         return harness
     }
 
