@@ -146,6 +146,9 @@ private final class DateRecordingEngine: MessengerEngine, AttachmentSending, Mes
         state.withLock { $0.statusesSince = since }
     }
 
+    /// Does nothing.
+    func setAnnouncedStatus(_ status: AnnouncedStatus) async {}
+
     /// Records a text.
     func send(id: UUID, to destination: Data, content: String, sentAt: Date, retryUntil: Date?) async {
         record(id, "text", sentAt, isMarked: true)

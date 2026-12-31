@@ -104,7 +104,8 @@ struct StartingStatusTests {
         let identity = try twice.keys.createNew(startingStatus: twice.status)
         let first = try twice.launch()
         try twice.status.expect(for: identity)
-        #expect(try twice.launch(at: .distantFuture).statusLedger == first.statusLedger && !twice.hasNote)
+        let second = try twice.launch(at: .distantFuture).statusLedger
+        #expect(second.own == first.statusLedger.own && second.ownVersion == first.statusLedger.ownVersion && !twice.hasNote)
 
         // A key that cannot be saved, or an identity that exists, leaves no note.
         let failing = try Installation()

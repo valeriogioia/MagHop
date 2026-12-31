@@ -96,12 +96,15 @@ extension EngineCore {
 
     /// Queues our announce, marked as a path response, on one server, and records the time for
     /// `latestPathWentToLostServer`. `emitted` is its emission time; nil takes the next one.
+    ///
+    /// One with an earlier emission time leaves our status out: that announce may have carried another
+    /// text, and nobody could tell which of the two is newer.
     /// Returns whether it was queued.
     private func sendPathResponse(stamp: Data, on interface: InterfaceID, at time: Date, emitted: Date? = nil) -> Bool {
         do {
-            let response = try LXMFDeliveryAnnounce.prepare(
-                identity: identity, displayName: displayName.isEmpty ? nil : displayName, stamp: stamp,
-                linkCost: configuration.linkCost, emitted: emitted ?? nextAnnounceEmission(at: time), pathResponse: true
+            let response = try prepareAnnounce(
+                name: displayName.isEmpty ? nil : displayName, stamp: stamp, emitted: emitted ?? nextAnnounceEmission(at: time),
+                pathResponse: true, status: emitted == nil ? announcedStatus.element(at: time) : .absent
             )
             guard enqueue(response.packet, purpose: .pathResponse, on: [interface]) else { return false }
             if let key = announceKey(of: interface) {

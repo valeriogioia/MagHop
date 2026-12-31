@@ -129,11 +129,13 @@ public struct PeerAnnouncement: Equatable, Sendable {
     public var rawPacket: Data
     /// The public status extension the announce carries (see `PublicStatusExtension`).
     public var publicStatus: PublicStatusExtension
+    /// When the contact made the announce, by its own clock.
+    public var emittedAt: Date?
 
     /// Creates a peer announcement.
     public init(
         destination: Data, displayName: String?, identityHash: Data, heardAt: Date, hops: Int, rawPacket: Data,
-        publicStatus: PublicStatusExtension = .absent
+        publicStatus: PublicStatusExtension = .absent, emittedAt: Date? = nil
     ) {
         self.destination = destination
         self.displayName = displayName
@@ -142,6 +144,7 @@ public struct PeerAnnouncement: Equatable, Sendable {
         self.hops = hops
         self.rawPacket = rawPacket
         self.publicStatus = publicStatus
+        self.emittedAt = emittedAt
     }
 }
 
@@ -431,6 +434,11 @@ public enum MessengerEvent: Equatable, Sendable {
     case pathFound(destination: Data, at: Date)
     /// A peer announced itself (also sent for peers seeded at start).
     case peer(PeerAnnouncement)
+    /// An announce that is older than the latest one of the peer has a public status, which the latest
+    /// may lack: one by radio never has it. Only its status counts.
+    case olderPublicStatus(PeerAnnouncement)
+    /// An announce that clears our public status left (`AnnouncedStatus.cleared`).
+    case statusClearAnnounced(at: Date)
     /// A message arrived. Duplicates are not reported twice in one run.
     case received(InboundMessage)
     /// The signature of an earlier message could be checked later.

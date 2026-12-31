@@ -69,15 +69,24 @@ struct StatusWork {
     var awaitingSignature: [Data: Data] = [:]
     /// Whether the engine started and the pending status messages went back to it.
     var isResumed = false
+    /// What the engine's announces were last told to say about our status.
+    var announced = AnnouncedStatus.none
+    /// The latest hand-over of it: they reach the engine in their order.
+    var announcedTask: Task<Void, Never>?
 }
 
 /// Personal statuses in the app model: the owner's status and audience, sharing it with eligible
 /// MagHop peers, and the private and public statuses of peers.
 ///
+/// With Everyone our announces carry the status, and the people in the owner's contacts or chats get
+/// it in a message as well. A copy says whether the announces carry the text too: then a clear heard
+/// in an announce takes it away even when the removal is lost. So when the audience becomes Everyone
+/// or stops being it, those who may still see the text get a new copy.
+///
 /// A peer is eligible when the owner has a status, the audience is not Nobody, the peer's MagHop
 /// was seen to read statuses (the marker at version 2 on a verified message, or a status message),
-/// and the peer is a saved contact (My Contacts) or someone the owner messaged (Everyone I chat
-/// with: an outgoing message in the conversation; an incoming message, an announce or a path alone
+/// and the peer is a saved contact (My Contacts), someone the owner messaged (Everyone I chat with)
+/// or either of them (Everyone; messaged means an outgoing message in the conversation; an incoming message, an announce or a path alone
 /// never qualifies). The eligibility is checked again right before every status message goes to
 /// the engine, after a relaunch too; a peer that lost it gets its pending status stopped and a
 /// versioned removal instead. Status messages never touch the conversations: no chat item,
@@ -130,13 +139,17 @@ extension MessengerModel {
         guard prepared != ledger.own.text || audience != ledger.own.audience else { return true }
         let time = now()
         store.mutateStatuses { ledger in
-            if prepared != ledger.own.text, !prepared.isEmpty {
+            let changesCopies = prepared != ledger.own.text || (audience == .everyone) != (ledger.own.audience == .everyone)
+            if changesCopies, !prepared.isEmpty {
                 ledger.ownVersion += 1
             }
             ledger.own = OwnPersonalStatus(text: prepared, audience: audience, updatedAt: time)
+            ledger.noteOwnStatus()
         }
         ownStatus = store.statusLedger.own
+        // Saved before an announce can carry it, so that its clear is never forgotten.
         saveNow()
+        updateAnnouncedStatus()
         markAllStatusPeersDirty()
         scheduleStatusFlush(after: Self.statusCoalescingDelay)
         return true
@@ -149,17 +162,16 @@ extension MessengerModel {
 
     // MARK: - Peers
 
-    /// The status to show for a peer at `date` (now by default), or nil: the private MagHop status
-    /// when one is held, else a public status extension heard less than 24 hours ago. Missing,
-    /// expired, revoked or invalid statuses leave no placeholder.
+    /// The status to show for a peer at `date` (now by default), or nil: a public status heard less
+    /// than 24 hours ago or the one of a hidden message. Both are kept only while they have the same
+    /// text, which then shows as public. Missing, expired, revoked or invalid statuses leave no
+    /// placeholder.
     public func personalStatus(for destination: Data, at date: Date? = nil) -> PeerPersonalStatus? {
         // A blocked contact's status, private or public, disappears from every view.
         guard !isBlocked(destination) else { return nil }
-        if let status = privateStatuses[destination] {
-            return status
-        }
-        guard let status = publicStatuses[destination],
-              status.age(at: date ?? now()) < Self.publicStatusLifetime else { return nil }
+        let held = privateStatuses[destination]
+        guard let status = publicStatuses[destination], status.age(at: date ?? now()) < Self.publicStatusLifetime,
+              held.map({ $0.text == status.text }) ?? true else { return held }
         return status
     }
 
@@ -181,19 +193,21 @@ extension MessengerModel {
         }
         switch ledger.own.audience {
         case .nobody: return false
+        case .everyone: return savedContacts.contains(peer) || hasMessaged(peer)
         case .contacts: return savedContacts.contains(peer)
         case .chats: return hasMessaged(peer)
         }
     }
 
-    /// The owner messaged a peer: with Everyone I chat with, it may now get the status.
+    /// The owner messaged a peer: with Everyone or Everyone I chat with, it may now get the status.
     func noteStatusConversation(with peer: Data) {
-        guard store.statusLedger.own.audience == .chats, supportsPersonalStatus(peer) else { return }
+        let audience = store.statusLedger.own.audience
+        guard audience == .chats || audience == .everyone, supportsPersonalStatus(peer) else { return }
         statusWork.dirtyPeers.insert(peer)
         scheduleStatusFlush(after: Self.statusCoalescingDelay)
     }
 
-    /// Saved contacts were added or removed: with My Contacts, they gain or lose the status.
+    /// Saved contacts were added or removed: with My Contacts or Everyone, they gain or lose the message.
     func noteStatusContactsChanged(_ peers: Set<Data>) {
         guard !peers.isEmpty else { return }
         statusWork.dirtyPeers.formUnion(peers)
@@ -208,18 +222,45 @@ extension MessengerModel {
         ownStatus = ledger.own
         var privates: [Data: PeerPersonalStatus] = [:]
         for record in ledger.received {
-            if let text = record.text {
-                privates[record.peer] = PeerPersonalStatus(text: text, provenance: .privateContact, updatedAt: record.receivedAt)
-            }
+            privates[record.peer] = record.status
         }
         privateStatuses = privates
         prunePublicStatuses()
     }
 
-    /// Before the engine starts: which messages carry the status marker.
+    /// Before the engine starts: which messages carry the status marker, and what our announces say
+    /// about our status.
     func prepareStatusesForStart() async {
         guard let engine = engine as? any PersonalStatusHandling else { return }
         await engine.setPersonalStatusMarker(since: store.statusesAvailableSince)
+        updateAnnouncedStatus()
+        await statusWork.announcedTask?.value
+    }
+
+    /// Tells the engine what our next announces say about our status, when that changed. A clear that
+    /// was out for its time is forgotten.
+    func updateAnnouncedStatus() {
+        guard let engine = engine as? any PersonalStatusHandling else { return }
+        let status = store.statusLedger.announcedStatus(at: now())
+        if status == .none {
+            store.mutateStatuses { $0.publicShare = nil }
+        }
+        guard status != statusWork.announced else { return }
+        statusWork.announced = status
+        let earlier = statusWork.announcedTask
+        statusWork.announcedTask = Task {
+            await earlier?.value
+            await engine.setAnnouncedStatus(status)
+        }
+    }
+
+    /// An announce with the clear of our public status left: the announces of a day carry it from then on.
+    private func noteStatusClearAnnounced(at time: Date) {
+        guard let share = store.statusLedger.publicShare, !store.statusLedger.own.isPublic,
+              share.clearedAt.map({ $0 > time }) ?? true else { return }
+        store.mutateStatuses { $0.publicShare?.clearedAt = time }
+        saveNow()
+        updateAnnouncedStatus()
     }
 
     /// After the engine started: the pending status messages that are still right go back to it
@@ -304,6 +345,12 @@ extension MessengerModel {
         case .peer(let announcement):
             applyPublicStatus(of: announcement)
             return false
+        case .olderPublicStatus(let announcement):
+            applyPublicStatus(of: announcement)
+            return true
+        case .statusClearAnnounced(let time):
+            noteStatusClearAnnounced(at: time)
+            return true
         default:
             return false
         }
@@ -346,7 +393,8 @@ extension MessengerModel {
 
     /// Applies a status message with a valid signature. Statuses and removals older than what was
     /// accepted from that owner are ignored, so a late status never comes back after a removal. A
-    /// removal also drops the public status heard before it.
+    /// status drops an older public one with another text, and a removal every older one. Where an
+    /// announce already told something newer, only the revision is kept.
     func applyStatusMessage(_ message: IncomingStatusMessage) {
         let source = message.source
         guard source.count == 16, source != engine.ownDestination else { return }
@@ -354,21 +402,34 @@ extension MessengerModel {
         statusWork.dirtyPeers.insert(source)
         let accepted = store.statusLedger.received.first { $0.peer == source }?.revision ?? 0
         switch message.payload {
-        case .status(let revision, let text):
+        case .status(let revision, let text, let isPublic):
             // Checked again: the event may come from another engine than ours.
             guard revision > accepted, revision <= LXMFPersonalStatus.maximumRevision,
                   case .text(let clean) = LXMFPersonalStatus.sanitizeReceived(Data(text.utf8)) else { break }
-            setReceivedStatus(source, revision: revision, text: clean, at: message.receivedAt)
-            privateStatuses[source] = PeerPersonalStatus(text: clean, provenance: .privateContact, updatedAt: message.receivedAt)
+            var record = ReceivedStatusRecord(
+                peer: Data(source), revision: revision, text: clean, receivedAt: message.receivedAt, isPublic: isPublic ? true : nil
+            )
+            let ledger = store.statusLedger
+            if let announced = ledger.publicStatuses.first(where: { $0.peer == source }), announced.text != clean {
+                if announced.second >= record.second {
+                    record.text = nil
+                } else {
+                    dropPublicStatus(of: source)
+                }
+            }
+            if isPublic, let clear = ledger.publicClears?.first(where: { $0.peer == source }), clear.second >= record.second {
+                record.text = nil
+            }
+            keepReceivedStatus(record)
             saveNow()
         case .removal(let revision):
             guard revision > accepted, revision <= LXMFPersonalStatus.maximumRevision else { break }
-            setReceivedStatus(source, revision: revision, text: nil, at: message.receivedAt)
-            store.mutateStatuses { ledger in
-                ledger.publicStatuses.removeAll { $0.peer == source }
+            let record = ReceivedStatusRecord(peer: Data(source), revision: revision, text: nil, receivedAt: message.receivedAt)
+            keepReceivedStatus(record)
+            // One announced after it is not meant: the owner only took back the message.
+            if let announced = store.statusLedger.publicStatuses.first(where: { $0.peer == source }), announced.second <= record.second {
+                dropPublicStatus(of: source)
             }
-            privateStatuses[source] = nil
-            publicStatuses[source] = nil
             saveNow()
         case .request(let held):
             if isStatusEligible(source) {
@@ -392,46 +453,74 @@ extension MessengerModel {
     }
 
     /// Records what was accepted from an owner.
-    private func setReceivedStatus(_ peer: Data, revision: UInt64, text: String?, at time: Date) {
+    private func keepReceivedStatus(_ record: ReceivedStatusRecord) {
         store.mutateStatuses { ledger in
-            ledger.received.removeAll { $0.peer == peer }
-            ledger.received.append(ReceivedStatusRecord(peer: Data(peer), revision: revision, text: text, receivedAt: time))
+            ledger.received.removeAll { $0.peer == record.peer }
+            ledger.received.append(record)
         }
+        privateStatuses[record.peer] = record.status
+    }
+
+    /// Forgets the text a message brought: an announce told something newer. The revision stays.
+    private func dropReceivedText(of peer: Data) {
+        guard var record = store.statusLedger.received.first(where: { $0.peer == peer }), record.text != nil else { return }
+        record.text = nil
+        keepReceivedStatus(record)
+    }
+
+    /// Forgets the public status of a peer.
+    private func dropPublicStatus(of peer: Data) {
+        store.mutateStatuses { $0.publicStatuses.removeAll { $0.peer == peer } }
+        publicStatuses[peer] = nil
     }
 
     /// Applies the public status extension of a valid announce: a status is kept 24 hours from when
     /// the announce was heard, an explicit clear removes it, and an announce without a valid
-    /// extension changes nothing. An announce heard before a private removal never brings a
-    /// status back, and neither does an older announce.
+    /// extension, as every one by radio, changes nothing.
+    ///
+    /// An announce older than the latest status, clear or removal of that person never brings a text
+    /// back. A newer one takes away the text of an earlier message when it has another one, or when it
+    /// is a clear and the message said that its text is public. A clear leaves other messages alone:
+    /// with a narrower audience the text stays for the people in it.
     func applyPublicStatus(of announcement: PeerAnnouncement) {
         let peer = announcement.destination
         guard peer.count == 16, peer != engine.ownDestination else { return }
-        let heardAt = announcement.heardAt
-        let existing = store.statusLedger.publicStatuses.first { $0.peer == peer }
-        if let existing, existing.heardAt > heardAt {
-            return
-        }
+        let ledger = store.statusLedger
+        var record = PublicStatusRecord(peer: Data(peer), text: "", heardAt: announcement.heardAt, emittedAt: announcement.emittedAt)
+        let known = ledger.publicStatuses.first { $0.peer == peer }
+        let clear = ledger.publicClears?.first { $0.peer == peer }
+        let received = ledger.received.first { $0.peer == peer }
+        if let known, known.second > record.second { return }
         switch announcement.publicStatus {
         case .absent, .invalid:
             return
         case .cleared:
-            guard existing != nil else { return }
-            store.mutateStatuses { $0.publicStatuses.removeAll { $0.peer == peer } }
-            publicStatuses[peer] = nil
-        case .text(let text):
-            guard now().timeIntervalSince(heardAt) < Self.publicStatusLifetime else { return }
-            if let revoked = store.statusLedger.received.first(where: { $0.peer == peer && $0.text == nil }),
-               heardAt <= revoked.receivedAt {
-                return
+            guard clear.map({ $0.second < record.second }) ?? true else { return }
+            let shown = personalStatus(for: peer)
+            dropPublicStatus(of: peer)
+            if let received, received.isPublic == true, received.second <= record.second { dropReceivedText(of: peer) }
+            store.mutateStatuses { ledger in
+                ledger.publicClears = (ledger.publicClears ?? []).filter { $0.peer != peer } + [record]
             }
-            guard case .text(let clean) = LXMFPersonalStatus.sanitizeReceived(Data(text.utf8)) else { return }
-            let record = PublicStatusRecord(peer: Data(peer), text: clean, heardAt: heardAt)
-            guard existing != record else { return }
+            // What was taken away must not be back after a crash.
+            if personalStatus(for: peer) != shown { saveNow() }
+        case .text(let text):
+            guard now().timeIntervalSince(record.heardAt) < Self.publicStatusLifetime,
+                  clear.map({ $0.second < record.second }) ?? true,
+                  case .text(let clean) = LXMFPersonalStatus.sanitizeReceived(Data(text.utf8)) else { return }
+            if let received, received.text != clean {
+                guard received.second < record.second || received.text != nil && received.second == record.second else { return }
+                dropReceivedText(of: peer)
+            }
+            record.text = clean
+            if let known { record.heardAt = max(record.heardAt, known.heardAt) }
+            guard known != record else { return }
             store.mutateStatuses { ledger in
                 ledger.publicStatuses.removeAll { $0.peer == peer }
                 ledger.publicStatuses.append(record)
+                ledger.publicClears?.removeAll { $0.peer == peer }
             }
-            publicStatuses[peer] = PeerPersonalStatus(text: clean, provenance: .publicAnnounce, updatedAt: heardAt)
+            publicStatuses[peer] = PeerPersonalStatus(text: clean, provenance: .publicAnnounce, updatedAt: record.heardAt)
         }
         prunePublicStatuses()
         scheduleSave()
@@ -444,6 +533,7 @@ extension MessengerModel {
         let lifetime = Self.publicStatusLifetime
         store.mutateStatuses { ledger in
             ledger.publicStatuses.removeAll { time.timeIntervalSince($0.heardAt) >= lifetime }
+            ledger.publicClears?.removeAll { time.timeIntervalSince($0.heardAt) >= lifetime }
         }
         var statuses: [Data: PeerPersonalStatus] = [:]
         for record in store.statusLedger.publicStatuses {
@@ -594,6 +684,7 @@ extension MessengerModel {
         var revision: UInt64 = 0
         var version: UInt64?
         var text: String?
+        var isPublic: Bool?
         store.mutateStatuses { ledger in
             switch kind {
             case .status, .removal:
@@ -603,6 +694,7 @@ extension MessengerModel {
                 if kind == .status {
                     version = ledger.ownVersion
                     text = ledger.own.text
+                    isPublic = ledger.own.isPublic ? true : nil
                 }
                 ledger.shared.removeAll { $0.peer == peer }
                 ledger.shared.append(StatusShareRecord(peer: Data(peer), version: version, revision: revision))
@@ -613,8 +705,8 @@ extension MessengerModel {
             }
         }
         let pending = PendingStatusMessage(
-            id: UUID(), peer: Data(peer), kind: kind, revision: revision, version: version, text: text, issuedAt: time.asStored,
-            retryUntil: time.addingTimeInterval(Self.statusMessageWindow)
+            id: UUID(), peer: Data(peer), kind: kind, revision: revision, version: version, text: text, isPublic: isPublic,
+            issuedAt: time.asStored, retryUntil: time.addingTimeInterval(Self.statusMessageWindow)
         )
         store.mutateStatuses { ledger in
             ledger.pending.append(pending)
@@ -643,7 +735,7 @@ extension MessengerModel {
         switch pending.kind {
         case .status:
             guard let text = pending.text, !text.isEmpty else { return nil }
-            return .status(revision: pending.revision, text: text)
+            return .status(revision: pending.revision, text: text, isPublic: pending.isPublic == true)
         case .removal:
             return .removal(revision: pending.revision)
         case .request:

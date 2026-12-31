@@ -152,8 +152,8 @@ extension EngineCore {
             reportedMessages.insert(message.hash)
             log("STATUS <  \(route.rawValue) from \(message.sourceHash.hex): unreadable payload; ignored")
             return false
-        case .status(let revision, let text):
-            payload = .status(revision: revision, text: text)
+        case .status(let revision, let text, let isPublic):
+            payload = .status(revision: revision, text: text, isPublic: isPublic)
         case .removal(let revision):
             payload = .removal(revision: revision)
         case .request(let held):

@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// A public status extension that some LXMF clients append to the application data of their
+/// The public status extension that this app and some other LXMF clients append to the application data of their
 /// `lxmf.delivery` announces, as its fourth element:
 ///
 ///     [name, ceil(stamp cost), [0x00], [1, capabilities (uint), {"s": status (str)}]]
@@ -16,7 +16,10 @@ import Foundation
 /// for one. The status is a msgpack str (a bin is accepted too) of valid UTF-8, sanitized by
 /// `LXMFPersonalStatus.sanitizeReceived(_:)`: NUL removed, CR, LF and tab turned into spaces,
 /// trimmed, rejected over 50 bytes. An empty status means the owner
-/// cleared it. This app never announces a status of its own.
+/// cleared it. An announce without the extension says nothing: what was heard before still counts.
+///
+/// This app writes the same form (`appDataElement`), with 0 for the capabilities, and only for an
+/// owner who shares the status with everyone.
 public enum PublicStatusExtension: Sendable, Equatable {
     /// No status extension: a two-, three- or four-element form without one (the Python float).
     case absent
@@ -33,6 +36,22 @@ public enum PublicStatusExtension: Sendable, Equatable {
     public static let statusKey = "s"
     /// Largest application data looked at: an announce never carries more.
     static let maximumAppDataLength = 1024
+
+    /// The fourth element of our own application data: nil for none, and for a text that a reader
+    /// would refuse. A clear is an empty text.
+    var appDataElement: MsgPackValue? {
+        let status: String
+        switch self {
+        case .absent, .invalid: return nil
+        case .cleared: status = ""
+        case .text(let text):
+            guard !text.isEmpty, text.utf8.count <= LXMFPersonalStatus.maximumLength else { return nil }
+            status = text
+        }
+        return .array([
+            .int(Self.extensionVersion), .int(0), .map([MsgPackPair(key: .string(Self.statusKey), value: .string(status))]),
+        ])
+    }
 
     /// Reads the status of `lxmf.delivery` application data without the stamp trailer
     /// (`Announce.appDataWithoutStamp`).

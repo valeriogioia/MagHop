@@ -265,7 +265,16 @@ struct StatusFixture: Decodable, Sendable {
         let status: String?
     }
 
+    /// Our own announce application data, as LXMF reads it.
+    struct OwnAppDataVector: Decodable, Sendable {
+        let name: String?
+        let stampCost: Double?
+        let status: String?
+        let appData: String
+    }
+
     let customType: String
+    let ownAppData: [OwnAppDataVector]
     let messages: [MessageVector]
     let appData: [AppDataVector]
 
@@ -290,14 +299,16 @@ struct PersonalStatusVectorTests {
     func messages() throws {
         let fixture = try StatusFixture.load()
         #expect(fixture.customType == LXMFPersonalStatus.customType)
-        #expect(fixture.messages.count == 5)
+        #expect(fixture.messages.count == 6)
         for vector in fixture.messages {
             let signer = try Identity(privateKey: try bytes(vector.senderPrivateKey))
             let fields: [MsgPackPair]
             switch vector.kind {
             case "marker": fields = LXMFPersonalStatus.markerFields()
             case "status":
-                fields = try LXMFPersonalStatus.statusFields(revision: try #require(vector.revision), text: try #require(vector.text))
+                fields = try LXMFPersonalStatus.statusFields(
+                    revision: try #require(vector.revision), text: try #require(vector.text), isPublic: vector.name == "status_public"
+                )
             case "removal": fields = try LXMFPersonalStatus.removalFields(revision: try #require(vector.revision))
             case "request": fields = try LXMFPersonalStatus.requestFields(heldRevision: try #require(vector.revision))
             default:
@@ -323,13 +334,36 @@ struct PersonalStatusVectorTests {
                 #expect(LXMFPersonalStatus.carriesMarker(unpacked.fields))
                 #expect(content == .none)
             case "status":
-                #expect(content == .status(revision: try #require(vector.revision), text: try #require(vector.text)))
+                #expect(content == .status(
+                    revision: try #require(vector.revision), text: try #require(vector.text), isPublic: vector.name == "status_public"
+                ))
                 #expect(LXMFProfilePhoto.parse(fields: unpacked.fields) == .unsupported)
             case "removal":
                 #expect(content == .removal(revision: try #require(vector.revision)))
             default:
                 #expect(content == .request(heldRevision: try #require(vector.revision)))
             }
+        }
+    }
+
+    @Test("Our announce application data with a status, its clear and neither matches the reference")
+    func ownAppData() throws {
+        let fixture = try StatusFixture.load()
+        #expect(fixture.ownAppData.count == 16)
+        for vector in fixture.ownAppData {
+            let status: PublicStatusExtension = switch vector.status {
+            case nil: .absent
+            case "": .cleared
+            case let text?: .text(text)
+            }
+            let built = AnnounceBuilder.lxmfDeliveryAppData(displayName: vector.name, stampCost: vector.stampCost, publicStatus: status)
+            #expect(built.hex == vector.appData)
+            #expect(PublicStatusExtension.parse(appData: built) == status)
+        }
+        // What a reader would refuse is not announced.
+        let plain = AnnounceBuilder.lxmfDeliveryAppData(displayName: "Alice")
+        for refused in [PublicStatusExtension.text(""), .text(String(repeating: "y", count: 51)), .invalid] {
+            #expect(AnnounceBuilder.lxmfDeliveryAppData(displayName: "Alice", publicStatus: refused) == plain)
         }
     }
 

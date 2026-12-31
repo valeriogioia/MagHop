@@ -18,6 +18,8 @@ Two groups of vectors:
        hidden status messages:
            FIELD_CUSTOM_TYPE (0xFB): "rnskit.profile.v1"
            FIELD_CUSTOM_DATA (0xFC): msgpack [4, revision, text]   (status)
+                                     msgpack [4, revision, text, 1] (status that
+                                             the announces carry too)
                                      msgpack [5, revision]         (removal)
                                      msgpack [6, revision held]    (request)
 
@@ -32,6 +34,11 @@ Two groups of vectors:
    with the status this app must read from each (null for none, "" for cleared,
    "invalid" for an extension that does not validate).
 
+3. The announce application data of this app: without a status, with a public
+   one and with its clear, each with and without a stamp cost. The functions of
+   LXMF that read an announce must find the same name, cost and functions as
+   without the status.
+
 Usage, from the repository root:
 
     tools/.venv/bin/python tools/gen_status_vectors.py [output.json]
@@ -41,6 +48,7 @@ in a temporary directory, only because destinations need one.
 """
 
 import json
+import math
 import os
 import shutil
 import sys
@@ -128,6 +136,12 @@ def message_vectors():
     message = pack(bob_delivery, alice_delivery, "", fields, 1800000003.0)
     vectors.append(message_vector("status_longest", "status", message, alice, alice_delivery, bob_delivery, fields, revision, text))
 
+    revision = 1800000003500
+    text = "Hello! I\u2019m using MagHop"
+    fields = status_fields([KIND_STATUS, revision, text, 1])
+    message = pack(bob_delivery, alice_delivery, "", fields, 1800000003.5)
+    vectors.append(message_vector("status_public", "status", message, alice, alice_delivery, bob_delivery, fields, revision, text))
+
     revision = 1800000004000
     fields = status_fields([KIND_REMOVAL, revision])
     message = pack(bob_delivery, alice_delivery, "", fields, 1800000004.0)
@@ -161,6 +175,22 @@ def app_data_vectors():
     return [{"name": label, "app_data": hexlify(msgpack.packb(value)), "status": status} for label, value, status in cases]
 
 
+def own_app_data_vectors():
+    vectors = []
+    for name in ("Alice", None):
+        for cost in (None, 12.5):
+            for status in (None, "Hello! I\u2019m using MagHop", "y" * 50, ""):
+                encoded = name.encode("utf-8") if name is not None else None
+                rounded = None if cost is None else math.ceil(cost)
+                last = cost if status is None else [1, 0, {"s": status}]
+                app_data = msgpack.packb([encoded, rounded, [0x00], last])
+                assert LXMF.display_name_from_app_data(app_data) == name
+                assert LXMF.stamp_cost_from_app_data(app_data) == (cost if status is None else rounded)
+                assert LXMF.compression_support_from_app_data(app_data)
+                vectors.append({"name": name, "stamp_cost": cost, "status": status, "app_data": hexlify(app_data)})
+    return vectors
+
+
 def main():
     output = sys.argv[1] if len(sys.argv) > 1 else OUTPUT
     work = tempfile.mkdtemp(prefix="rnskit-status-vectors-")
@@ -174,6 +204,7 @@ def main():
             "custom_type": CUSTOM_TYPE,
             "messages": message_vectors(),
             "app_data": app_data_vectors(),
+            "own_app_data": own_app_data_vectors(),
         }
         with open(output, "w") as out:
             json.dump(vectors, out, indent=2, ensure_ascii=False)

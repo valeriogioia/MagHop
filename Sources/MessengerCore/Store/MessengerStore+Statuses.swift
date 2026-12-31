@@ -35,6 +35,8 @@ struct PendingStatusMessage: Codable, Equatable, Sendable {
     var version: UInt64?
     /// The text, for a status: the message is rebuilt identical after a relaunch.
     var text: String?
+    /// Whether the message says that our announces carry the text too, for a status.
+    var isPublic: Bool?
     /// The LXMF timestamp.
     var issuedAt: Date
     /// When the engine stops trying.
@@ -51,6 +53,32 @@ struct ReceivedStatusRecord: Codable, Equatable, Sendable {
     var text: String?
     /// When this device accepted it.
     var receivedAt: Date
+    /// Whether the owner's announces carried the text too: then their clear is one for it as well.
+    var isPublic: Bool?
+
+    /// Second at which the owner sent it, by the owner's clock.
+    var second: Int64 {
+        // Our revisions are milliseconds since 1970. A smaller one, from before 2001, is no time.
+        let sent = revision < 978_307_200_000 ? receivedAt.timeIntervalSince1970 : Double(revision) / 1000
+        return StatusOrder.second(sent, arrival: receivedAt)
+    }
+
+    /// What to show: a text that everyone can see counts as public.
+    var status: PeerPersonalStatus? {
+        text.map { PeerPersonalStatus(text: $0, provenance: isPublic == true ? .publicAnnounce : .privateContact, updatedAt: receivedAt) }
+    }
+}
+
+/// Which of two statuses of one person is newer. Messages and announces take different ways, so only
+/// the time that their owner wrote into them counts, not when they arrive.
+enum StatusOrder {
+    /// The second of `sent` since 1970, as an announce holds it. A time more than a day after the
+    /// arrival comes from a wrong clock: then the arrival counts.
+    static func second(_ sent: TimeInterval, arrival: Date) -> Int64 {
+        let arrived = arrival.timeIntervalSince1970
+        let counted = sent.isFinite && sent <= arrived + 86_400 ? sent : arrived
+        return Int64(min(max(0, counted), 1e15).rounded(.down))
+    }
 }
 
 /// A public status extension heard in a peer's announce.
@@ -61,6 +89,24 @@ struct PublicStatusRecord: Codable, Equatable, Sendable {
     var text: String
     /// When the latest valid announce carrying it was heard.
     var heardAt: Date
+    /// When that announce was made, by its owner's clock.
+    var emittedAt: Date?
+
+    /// Second at which the owner announced it, by the owner's clock.
+    var second: Int64 {
+        StatusOrder.second((emittedAt ?? heardAt).timeIntervalSince1970, arrival: heardAt)
+    }
+}
+
+/// How far our own public status went, kept from the first announce that may carry it until its clear
+/// is out for a day.
+struct PublicStatusShare: Codable, Equatable, Sendable {
+    /// When an announce with the clear left for the first time; nil before that, and while the
+    /// status is public.
+    var clearedAt: Date?
+
+    /// How long our announces carry the clear.
+    static let clearDuration: TimeInterval = 24 * 3600
 }
 
 /// A peer whose MagHop was seen to read personal statuses.
@@ -104,6 +150,27 @@ struct StatusLedger: Codable, Equatable, Sendable {
     var requests: [StatusRequestRecord] = []
     /// When the latest status messages were created, for the hourly limit.
     var sentTimes: [Date] = []
+    // Optional, so that a file without them is read.
+    /// Our own public status, when there is or was one.
+    var publicShare: PublicStatusShare?
+    /// The clears heard in announces, with an empty text, until they are a day old: an announce with the
+    /// old text that arrives later changes nothing.
+    var publicClears: [PublicStatusRecord]?
+
+    /// Notes that the owner's status was saved: a public one may leave with the next announce.
+    mutating func noteOwnStatus() {
+        if own.isPublic { publicShare = PublicStatusShare() }
+    }
+
+    /// What our announces say about our status at `time`.
+    func announcedStatus(at time: Date) -> AnnouncedStatus {
+        if own.isPublic { return .text(own.text) }
+        guard let publicShare else { return .none }
+        // A time in the future comes from a clock set back: the clear starts again.
+        guard let clearedAt = publicShare.clearedAt, clearedAt <= time else { return .cleared(until: nil) }
+        let until = clearedAt.addingTimeInterval(PublicStatusShare.clearDuration)
+        return time < until ? .cleared(until: until) : .none
+    }
 
     /// Most entries kept in each list.
     static let capacity = 1024
@@ -138,6 +205,9 @@ extension MessengerStore {
         if ledger.publicStatuses.count > capacity {
             ledger.publicStatuses.sort { $0.heardAt < $1.heardAt }
             ledger.publicStatuses.removeFirst(ledger.publicStatuses.count - capacity)
+        }
+        if let clears = ledger.publicClears, clears.count > capacity {
+            ledger.publicClears = Array(clears.sorted { $0.heardAt < $1.heardAt }.suffix(capacity))
         }
         if ledger.requests.count > capacity { ledger.requests.removeFirst(ledger.requests.count - capacity) }
         if ledger.sentTimes.count > capacity { ledger.sentTimes.removeFirst(ledger.sentTimes.count - capacity) }

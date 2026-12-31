@@ -69,6 +69,8 @@ actor EngineCore {
         let previousEmission: Date?
         /// The rate records before it, by interface: the server's and the one shared by all.
         var previousRecords: [InterfaceID: AnnounceRateRecord]
+        /// What it says about our status.
+        let status: PublicStatusExtension
     }
 
     /// Stands for "no link" in `LinkLXMFReceiver`, for messages that arrived as
@@ -104,6 +106,8 @@ actor EngineCore {
     /// The servers of the run, in the order of the app's list.
     var servers: [ServerEndpoint] = []
     var displayName = ""
+    /// What our announces on the servers say about our status.
+    var announcedStatus = AnnouncedStatus.none
     var running = false
     var runNumber = 0
     var connectionCount = 0
@@ -406,9 +410,10 @@ actor EngineCore {
     var announceReturns: [String: Date] = [:]
     /// The pacing state last reported with `MessengerEvent.pacing`.
     var reportedPacing: EnginePacing?
-    /// The announce sent last, when, with which name, and on which servers: a server that
-    /// connects shortly after gets the same packet (see `announceReuseWindow`).
-    var recentAnnounce: (packet: Data, builtAt: Date, displayName: String, sentOn: Set<InterfaceID>)?
+    /// The announce sent last, when, with which name and status, and on which servers: a server that
+    /// connects shortly after gets the same packet (see `announceReuseWindow`), or one without a status
+    /// when ours changed since.
+    var recentAnnounce: (packet: Data, builtAt: Date, emitted: Date, displayName: String, status: PublicStatusExtension, sentOn: Set<InterfaceID>)?
     /// How long, in seconds, the latest announce is reused for servers that did not get it yet,
     /// so that servers connecting in different ticks carry one announce (one random hash), and
     /// a peer that hears it through two nodes sees one announce.
@@ -803,6 +808,17 @@ actor EngineCore {
     /// Changes the display name of the following announces.
     func setDisplayName(_ name: String) {
         displayName = name
+    }
+
+    /// Sets what the following announces on the servers say about our status. The log never names the text.
+    func setAnnouncedStatus(_ status: AnnouncedStatus) {
+        guard announcedStatus != status else { return }
+        announcedStatus = status
+        switch status {
+        case .none: log("STATUS our announces carry none")
+        case .text: log("STATUS our next announces carry the public status")
+        case .cleared: log("STATUS our next announces clear the public status")
+        }
     }
 
     /// The stamp of our destination, once generated.
@@ -1912,18 +1928,26 @@ actor EngineCore {
         let previousEmission = latestAnnounceEmission
         do {
             let packet: Data
-            if let recent = recentAnnounce, isReusable(recent.builtAt, name: recent.displayName, at: time),
+            let carried: PublicStatusExtension
+            if var recent = recentAnnounce, isReusable(recent.builtAt, name: recent.displayName, at: time),
                recent.sentOn.isDisjoint(with: plan.send) {
-                // The same announce as on the other servers moments ago.
+                // The same announce as on the other servers moments ago. A status that changed since waits
+                // for the next one: it must not make those servers announce again.
+                if recent.status != .absent, recent.status != announcedStatus.element(at: time) {
+                    recent.packet = try prepareAnnounce(name: name, stamp: stamp, emitted: recent.emitted, status: .absent).packet
+                    recent.status = .absent
+                }
                 packet = recent.packet
-                recentAnnounce?.sentOn.formUnion(plan.send)
+                carried = recent.status
+                recent.sentOn.formUnion(plan.send)
+                recentAnnounce = recent
             } else {
                 let emitted = nextAnnounceEmission(at: time)
-                packet = try LXMFDeliveryAnnounce.prepare(
-                    identity: identity, displayName: name, stamp: stamp, linkCost: configuration.linkCost, emitted: emitted
-                ).packet
+                let announce = try prepareAnnounce(name: name, stamp: stamp, emitted: emitted, status: announcedStatus.element(at: time))
+                packet = announce.packet
+                carried = announce.announce.publicStatus
                 latestAnnounceEmission = emitted
-                recentAnnounce = (packet, time, displayName, Set(plan.send))
+                recentAnnounce = (packet, time, emitted, displayName, carried, Set(plan.send))
             }
             enqueue(packet, purpose: .announce, on: plan.send)
             for id in plan.send {
@@ -1931,7 +1955,7 @@ actor EngineCore {
                     announceBookings[id] = AnnounceBooking(
                         connection: connection.number, key: key, time: time, previousTime: ownAnnounceTimes[key],
                         previousEmission: previousEmission,
-                        previousRecords: records.filter { $0.key == id || $0.key == shared }
+                        previousRecords: records.filter { $0.key == id || $0.key == shared }, status: carried
                     )
                     ownAnnounceTimes[key] = time
                 }
@@ -1939,6 +1963,27 @@ actor EngineCore {
             emitPacingIfChanged()
         } catch {
             log("ANNOUNCE cannot be built: \(error)")
+        }
+    }
+
+    /// Our announce, checked. A status that cannot be announced is left out: it must never keep us from
+    /// announcing.
+    func prepareAnnounce(
+        name: String?, stamp: Data, emitted: Date, pathResponse: Bool = false, status: PublicStatusExtension
+    ) throws -> LXMFDeliveryAnnounce {
+        /// The announce with `status`.
+        func prepare(_ status: PublicStatusExtension) throws -> LXMFDeliveryAnnounce {
+            try LXMFDeliveryAnnounce.prepare(
+                identity: identity, displayName: name, stamp: stamp, linkCost: configuration.linkCost, emitted: emitted,
+                pathResponse: pathResponse, publicStatus: status
+            )
+        }
+        guard status != .absent else { return try prepare(.absent) }
+        do {
+            return try prepare(status)
+        } catch {
+            log("STATUS cannot be announced: \(error)")
+            return try prepare(.absent)
         }
     }
 
@@ -1967,6 +2012,7 @@ actor EngineCore {
         announceBookings[id] = nil
         guard failed else {
             announcesWrittenAt = booking.time
+            if booking.status == .cleared { emit(.statusClearAnnounced(at: booking.time)) }
             keepWritten(booking, on: id)
             return
         }
@@ -2054,7 +2100,8 @@ actor EngineCore {
                 heardAt: heardAt,
                 hops: recipient.pathHops,
                 rawPacket: packet.raw,
-                publicStatus: announce.publicStatus
+                publicStatus: announce.publicStatus,
+                emittedAt: emittedAt
             ),
             recipient: recipient,
             randomHash: announce.randomHash,
@@ -2075,6 +2122,8 @@ actor EngineCore {
                     + "  hops=\(recipient.pathHops)")
             }
             emit(.peer(entry.announcement))
+        } else if !seeded, announce.publicStatus != .absent, known?.randomHash != announce.randomHash {
+            reportOlderStatus(of: entry)
         }
         // After the peer: the app knows the sender's name when its messages turn verified, and
         // anything it sends back on the verdict (a photo request, a receipt) finds the route.
@@ -2087,6 +2136,14 @@ actor EngineCore {
             ))
         }
         return true
+    }
+
+    /// Reports the public status of an announce that is older than the latest one of its contact: that
+    /// one may have come by radio, without a status. It counts from when it was made.
+    func reportOlderStatus(of entry: PeerEntry) {
+        var announcement = entry.announcement
+        if let emittedAt = entry.emittedAt { announcement.heardAt = min(announcement.heardAt, emittedAt) }
+        emit(.olderPublicStatus(announcement))
     }
 
     /// Records the path of a valid announce heard on a server, reports where it was heard,

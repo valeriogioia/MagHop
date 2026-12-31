@@ -343,7 +343,7 @@ struct StatusPrivacyView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     SectionTitle(text: "Who can see my status?")
                     RowGroup {
-                        ForEach(Array(StatusAudience.allCases.enumerated()), id: \.element) { index, choice in
+                        ForEach(Array(StatusAudience.choices.enumerated()), id: \.element) { index, choice in
                             if index > 0 {
                                 Divider().padding(.leading, 16)
                             }

@@ -99,11 +99,18 @@ public enum AnnounceBuilder {
     /// display name, the stamp cost rounded up to an integer, the supported
     /// functionality, and the exact stamp cost.
     ///
+    /// A public status takes the place of the exact stamp cost. LXMF 1.3.2 then reads the rounded
+    /// cost (`LXMF.stamp_cost_from_app_data`), so a cost still counts, rounded up.
+    ///
     /// - Parameters:
     ///   - displayName: Name shown to other users, or nil for none.
     ///   - stampCost: Stamp cost required on incoming messages, or nil for none.
     ///     Costs outside the open range from 0 to `Stamp.costCap` are left out, as LXMF does.
-    public static func lxmfDeliveryAppData(displayName: String?, stampCost: Double? = nil) -> Data {
+    ///   - publicStatus: The owner's public status, or its clear (see `PublicStatusExtension`).
+    ///     With `.absent` the data is that of LXMF.
+    public static func lxmfDeliveryAppData(
+        displayName: String?, stampCost: Double? = nil, publicStatus: PublicStatusExtension = .absent
+    ) -> Data {
         let name: MsgPackValue = displayName.map { .binary(Data($0.utf8)) } ?? .null
         var exactCost: MsgPackValue = .null
         var integerCost: MsgPackValue = .null
@@ -115,7 +122,8 @@ public enum AnnounceBuilder {
                 integerCost = .int(Int64(quantized.rounded(.up)))
             }
         }
-        let fields: MsgPackValue = .array([name, integerCost, .array([.int(lxmfCompressionFlag)]), exactCost])
+        let last = publicStatus.appDataElement ?? exactCost
+        let fields: MsgPackValue = .array([name, integerCost, .array([.int(lxmfCompressionFlag)]), last])
         // Four small elements never reach the size at which encoding fails.
         return (try? MsgPack.encode(fields)) ?? Data()
     }

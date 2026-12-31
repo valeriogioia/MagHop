@@ -6,11 +6,13 @@ import Foundation
 
 /// Private personal statuses exchanged between apps that support them, in hidden LXMF messages.
 ///
-/// A status never goes into an announce. It travels exactly like a private profile photo (see
+/// It travels exactly like a private profile photo (see
 /// `LXMFProfilePhoto`): in a hidden message (empty title and content) whose custom type is
 /// `rnskit.profile.v1`, with kinds that follow the photo kinds:
 ///
 ///     status:  [4, revision, text (str, 1 to 50 UTF-8 bytes)]
+///              [4, revision, text, 1] when the owner's announces carry the text too
+///              (`PublicStatusExtension`)
 ///     removal: [5, revision]
 ///     request: [6, revision held (0 for none)]
 ///
@@ -52,7 +54,8 @@ public enum LXMFPersonalStatus {
         /// Nothing: not our custom type, or one of its other kinds (a photo payload).
         case none
         /// The owner's status with its revision, sanitized (`sanitizeReceived(_:)`).
-        case status(revision: UInt64, text: String)
+        /// `isPublic`: the owner's announces carry it too.
+        case status(revision: UInt64, text: String, isPublic: Bool = false)
         /// The owner removed every status up to this revision.
         case removal(revision: UInt64)
         /// The sender asks for the status, holding this revision (0 for none).
@@ -86,12 +89,13 @@ public enum LXMFPersonalStatus {
     }
 
     /// The fields of a status message. The text is sent as given: prepare it with
-    /// `prepareOwn(_:)` first.
+    /// `prepareOwn(_:)` first. A status that the owner's announces carry too says so with a fourth
+    /// element, which earlier versions ignore.
     ///
     /// - Throws: `BuildError` when the revision or the text is out of bounds.
-    public static func statusFields(revision: UInt64, text: String) throws -> [MsgPackPair] {
+    public static func statusFields(revision: UInt64, text: String, isPublic: Bool = false) throws -> [MsgPackPair] {
         guard isValid(revision), !text.isEmpty, text.utf8.count <= maximumLength else { throw BuildError.invalidPayload }
-        return fields(data: [.int(Kind.status.rawValue), .int(Int64(revision)), .string(text)])
+        return fields(data: [.int(Kind.status.rawValue), .int(Int64(revision)), .string(text)] + (isPublic ? [.int(1)] : []))
     }
 
     /// The fields of a removal message.
@@ -127,7 +131,7 @@ public enum LXMFPersonalStatus {
         case .status:
             guard revision > 0, items.count >= 3, let raw = items[2].stringValue,
                   case .text(let text) = sanitizeReceived(Data(raw.utf8)) else { return .malformed }
-            return .status(revision: revision, text: text)
+            return .status(revision: revision, text: text, isPublic: items.count > 3 && items[3] == .int(1))
         case .removal:
             guard revision > 0 else { return .malformed }
             return .removal(revision: revision)

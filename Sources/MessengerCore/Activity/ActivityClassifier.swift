@@ -560,6 +560,15 @@ public enum ActivityClassifier {
     /// `STATUS …` lines: hidden personal status updates, sent and received. Neither the lines nor
     /// the summaries ever contain the text of a status.
     private static func status(_ line: String) -> ActivityClassification {
+        if line.hasPrefix("STATUS our ") {
+            if line.contains("clear") { return ActivityClassification(.messages, .info, "Your public status is removed with the next announce") }
+            return ActivityClassification(
+                .messages, .info, line.contains("carry none") ? "Announces have no status" : "Your public status goes out with the next announce"
+            )
+        }
+        if line.hasPrefix("STATUS cannot be announced") {
+            return ActivityClassification(.messages, .warning, "Your public status could not be announced")
+        }
         if line.hasPrefix("STATUS <  ") {
             if line.contains("from ourselves") {
                 return ActivityClassification(.messages, .info, "Own status update ignored")

@@ -8,19 +8,24 @@ import RNSKit
 // Personal statuses (RM-063; see `LXMFPersonalStatus` and `PublicStatusExtension` in RNSKit, and
 // docs/personal-status.md).
 //
-// - The owner's status is private. Its app sends it in hidden, versioned messages only to peers
-//   whose MagHop showed the marker "reads personal statuses" and that the status audience allows
-//   (My Contacts, Everyone I chat with, Nobody), independently of the photo audience. The
-//   audience is checked again right before each message goes to the engine. Clearing the status
-//   or narrowing the audience sends a removal with a newer revision.
-// - A status never goes into our announce: the announce keeps the standard LXMF application data.
-// - Public statuses that other LXMF clients announce are read from valid announces and hidden 24 hours after the last
-//   one. A private removal also drops the public value heard before it.
+// - The owner's status goes in hidden, versioned messages only to peers whose MagHop showed the
+//   marker "reads personal statuses" and that the status audience allows (Everyone, My Contacts,
+//   Everyone I chat with, Nobody), independently of the photo audience. The audience is checked
+//   again right before each message goes to the engine. Clearing the status or narrowing the
+//   audience sends a removal with a newer revision.
+// - Only with the audience Everyone our announces on the servers carry the text too, and after a
+//   clear or with another audience an empty text for a day (`PublicStatusShare`). For all others
+//   the announce keeps the standard LXMF application data. Announces by radio never have a status.
+// - Public statuses are read from valid announces and hidden 24 hours after the last one. Of a
+//   public and a private text of the same person the newer one counts, by that person's clock.
 // - Status messages never appear as `.received`: they create no chat item, notification, unread
 //   count, receipt or reordering.
 
 /// Who may receive the owner's personal status: Settings → Edit profile → Personal status.
-public enum StatusAudience: String, Codable, CaseIterable, Equatable, Sendable {
+public enum StatusAudience: String, CaseIterable, Equatable, Sendable {
+    /// Everyone on the network: our announces carry the status, and the people in the owner's
+    /// contacts or chats get it in a message too, for when they miss an announce.
+    case everyone
     /// People saved in the owner's contacts who use MagHop. The default.
     case contacts
     /// People the owner messaged first or replied to, saved or not, who use MagHop.
@@ -28,9 +33,19 @@ public enum StatusAudience: String, Codable, CaseIterable, Equatable, Sendable {
     /// Nobody: the note stays on this device.
     case nobody
 
+    /// Whether the app offers Everyone, and a new identity starts with it (`StartingStatus`). Off
+    /// until the setup tells people so before their first announce.
+    public static let offersEveryone = false
+
+    /// The choices to show, in their order.
+    public static var choices: [StatusAudience] {
+        allCases.filter { offersEveryone || $0 != .everyone }
+    }
+
     /// The title of the choice.
     public var title: String {
         switch self {
+        case .everyone: return "Everyone"
         case .contacts: return "My Contacts"
         case .chats: return "Everyone I chat with"
         case .nobody: return "Nobody"
@@ -40,6 +55,7 @@ public enum StatusAudience: String, Codable, CaseIterable, Equatable, Sendable {
     /// The explanation under the choice.
     public var explanation: String {
         switch self {
+        case .everyone: return "Anyone on the network, even people you’ve never messaged."
         case .contacts: return "People you’ve saved as contacts."
         case .chats: return "People you’ve messaged first or replied to, even if they aren’t saved."
         case .nobody: return "Only you, on this device."
@@ -67,6 +83,61 @@ public struct OwnPersonalStatus: Codable, Equatable, Sendable {
     public var hasText: Bool {
         !text.isEmpty
     }
+
+    /// Whether our announces carry the text.
+    public var isPublic: Bool {
+        audience == .everyone && hasText
+    }
+}
+
+/// The saved form. A version without Everyone reads a file with it as My Contacts, and drops
+/// `isForEveryone` with its next save: it never shares the text with more people. An audience that
+/// this version does not know shares with nobody.
+extension OwnPersonalStatus {
+    private enum CodingKeys: String, CodingKey {
+        case text, audience, updatedAt, isForEveryone
+    }
+
+    /// Reads a saved status.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decode(String.self, forKey: .text)
+        updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt)
+        if try container.decodeIfPresent(Bool.self, forKey: .isForEveryone) == true {
+            audience = .everyone
+        } else {
+            audience = StatusAudience(rawValue: try container.decode(String.self, forKey: .audience)) ?? .nobody
+        }
+    }
+
+    /// Writes the status.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(text, forKey: .text)
+        try container.encodeIfPresent(updatedAt, forKey: .updatedAt)
+        try container.encode((audience == .everyone ? .contacts : audience).rawValue, forKey: .audience)
+        if audience == .everyone { try container.encode(true, forKey: .isForEveryone) }
+    }
+}
+
+/// What our announces say about our status.
+public enum AnnouncedStatus: Equatable, Sendable {
+    /// Nothing: the application data is that of LXMF.
+    case none
+    /// The text, for everyone.
+    case text(String)
+    /// That there is no public status any more. Until `until`; nil until the first announce with it
+    /// left (`MessengerEvent.statusClearAnnounced`).
+    case cleared(until: Date?)
+
+    /// What an announce made at `time` carries.
+    func element(at time: Date) -> PublicStatusExtension {
+        switch self {
+        case .none: return .absent
+        case .text(let text): return .text(text)
+        case .cleared(let until): return until.map { time < $0 } ?? true ? .cleared : .absent
+        }
+    }
 }
 
 /// Where a peer's status comes from.
@@ -74,8 +145,9 @@ public enum StatusProvenance: String, Codable, Equatable, Sendable {
     /// A private MagHop status, sent to this device in a hidden message. Shows until replaced,
     /// cleared or revoked; aged by local receipt time.
     case privateContact
-    /// A public status extension, read from the peer's announce. Hidden 24 hours after the last
-    /// valid announce; aged from when that announce was heard.
+    /// A status that everyone can see. Read from the peer's announce, it is hidden 24 hours after
+    /// the last valid announce and aged from when that was heard. One that came in a hidden message
+    /// and says that the announces carry it too counts as public as well, and stays like a private one.
     case publicAnnounce
 }
 
@@ -128,8 +200,9 @@ public struct StatusDraftMeasure: Equatable, Sendable {
 
 /// The payload of a personal status message (see `LXMFPersonalStatus`).
 public enum StatusPayload: Equatable, Sendable {
-    /// The owner's status: received text is already sanitized.
-    case status(revision: UInt64, text: String)
+    /// The owner's status: received text is already sanitized. `isPublic`: the owner's announces
+    /// carry it too.
+    case status(revision: UInt64, text: String, isPublic: Bool = false)
     /// The owner removed every status up to this revision.
     case removal(revision: UInt64)
     /// The sender asks for our status, holding this revision (0 for none).
@@ -138,7 +211,7 @@ public enum StatusPayload: Equatable, Sendable {
     /// The revision the payload names.
     public var revision: UInt64 {
         switch self {
-        case .status(let revision, _), .removal(let revision): return revision
+        case .status(let revision, _, _), .removal(let revision): return revision
         case .request(let held): return held
         }
     }
@@ -146,7 +219,8 @@ public enum StatusPayload: Equatable, Sendable {
     /// The LXMF fields of the payload, or nil when it is out of bounds.
     var fields: [MsgPackPair]? {
         switch self {
-        case .status(let revision, let text): return try? LXMFPersonalStatus.statusFields(revision: revision, text: text)
+        case .status(let revision, let text, let isPublic):
+            return try? LXMFPersonalStatus.statusFields(revision: revision, text: text, isPublic: isPublic)
         case .removal(let revision): return try? LXMFPersonalStatus.removalFields(revision: revision)
         case .request(let held): return try? LXMFPersonalStatus.requestFields(heldRevision: held)
         }
@@ -193,6 +267,10 @@ public protocol PersonalStatusHandling: MessengerEngine {
     /// hash when it is built again. Nil (the default) marks none.
     func setPersonalStatusMarker(since: Date?) async
 
+    /// Sets what the following announces on the servers say about our status. It sends nothing: the
+    /// next announce that is due carries it. Announces by radio never do.
+    func setAnnouncedStatus(_ status: AnnouncedStatus) async
+
     /// Sends a hidden status message to `destination` (`issuedAt` is its LXMF timestamp), with the
     /// normal delivery until `retryUntil`. Progress is reported with `.outbound(id:status:)`
     /// events. Calling it again with the same values after a relaunch builds the same message.
@@ -203,6 +281,11 @@ extension LXMFMessengerEngine: PersonalStatusHandling {
     /// Sets which new messages carry the status marker (see `PersonalStatusHandling`).
     public func setPersonalStatusMarker(since: Date?) async {
         await core.setPersonalStatusMarker(since: since)
+    }
+
+    /// Sets what the following announces say about our status (see `PersonalStatusHandling`).
+    public func setAnnouncedStatus(_ status: AnnouncedStatus) async {
+        await core.setAnnouncedStatus(status)
     }
 
     /// Sends a hidden status message (see `PersonalStatusHandling`).

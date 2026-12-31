@@ -18,7 +18,7 @@ public struct LXMFDeliveryAnnounce: Sendable, Equatable {
         /// The signature or the destination hash does not verify.
         case invalid
         /// The parsed announce is not the one that was asked for: another
-        /// destination, aspect, display name, header, or hop count.
+        /// destination, aspect, display name, public status, header, or hop count.
         case mismatch(String)
         /// A node with default settings would drop the announce because its stamp
         /// is missing or worth less than `Stamp.defaultDestinationCost`.
@@ -60,6 +60,7 @@ public struct LXMFDeliveryAnnounce: Sendable, Equatable {
     ///     `LXMRouter.DELIVERY_LINK_COST` (3.25); the default keeps the 12.5 of earlier versions of this library.
     ///   - emitted: Emission time written into the announce.
     ///   - pathResponse: True to mark the announce as the answer to a path request.
+    ///   - publicStatus: The owner's public status, or its clear; `.absent` for none.
     /// - Throws: `AnnounceBuilder.BuildError` when the packet cannot be built,
     ///   `PreparationError` when it fails a check.
     public static func prepare(
@@ -69,9 +70,10 @@ public struct LXMFDeliveryAnnounce: Sendable, Equatable {
         stampCost: Double? = nil,
         linkCost: Double = Stamp.defaultLinkRequestCost,
         emitted: Date = Date(),
-        pathResponse: Bool = false
+        pathResponse: Bool = false,
+        publicStatus: PublicStatusExtension = .absent
     ) throws -> LXMFDeliveryAnnounce {
-        let appData = AnnounceBuilder.lxmfDeliveryAppData(displayName: displayName, stampCost: stampCost)
+        let appData = AnnounceBuilder.lxmfDeliveryAppData(displayName: displayName, stampCost: stampCost, publicStatus: publicStatus)
         let raw = try AnnounceBuilder.build(
             identity: identity, fullName: fullName, appData: appData, stamp: stamp, linkCost: linkCost, emitted: emitted,
             pathResponse: pathResponse
@@ -79,6 +81,9 @@ public struct LXMFDeliveryAnnounce: Sendable, Equatable {
         let announce = try check(raw, identity: identity, displayName: displayName)
         guard announce.announce.destinationStamp?.linkCost == Stamp.quantize(linkCost) else {
             throw PreparationError.mismatch("link cost")
+        }
+        guard announce.announce.publicStatus == publicStatus else {
+            throw PreparationError.mismatch("public status")
         }
         return announce
     }

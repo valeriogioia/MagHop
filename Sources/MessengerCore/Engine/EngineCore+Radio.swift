@@ -970,7 +970,8 @@ extension EngineCore {
             let entry = PeerEntry(
                 announcement: PeerAnnouncement(
                     destination: destination, displayName: announce.displayName, identityHash: announce.identityHash, heardAt: storedAt ?? time,
-                    hops: recipient.pathHops, rawPacket: packet.raw, publicStatus: announce.publicStatus
+                    hops: recipient.pathHops, rawPacket: packet.raw, publicStatus: announce.publicStatus,
+                    emittedAt: announce.emittedAt
                 ),
                 recipient: LXMFRecipient(
                     destinationHash: destination, publicKey: recipient.publicKey, ratchet: recipient.ratchet, stampCost: recipient.stampCost,
@@ -985,6 +986,9 @@ extension EngineCore {
             if peers.offer(entry) == .updated {
                 log("RADIO <  ANNOUNCE  name=\(announce.displayName.map { "\"\($0)\"" } ?? "-")  dest=\(destination.hex)  hops=\(recipient.pathHops)")
                 emit(.peer(entry.announcement))
+            } else if announce.publicStatus != .absent {
+                // A node passed on one from the servers.
+                reportOlderStatus(of: entry)
             }
         }
         report(updates)
@@ -1132,6 +1136,9 @@ extension EngineCore {
     /// The other end of the radio may be connected to the servers too. While a server is connected,
     /// the announce therefore carries the emission time of our latest one there: a later time would
     /// draw what is for us from the servers to the radio.
+    ///
+    /// It never has our status, which would take airtime. An announce without one says nothing about
+    /// it, so whoever hears both keeps the one from the servers.
     private func sendRadioAnnounce(at time: Date, isAnswer: Bool) {
         guard radio?.maySend == true, radio?.isAnnounceTooLong == false, let port = radio?.port, let stamp = announceStampValue,
               radio?.announcements.values.contains(where: { $0.isAnswer == isAnswer }) == false else { return }

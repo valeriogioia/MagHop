@@ -52,6 +52,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         case sendProfile(id: UUID, to: Data, payload: ProfilePayload)
         /// `setPersonalStatusMarker(since:)`.
         case setPersonalStatusMarker(Date?)
+        /// `setAnnouncedStatus(_:)`.
+        case setAnnouncedStatus(AnnouncedStatus)
         /// `sendStatusMessage(id:to:payload:issuedAt:retryUntil:)`.
         case sendStatus(id: UUID, to: Data, payload: StatusPayload)
         /// `setBlockedDestinations(_:)`.

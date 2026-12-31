@@ -18,7 +18,7 @@ design boards (`mvp-personal-status`, `mvp-status-limits`, `mvp-status-contacts`
 | Over the limit: keep the draft, disable Save, "Remove N characters" | `draft.canSave`, `draft.measure.charactersToRemove` (whole extended grapheme clusters, emoji included) |
 | Save (text and audience together) | `model.saveStatusDraft(draft)`, false when over the limit; `draft.hasChanges` for the Save state |
 | Cancel | Drop the draft. Nothing changes in the model. |
-| Status privacy: My Contacts (default), Everyone I chat with, Nobody | `draft.audience`, `StatusAudience.allCases` with `title` and `explanation` (the board's strings) |
+| Status privacy: Everyone (hidden, see below), My Contacts (default), Everyone I chat with, Nobody | `draft.audience`, `StatusAudience.choices` with `title` and `explanation` (the board's strings) |
 | Clear from elsewhere | `model.clearOwnStatus()` |
 
 Measuring outside a draft: `model.statusDraftMeasure(_:)` or `StatusDraftMeasure(_:)`. Leave
@@ -26,6 +26,22 @@ marked text alone while the input method composes, and measure only the committe
 
 The status audience is independent of `profilePhotoAudience`. A private status has no automatic
 expiry.
+
+## Everyone
+
+With `StatusAudience.everyone` our announces on the servers carry the text, for anybody on the network,
+and the people in the owner's contacts or chats get it in a message too. `StatusAudience.offersEveryone`
+is off until the setup tells people so before their first announce: the choice is not in `choices`, and a
+new identity starts with My Contacts. Turn it on only together with that screen; nothing else has to
+change. The core works with the audience already, whatever the constant says.
+
+`statuses.json` keeps Everyone as `"audience":"contacts"` with `"isForEveryone":true`. An earlier version
+reads My Contacts, announces nothing and drops the mark with its next save. An audience this version does
+not know is read as Nobody. After a downgrade no clear goes out, and the announced text ends by itself a
+day after the last announce with it.
+
+A person we blocked gets no message and shows no status here. What our announces say reaches them as it
+reaches everybody.
 
 ## A new identity
 
@@ -45,7 +61,7 @@ file. An app that ends at any point in between goes on from there.
 | Board element | API |
 | --- | --- |
 | One line under the name, when available | `model.personalStatus(for: destination)?.text` |
-| Public notes marked **Public**; compact address and time last heard on their own line | `status.isPublic`; `ContactFormatting.candidateLine(_:lastHeard:now:)` |
+| Public notes marked **Public**, also when the same text came in a message; compact address and time last heard on their own line | `status.isPublic`; `ContactFormatting.candidateLine(_:lastHeard:now:)` |
 | Active peers: the text alone under the name, without its source; the time last heard beside the name | Each row reads `personalStatus(for:at:)` itself, so a note never changes the rows of `ActivePeerSearchModel.results(now:)`, their order or their count. VoiceOver: `status.rowAccessibilityLabel` |
 | Active peers, the open sheet or popover, and the card beside the list of iPhone Duo: the full note, then its source beside the time last heard | `ActivePeerActionsModel.personalStatus(at:)`, `status.secondaryLine(activity:)` |
 | Full note centered under the contact name, then the source and network activity | `status.sourceSymbol` (`lock` or `globe`), `ContactStatusLine(status:activity:now:).text`, for example "Shared privately · Active" |

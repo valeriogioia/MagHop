@@ -197,6 +197,10 @@ func describe(_ event: MessengerEvent) -> String {
     case .peer(let peer):
         return "PEER \(peer.destination.hex) name=\(peer.displayName.map { "\"\($0)\"" } ?? "-") hops=\(peer.hops)"
             + " identity=\(peer.identityHash.hex)"
+    case .olderPublicStatus(let peer):
+        return "PEER \(peer.destination.hex) public status of an older announce"
+    case .statusClearAnnounced:
+        return "STATUS CLEAR announced"
     case .received(let message):
         var line = "RECEIVED from=\(message.source.hex) signature=\(message.signature) hash=\(message.messageHash.hex)"
             + " title=\"\(message.title)\" content=\"\(message.content)\""
@@ -308,7 +312,7 @@ func describe(_ event: MessengerEvent) -> String {
         }
     case .statusMessage(let message):
         switch message.payload {
-        case .status(let revision, let text):
+        case .status(let revision, let text, _):
             return "STATUS from=\(message.source.hex) status revision \(revision), \(text.utf8.count) B"
         case .removal(let revision):
             return "STATUS from=\(message.source.hex) removal revision \(revision)"

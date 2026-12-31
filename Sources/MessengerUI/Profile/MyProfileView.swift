@@ -328,7 +328,7 @@ struct MyProfileView: View {
                         get: { model.ownStatus.audience },
                         set: { model.saveOwnStatus(text: model.ownStatus.text, audience: $0) }
                     ),
-                    choices: StatusAudience.allCases,
+                    choices: StatusAudience.choices,
                     label: \.title,
                     hint: "Who can see your personal status"
                 )

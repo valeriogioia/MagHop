@@ -14,9 +14,9 @@ import RNSKit
 public struct StartingStatus: Sendable {
     /// The text.
     public static let text = "Hello! I’m using MagHop"
-    /// Who may receive it. Everybody else keeps the audience they saved, or that of
-    /// `OwnPersonalStatus` when they never did.
-    public static let audience = StatusAudience.contacts
+    /// Who may receive it: everyone, once the setup says so (`StatusAudience.offersEveryone`). All
+    /// others keep the audience they saved, or that of `OwnPersonalStatus` when they never did.
+    public static let audience: StatusAudience = StatusAudience.offersEveryone ? .everyone : .contacts
     /// Name of the note. It is hidden, so a directory that holds nothing else still counts as new
     /// (`MessengerStore`, `DeviceBackupLocations.holdsEarlierData`).
     static let noteName = ".new-identity"
@@ -62,11 +62,12 @@ extension MessengerStore {
     /// Sets the status of a new identity (`StartingStatus`), unless one was ever saved or cleared.
     ///
     /// - Returns: Whether it was set.
-    func setStartingStatus(at time: Date) -> Bool {
+    func setStartingStatus(at time: Date, audience: StatusAudience = StartingStatus.audience) -> Bool {
         guard statusLedger.own.updatedAt == nil, !statusLedger.own.hasText, statusLedger.ownVersion == 0 else { return false }
         return mutateStatuses { ledger in
             ledger.ownVersion = 1
-            ledger.own = OwnPersonalStatus(text: StartingStatus.text, audience: StartingStatus.audience, updatedAt: time)
+            ledger.own = OwnPersonalStatus(text: StartingStatus.text, audience: audience, updatedAt: time)
+            ledger.noteOwnStatus()
         }
     }
 }

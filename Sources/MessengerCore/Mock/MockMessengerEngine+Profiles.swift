@@ -46,6 +46,11 @@ extension MockMessengerEngine: PersonalStatusHandling {
         record(.setPersonalStatusMarker(since))
     }
 
+    /// Records the call.
+    public func setAnnouncedStatus(_ status: AnnouncedStatus) async {
+        record(.setAnnouncedStatus(status))
+    }
+
     /// Records the call and reports the message queued; in demo mode, delivered a moment later.
     public func sendStatusMessage(id: UUID, to destination: Data, payload: StatusPayload, issuedAt: Date, retryUntil: Date) async {
         record(.sendStatus(id: id, to: destination, payload: payload))

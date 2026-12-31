@@ -1568,7 +1568,8 @@ public final class MessengerModel {
             return
         }
         switch event {
-        case .outboundMessage, .deliveryReceipt, .profileMessage, .statusMessage, .relayActivity, .reaction:
+        case .outboundMessage, .deliveryReceipt, .profileMessage, .statusMessage, .olderPublicStatus, .statusClearAnnounced,
+             .relayActivity, .reaction:
             break
         case .connection(let status):
             if status == .connected, connection != .connected { instantNotifications?.connectionReturned() }

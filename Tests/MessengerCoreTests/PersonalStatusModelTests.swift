@@ -15,6 +15,7 @@ final class StatusRecordingEngine: MessengerEngine, PersonalStatusHandling, @unc
         case send(to: Data, content: String)
         case stopSending(UUID)
         case marker(Date?)
+        case announced(AnnouncedStatus)
         case status(id: UUID, to: Data, payload: StatusPayload, issuedAt: Date, retryUntil: Date)
     }
 
@@ -43,7 +44,7 @@ final class StatusRecordingEngine: MessengerEngine, PersonalStatusHandling, @unc
 
     /// The texts handed over so far to `peer`.
     func texts(to peer: Data) -> [String] {
-        payloads(to: peer).compactMap { if case .status(_, let text) = $0 { return text } else { return nil } }
+        payloads(to: peer).compactMap { if case .status(_, let text, _) = $0 { return text } else { return nil } }
     }
 
     /// The removals handed over so far to `peer`.
@@ -96,6 +97,11 @@ final class StatusRecordingEngine: MessengerEngine, PersonalStatusHandling, @unc
     /// Records the marker date.
     func setPersonalStatusMarker(since: Date?) async {
         record(.marker(since))
+    }
+
+    /// Records what our announces say.
+    func setAnnouncedStatus(_ status: AnnouncedStatus) async {
+        record(.announced(status))
     }
 
     /// Records the message.
@@ -392,7 +398,8 @@ struct PersonalStatusModelTests {
         #expect(harness.model.personalStatus(for: peer) != nil)
         harness.announce(Data(repeating: 0x67, count: 16), status: .text("Stale"), ago: 25 * 3600)
         #expect(harness.model.personalStatus(for: Data(repeating: 0x67, count: 16)) == nil)
-        // The private status wins over the public one.
+        // A newer private status wins over the public one.
+        harness.clock.advance(1)
         harness.receiveStatus(.status(revision: 1, text: "Private"), from: peer)
         #expect(harness.model.personalStatus(for: peer)?.provenance == .privateContact)
         // An explicit clear hides the public one.
@@ -401,6 +408,7 @@ struct PersonalStatusModelTests {
         harness.announce(other, status: .cleared)
         #expect(harness.model.personalStatus(for: other) == nil)
         // Expired values are gone after a relaunch.
+        harness.clock.advance(1)
         harness.announce(other, status: .text("Here"))
         harness.model.saveNow()
         let later = StatusClock(harness.clock.now.addingTimeInterval(24 * 3600 + 1))
@@ -483,5 +491,9 @@ struct PersonalStatusModelTests {
         #expect(ignored?.severity == .warning)
         let marker = ActivityClassifier.classify("PROFILE new messages carry the personal status marker")
         #expect(marker?.summary == "Personal status support is shown on new messages")
+        let announced = ActivityClassifier.classify("STATUS our next announces carry the public status")
+        #expect(announced?.summary == "Your public status goes out with the next announce")
+        let cleared = ActivityClassifier.classify("STATUS our next announces clear the public status")
+        #expect(cleared?.summary == "Your public status is removed with the next announce")
     }
 }
