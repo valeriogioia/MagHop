@@ -125,12 +125,14 @@ private struct RelayChoiceHarness {
         events.relaySelections.last??.destination
     }
 
-    /// Drops the connection and waits for the next one, on which both relays announce themselves.
-    func reconnect() async throws {
+    /// Drops the connection and waits for the next one, on which both relays announce themselves unless
+    /// `announcing` is false. The engine can be connected before the node has taken it: what the node
+    /// sent then would be lost.
+    func reconnect(announcing: Bool = true) async throws {
         let (connected, connections) = (events.connectedCount, node.connections)
         node.dropClient()
         #expect(await eventually { events.connectedCount > connected && node.connections > connections })
-        try await announceBothRelays()
+        if announcing { try await announceBothRelays() }
     }
 
     /// Delivers the announces of North, one hop away, and South, farther.
@@ -1164,9 +1166,7 @@ struct PreferredRelayRetryTests {
         }
         clock.advance(by: 80)
         try await expectRequests(first, on: harness)
-        let connected = harness.events.connectedCount
-        harness.node.dropClient()
-        #expect(await eventually { harness.events.connectedCount > connected })
+        try await harness.reconnect(announcing: false)
         try await harness.announceRelay(RelayKeys.south, stamp: RelayKeys.southStamp, name: "South", hops: 2)
         clock.advance(by: 100)
         try await expectRequests(first, on: harness)

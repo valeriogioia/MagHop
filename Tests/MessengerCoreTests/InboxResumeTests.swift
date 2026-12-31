@@ -412,11 +412,12 @@ private struct ResumeHarness: Sendable {
         events.inboxSync.filter { $0 == .failed(.interrupted) }.count
     }
 
-    /// Drops the connection, waits for the reconnect, and delivers the relay's announce again.
+    /// Drops the connection, waits for the reconnect, and delivers the relay's announce again. The
+    /// engine can be connected before the node has taken it: what the node sent then would be lost.
     func reconnect() async throws {
-        let connected = events.connectedCount
+        let (connected, connections) = (events.connectedCount, node.connections)
         node.dropClient()
-        #expect(await eventually { events.connectedCount > connected })
+        #expect(await eventually { events.connectedCount > connected && node.connections > connections })
         try announceNorth()
     }
 

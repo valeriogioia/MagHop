@@ -108,14 +108,28 @@ struct WaitHarness {
         node.send(try #require(PacketProof.packet(provingPacketHash: packet.packetHash, identity: TestKeys.peer)))
     }
 
+    /// The first copy of a message, once the node has it. Other messages do not count: an earlier one
+    /// that waits for its answer is repeated as soon as the recipient shows that it is there.
+    func firstCopy(of id: UUID) async throws -> Packet {
+        #expect(await eventually { events.outbound(id).contains(where: isSent) })
+        let hash = try #require(await engine.core.outbound[id]?.packetHashes.first)
+        #expect(await eventually { copies.contains { $0.packetHash == hash } })
+        return try #require(copies.first { $0.packetHash == hash })
+    }
+
+    /// Whether a message was prepared for a relay, sent to one or stored there. The number of deposits
+    /// does not tell: one of an earlier message may still be on its way.
+    func wentToRelay(_ id: UUID) -> Bool {
+        !events.outbound(id).allSatisfy { $0 == .queued || isSent($0) || isDelivered($0) }
+    }
+
     /// Sends a message whose first copy is proved `delay` seconds after it left.
     func sendAnswered(after delay: TimeInterval) async throws -> UUID {
-        let before = copies.count
         let id = await send()
-        #expect(await eventually { events.outbound(id).contains(where: isSent) && copies.count == before + 1 })
+        let copy = try await firstCopy(of: id)
         for _ in 0 ..< Int(delay) { await clock.step() }
         if delay != delay.rounded(.down) { await clock.step(by: delay - delay.rounded(.down)) }
-        try prove(try #require(copies.last))
+        try prove(copy)
         #expect(await eventually { events.outbound(id).contains(where: isDelivered) })
         return id
     }
@@ -164,7 +178,7 @@ struct RelaySoonerTests {
         #expect(harness.copies.count == 1)
         // The inbox checks have their own link to the relay.
         #expect(harness.deposits == 0)
-        #expect(harness.events.outbound(id).allSatisfy { $0 == .queued || isSent($0) || isDelivered($0) })
+        #expect(!harness.wentToRelay(id))
         #expect(await harness.engine.core.preparationTasks.isEmpty)
         await harness.finish()
     }
@@ -361,9 +375,8 @@ struct RelaySoonerTests {
         _ = try await harness.sendAnswered(after: 8)
         #expect(await core.relayDelay(for: peer) == 16)
         // An answer after 14 s is in time now.
-        let deposits = harness.deposits
-        _ = try await harness.sendAnswered(after: 14)
-        #expect(harness.deposits == deposits)
+        let id = try await harness.sendAnswered(after: 14)
+        #expect(!harness.wentToRelay(id))
         // One fast answer ends that. Of the slow ones before, 5 s count, and 1 s more.
         _ = try await harness.sendAnswered(after: 1)
         #expect(await core.relayDelay(for: peer) == 6)
@@ -380,14 +393,13 @@ struct RelaySoonerTests {
         #expect(await core.relayDelay(for: peer) == 4)
         // Work for a relay only once the answer is later than that.
         #expect(await core.relayPreparationLead(for: peer, delay: 4) == 0)
-        let deposits = harness.deposits
         let id = await harness.send()
         await harness.pass(3)
         #expect(await core.preparationTasks[id] == nil)
         #expect(await core.outbound[id]?.deposits.isEmpty == true)
-        try harness.prove(try #require(harness.copies.last))
+        try harness.prove(try await harness.firstCopy(of: id))
         #expect(await eventually { harness.events.outbound(id).last.map(isDelivered) == true })
-        #expect(harness.deposits == deposits)
+        #expect(!harness.wentToRelay(id))
         // The slowest of the last four answers counts, not one before them.
         for _ in 0 ..< 4 { _ = try await harness.sendAnswered(after: 1) }
         #expect(await core.relayDelay(for: peer) == 3)

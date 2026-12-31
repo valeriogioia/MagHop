@@ -8,13 +8,13 @@ import Foundation
 /// message is being tried now, when it is tried again, or that it waits for a connection.
 extension EngineCore {
     /// What the engine does next for a message, from its phase; nil when nothing happens by
-    /// itself before the end of its retry window.
-    func attemptState(of message: OutboundMessage) -> OutboundAttemptState? {
+    /// itself before the end of its retry window. `time` is the time to judge by, now when it is nil.
+    func attemptState(of message: OutboundMessage, at time: Date? = nil) -> OutboundAttemptState? {
         guard running, canWrite else { return .waitingForConnection }
         switch message.phase {
         case .linking:
             return isOpeningLink(to: message.destination) ? .reachingRecipient : .waitingForLink
-        case .waitingForPath where isSearchingPath(to: message.destination):
+        case .waitingForPath where isSearchingPath(to: message.destination, at: time ?? now()):
             return .reachingRecipient
         case .retryWait(let next), .waitingForPath(let next):
             // At its deadline the message fails instead of being tried again.
@@ -34,10 +34,10 @@ extension EngineCore {
             || links.values.contains { $0.purpose == purpose && $0.initiator.state == .pending }
     }
 
-    /// Whether the answer to a path request for a destination is still due: the engine asked for it
+    /// Whether the answer to a path request for a destination is still due at `time`: the engine asked for it
     /// less than `pathTimeout` ago. A new connection forgets the requests of the earlier ones.
-    func isSearchingPath(to destination: Data) -> Bool {
-        pathRequests[destination].map { now().timeIntervalSince($0) < configuration.pathTimeout } ?? false
+    func isSearchingPath(to destination: Data, at time: Date) -> Bool {
+        pathRequests[destination].map { time.timeIntervalSince($0) < configuration.pathTimeout } ?? false
     }
 
     /// Reports what the engine does next for a message, once per change.
@@ -46,9 +46,11 @@ extension EngineCore {
     /// for a moment: `.sent` once the packet for a recipient whose path was found is written, and
     /// `.preparing` or `.sendingToRelay` when the message goes to a relay, because the deposit of a
     /// fast preparation has no status of its own.
-    func reportAttemptState(_ id: UUID) {
+    ///
+    /// - Parameter time: The time to judge by, now when it is nil.
+    func reportAttemptState(_ id: UUID, at time: Date? = nil) {
         guard let message = outbound[id] else { return }
-        let state = attemptState(of: message)
+        let state = attemptState(of: message, at: time)
         guard state != message.reportedAttempt else { return }
         if state == .trying, message.reportedAttempt == .reachingRecipient {
             switch message.phase {
@@ -63,9 +65,13 @@ extension EngineCore {
     }
 
     /// Reports what changed for every message: after a tick, and when a connection is lost.
-    func reportAttemptStates() {
+    ///
+    /// - Parameter time: The time to judge by, now when it is nil. A tick passes its own: a search that
+    ///   ends between the start of the tick and the report would otherwise show as ended, although the
+    ///   next tick asks again at that same moment.
+    func reportAttemptStates(at time: Date? = nil) {
         for id in outboundOrder {
-            reportAttemptState(id)
+            reportAttemptState(id, at: time)
         }
     }
 }

@@ -120,21 +120,6 @@ private extension EngineCore {
         return !awaitsAnswers || contactPaths.underWay.isEmpty
     }
 
-    /// Whether no stamp is being computed.
-    var isIdle: Bool {
-        announceStampValue != nil && stampTask == nil && contactPaths.otherStamps == 0
-    }
-
-    /// Waits until no stamp is being computed. Returns false when that takes five minutes, which only
-    /// end a test that hangs.
-    func becomesIdle() async -> Bool {
-        let giveUp = Date().addingTimeInterval(300)
-        while !isIdle, Date() < giveUp {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return isIdle
-    }
-
     /// Prepares a request for the contact on screen, and asks for something else before it left.
     /// Returns whether one was being prepared before and after.
     func interrupt(_ contact: Data, by action: @Sendable (isolated EngineCore) -> Void) -> (before: Bool, after: Bool) {
