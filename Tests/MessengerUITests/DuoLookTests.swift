@@ -242,8 +242,11 @@ struct DuoLookTests {
         }
     }
 
-    @Test("Typing half open keeps the end of the conversation in view, with the message from below the fold")
-    func typingHalfOpenKeepsTheEnd() async throws {
+    @Test(
+        "Typing half open keeps the end of the conversation in view, with the message from below the fold",
+        arguments: [false, true]
+    )
+    func typingHalfOpenKeepsTheEnd(losesReport: Bool) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-duo-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
@@ -268,10 +271,22 @@ struct DuoLookTests {
         }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 669, height: 951), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Seated(model: model, destination: peer, keyboard: keyboard, anchors: anchors))
+        // The reading position misses the reports near the end, up to and including the first one at
+        // the end: the chat stands there and keeps an older place, as on a busy Mac.
+        var isLosing = losesReport, lost = 0
+        window.contentView = NSHostingView(
+            rootView: Seated(model: model, destination: peer, keyboard: keyboard, anchors: anchors)
+                .environment(\.takesReadingReport) { viewport in
+                    guard isLosing, viewport.distanceToEnd <= 1900 else { return true }
+                    lost += 1
+                    isLosing = viewport.distanceToEnd > 12.5
+                    return false
+                }
+        )
         defer { window.contentView = nil }
         for _ in 0..<50 where isAtEnd != true { try await Task.sleep(for: .milliseconds(100)) }
         #expect(isAtEnd == true)
+        #expect(!isLosing && (lost > 0) == losesReport)
 
         for isOpen in [true, false, true] {
             keyboard.isOpen = isOpen
