@@ -287,21 +287,55 @@ struct MacChatEndTests {
 
     @Test("A key and the wheel stop the way to the latest message where it is", arguments: [false, true])
     func readerStopsTheJump(withWheel: Bool) async throws {
-        let chat = try Chat(at: 3)
+        var start: CGFloat = 0
+        var event: CGFloat?
+        var send: (() -> Void)?
+        var pressed = ContinuousClock.now
+        var isLate = false
+        // The event comes with a report from the way there, in the first half of its 280 ms: a busy
+        // Mac can take the chat to its end in one step, and then nothing is left to stop. Rows that
+        // get their height bring the end about 60 pt nearer before the chat goes anywhere, so the
+        // way counts from 300 pt on.
+        let chat = try Chat(at: 3) { viewport in
+            let distance = viewport.distanceToEnd
+            if let sends = send, distance < start - 300 {
+                send = nil
+                if pressed.duration(to: .now) < .milliseconds(140) {
+                    event = distance
+                    sends()
+                } else {
+                    isLate = true
+                }
+            }
+            return true
+        }
         defer { chat.close() }
         try await chat.standStill()
-        let start = try chat.distanceToEnd()
-        let button = try #require(try await chat.button("Jump to latest message"))
-        _ = button.accessibilityPerformPress?()
-        var distance = start
-        for _ in 0..<200 where distance > start - 100 {
-            try await Task.sleep(for: .milliseconds(5))
-            distance = try chat.distanceToEnd()
+        for attempt in 0..<4 where event == nil {
+            if attempt > 0 { try await chat.scrollUp(start) }
+            let button = try #require(try await chat.button("Jump to latest message"))
+            // Looking for the button gives rows their height too.
+            start = try chat.distanceToEnd()
+            send = {
+                #expect(throws: Never.self) {
+                    if withWheel { try chat.turnWheel() } else { try chat.pressKey() }
+                }
+            }
+            pressed = .now
+            _ = button.accessibilityPerformPress?()
+            try await chat.standStill()
+            send = nil
         }
-        if withWheel { try chat.turnWheel() } else { try chat.pressKey() }
-        try await chat.standStill()
+        if event == nil, isLate {
+            withKnownIssue("This Mac is too busy to tell") {
+                Issue.record("the chat was at its end before an event could come")
+            }
+            return
+        }
+        let distance = try #require(event, "the chat never reported a place on the way")
         let stopped = try chat.distanceToEnd()
-        #expect(stopped > 14 && stopped > distance - 200, "started at \(start), event at \(distance), stopped at \(stopped)")
+        // In the first half of the time the chat goes about two thirds of the way.
+        #expect(stopped > start / 4, "started at \(start), event at \(distance), stopped at \(stopped)")
     }
 
     @Test("A chat follows messages that arrive while the reader types")
