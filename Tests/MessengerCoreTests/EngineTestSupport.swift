@@ -34,6 +34,7 @@ final class ManualClock: Sendable {
     private struct State {
         var time: Date
         var reads = 0
+        var moveAfterRead: TimeInterval?
     }
 
     private let current: OSAllocatedUnfairLock<State>
@@ -47,6 +48,10 @@ final class ManualClock: Sendable {
     func now() -> Date {
         current.withLock { state in
             state.reads += 1
+            defer {
+                state.time.addTimeInterval(state.moveAfterRead ?? 0)
+                state.moveAfterRead = nil
+            }
             return state.time
         }
     }
@@ -54,6 +59,12 @@ final class ManualClock: Sendable {
     /// Moves the clock forward by `seconds`.
     func advance(by seconds: TimeInterval) {
         current.withLock { $0.time = $0.time.addingTimeInterval(seconds) }
+    }
+
+    /// Moves the clock forward by `seconds` right after it is read the next time, as time goes on
+    /// while the engine works.
+    func advanceAfterNextRead(by seconds: TimeInterval) {
+        current.withLock { $0.moveAfterRead = seconds }
     }
 
     /// Moves the clock by `seconds` in steps of 1 s, for a test that nothing more happens.

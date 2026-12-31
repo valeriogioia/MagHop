@@ -1753,7 +1753,7 @@ actor EngineCore {
             }
         }
         askForContactPaths(at: time)
-        reportAttemptStates()
+        reportAttemptStates(at: time)
         return true
     }
 

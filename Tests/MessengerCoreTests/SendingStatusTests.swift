@@ -7,6 +7,15 @@ import Foundation
 import RNSKit
 import Testing
 
+private extension EngineCore {
+    /// Runs one tick that starts `lead` seconds from now and during which the clock moves on by `duration`.
+    func tick(after lead: TimeInterval, lasting duration: TimeInterval, on clock: ManualClock) {
+        clock.advance(by: lead)
+        clock.advanceAfterNextRead(by: duration)
+        _ = tick(run: runNumber)
+    }
+}
+
 /// A text too long for one packet: it goes over a link.
 private let longText = String(repeating: "Field notes from the ridge. ", count: 60)
 
@@ -172,6 +181,27 @@ struct DirectAttemptTests {
         // Without a connection nothing is looked for.
         harness.node.dropClient()
         #expect(await eventually { harness.story(id).contains("[offline]") })
+        await harness.finish()
+    }
+
+    @Test("A search that ends while a tick runs is not reported as ended when the next request is due then")
+    func searchEndsDuringTick() async throws {
+        let harness = try await Harness.start(knowsPeer: false) {
+            $0.pathTimeout = 10
+            $0.pathRequestRetryTimes = [5, 15]
+            $0.pathRequestBackoff = 600
+        }
+        let id = UUID()
+        await harness.send(id)
+        // Requests go at 0, 5 and 15 s: the answer to the second is due until the third goes.
+        await harness.clock.pass(14)
+        #expect(harness.story(id) == ["queued", "[reaching]", "waiting for path"])
+        await harness.engine.core.tick(after: 0.5, lasting: 1, on: harness.clock)
+        await harness.clock.pass(2)
+        #expect(harness.story(id) == ["queued", "[reaching]", "waiting for path"], "\(harness.story(id))")
+        // The third request was the last for now: once its answer is overdue the search has ended.
+        await harness.clock.pass(10)
+        #expect(harness.story(id).last == "[scheduled]", "\(harness.story(id))")
         await harness.finish()
     }
 
