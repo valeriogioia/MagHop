@@ -12,10 +12,13 @@ window.InstantNotifications = (() => {
     policy: 'Privacy policy',
     url: 'https://maghop.app/privacy/',
     sections: [
-      { title: 'MagHop’s server', body: 'Our server links your MagHop address to a code from Apple that identifies MagHop on this device. It sees when a message arrives for you and how large it is. It can’t read your text or open your photos, videos, voice notes or files.' },
-      { title: 'Apple', body: 'Apple sees when MagHop sends an alert to this device. We send only “New message”. Apple sees neither the sender nor the message.' },
-      { title: 'Which messages arrive sooner?', body: 'Only messages that reach MagHop’s server. Alerts for other messages may arrive later.' },
-      { title: 'If you turn this off', body: 'Our server removes the link between your address and this device. Messages may arrive later. Everything else still works.' }
+      { title: 'MagHop’s server', paragraphs: [
+        'Our server links your MagHop address to a code from Apple that identifies MagHop on this device. It sees when a message arrives for you and how large it is. It can’t read your text or open your photos, videos, voice notes or files.',
+        'The sender’s app tells our server which updates don’t need a “New message” alert. The server can’t tell who sent an update or whether it’s a receipt, reaction, profile photo or status update.'
+      ] },
+      { title: 'Apple', paragraphs: ['Apple sees when MagHop sends an alert to this device. We send only “New message”. Apple sees neither the sender nor the message.'] },
+      { title: 'Which messages arrive sooner?', paragraphs: ['Only messages that reach MagHop’s server. Alerts for other messages may arrive later.'] },
+      { title: 'If you turn this off', paragraphs: ['Our server removes the link between your address and this device. Messages may arrive later. Everything else still works.'] }
     ],
     off: 'Our server removes the link between your address and this device. Messages may arrive later.',
     denied: 'Notifications are off in Settings.',

@@ -2695,6 +2695,15 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .rp-phone .rp-excerpt figcaption {
     margin-inline: 0;
 }
+.rp-phone .card-waiting {
+    padding: 3px 0;
+}
+.rp-phone .rp-hidden {
+    color: var(--sub);
+    justify-content: space-between;
+    flex-wrap: wrap;
+    font-size: .94em;
+}
 .rp-phone .rp-excerpt blockquote {
     margin: 4px 0 0;
     font-size: 1.05em;
@@ -2944,6 +2953,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Attachments</h4><p>Preview a photo or video with files and text. Check the prepared message against 25 MB and the current relay limit. Keep video playback off until the complete file passes its checks and the user presses Play.</p><a href="#library" data-ds-screen="mvp-maPick">Open attachment menu →</a></div>
         <div><h4>Sending media after 1.0.0</h4><p>Prepare photos and videos silently. Allow Send immediately and omit unknown sizes. For unfinished work, show an outline clock beside Preparing video… or Preparing photo… only under the outgoing message. Announce the transition once. Keep Stop sending in the message menu. Late errors and direct delivery decisions belong to that message.</p><a href="#library" data-ds-screen="mvp-viPending">Send a video →</a></div>
         <div><h4>Send by radio</h4><p>Show the estimated radio time beside the attachment size. Ask before sending if the estimate exceeds 30 seconds or is unavailable. Offer Wait for server only with a saved TCP server.</p><a data-radio-send href="radio-send/index.html?device=iphone&amp;screen=draft">Preview a radio transfer →</a></div>
+        <div><h4>Radio send limit</h4><p>Keep the radio connected. Show the next automatic attempt only when its time is known.</p><a data-radio-limit href="radio/index.html?screen=limit">View Connection →</a> · <a data-radio-limit href="radio-send/index.html?screen=limit">View the waiting message →</a></div>
         <div><h4>Voice transcripts</h4><p>Keep recognition on this device. Omit automatic labels and empty caption rows. Place Transcribe beside the time. Show up to eight lines in the bubble before expansion. Keep previews audio-only.</p><a href="#library" data-ds-screen="mvp-maTxIdle">Try transcription →</a></div>
         <div><h4>Voice note playback</h4><p>Keep play, seek and speed independent. After consent, skip opening silence during playback and trim new recordings before encoding.</p><a href="#library" data-ds-screen="mvp-maRateIdle">Compare player states →</a></div>
         <div><h4>Export a voice note</h4><p>Keep playback in the bubble. Offer Save to Files and Share… in the message menu and Message info for complete audio, even when playback is unavailable.</p><a href="#library" data-ds-screen="mvp-maVIn">Open voice note menu →</a></div>
@@ -3073,8 +3083,10 @@ describe("found","Select a discovered radio","The checkmark identifies the selec
 describe("wifi","Use a Wi-Fi bridge","The phone reaches a radio control stream over TCP. The RNode still sends the messages over LoRa.",[
  ["Endpoint","Accept a host or host:port, optionally prefixed with tcp://. An IPv6 literal with a port uses brackets."],["Port","Default to 7633 if omitted. The preview shows an example bridge address."],["Network","Use a reachable trusted LAN, hotspot or VPN. Request local-network permission if iOS requires it."]],["settings","bt"]);
 describe("settings","Configure the radio","Set the common radio parameters for either Bluetooth or Wi-Fi. You can edit the example values directly in this preview.",[
+ ["After confirmation","If the RNode accepts a lower TX power, show its confirmed value in the field and summary. The Transmit power adjusted example shows the inline note after Apply."],
  ["Basics","Edit the radio name, region and center frequency in MHz. Selecting a region fills its example frequency; a manual frequency is preserved when changing only the modem profile."],["Profiles","Start with Medium Fast · SF9. Each option shows its spreading factor (SF). Selecting a profile also sets bandwidth, coding rate and TX power. Manual edits switch the label to Custom with the current SF."],["Custom settings","Open Modem settings or Airtime & routing to edit every exposed control. Review settings shows the resulting configuration before connecting."]],["modem","airtime","review"]);
 describe("modem","Tune the LoRa modem","Fine-tune the RF settings independently for an existing mesh.",[
+ ["Power adjustment","After a successful adjustment, keep the confirmed dBm value and explain the change below TX power. Clear the note on the next edit or when leaving the settings."],
  ["Signal","Edit bandwidth in kHz, spreading factor, coding rate and transmitter power in dBm. The on-air frequency is editable on Radio settings."],["Preamble","Proposed capability-dependent extension. Leave the firmware default unless the connected firmware exposes a writable preamble. The sample device in this preview supports an override."],["Validation","Use constraints reported for the actual radio. The offline preview validates numeric fields and uses example capability ranges. Saving manual changes marks the profile Custom."]],["settings","airtime","review"]);
 describe("airtime","Set airtime and routing","Control transmission airtime separately from the modem profile.",[
  ["Airtime caps","Both short- and long-window fields accept 0–100%. Empty means no cap is sent for that window. The Europe preset starts the long window at 1%."],["Routing","Choose Full, Gateway, Access point, Boundary or Roaming. Group interface mode with advanced radio settings."],["Scope","Regional values are software examples. Match actual hardware capabilities and the operating conditions of the network."]],["settings","modem","review"]);
@@ -4523,6 +4535,10 @@ const rpBoards = [
         ['rpMessage', 'From a message', 'A message action opens a preview of the exact item. Include it or continue with an address-only report.', 'VoiceOver|Expose Report message as a named message action and an accessible menu command. The message remains unselected until the user opts in.', 'rpReason,rpSelect,blChat'],
         ['rpSelect', 'Select messages', 'Select any incoming examples to include their exact text and time. Continue with none to leave the chat out of the report.', 'Selection|Use native checkboxes in chronological order. Changing a selection updates the count without moving focus.', 'rpReview,rpReason'],
         ['rpReview', 'Review the report', 'Show both full addresses, the reason, optional note and selected messages. Explain that the app includes the identity public key and signature for verification. A moderator may reply over LXMF.', 'Consent|The reporter’s address is required and read only. The block choice stays on this device. Apply a new block only after the backend accepts the report.', 'rpBlocked,rpSubmitting,rpFailed,rpOffline,rpSelect']
+    ]],
+    ['mvp-report-hidden', 'Hidden messages in reports', [
+        ['rpHidden', 'Hidden contact card', 'The sender can still be reported. Show the verification status in place of the card. Continue without message leads to the reason and the other eligible messages.', 'Privacy|Use the sender’s display name or “the sender”. Keep the shared contact and the fallback text out of every preview, accessibility label and submission.', 'rpChanged,rpMessage,rpReason'],
+        ['rpChanged', 'Selection changed', 'A selected message became hidden before submission. Remove it from the report, preserve the other choices and ask for a new review. The message remains in the chat.', 'Before sending|Recheck the selection before submission and retry. Announce the change once. To try it from Review report, choose Simulate hidden message.', 'rpHidden,rpReview,rpSelect']
     ]],
     ['mvp-report-delivery', 'Submit a report', [
         ['rpBlocked', 'Report a blocked contact', 'Show the same signed report and both addresses alongside Already blocked. Submit report uses the backend directly. The block stays local.', 'Privacy|Keep this block in place on every outcome. The preview simulates submission locally. Use the inspector for failure and offline cases.', 'rpSubmitting,rpFailed,rpOffline,rpSent,blDetail'],
@@ -12010,20 +12026,23 @@ function blAfter(f, demo) {
 
 const rpReasons = ['Spam', 'Harassment', 'Illegal content', 'Other'];
 const rpMessages = blIncoming;
+const rpChangedNotice = 'A hidden message was removed from your report. Review the report before sending.';
 let rpDraft;
 let rpNavigating = false;
 
 /** Create a private draft. Direct board entries after the first step use sample choices. */
 function rpNewDraft(f, origin = 'blContact') {
-    const example = !['rpReason', 'rpMessage'].includes(f);
+    const example = !['rpReason', 'rpMessage', 'rpHidden'].includes(f);
+    const anchor = Number.isInteger(brState.reportIndex) && brState.reportIndex >= 0 && brState.reportIndex < rpMessages.length ? brState.reportIndex : 1;
     return {
         reason: example ? 'Spam' : '',
         note: '',
-        selected: new Set(['rpReview', 'rpBlocked', 'rpSubmitting', 'rpSent', 'rpFailed', 'rpOffline'].includes(f) ? [1] : []),
+        selected: new Set(f === 'rpChanged' ? [0] : ['rpReview', 'rpBlocked', 'rpSubmitting', 'rpSent', 'rpFailed', 'rpOffline'].includes(f) ? [1] : []),
+        hidden: new Set(f === 'rpHidden' ? [anchor] : f === 'rpChanged' ? [1] : []),
         alsoBlock: true,
         origin,
-        fromMessage: f === 'rpMessage',
-        anchor: Number.isInteger(brState.reportIndex) && brState.reportIndex >= 0 && brState.reportIndex < rpMessages.length ? brState.reportIndex : 1,
+        fromMessage: f === 'rpMessage' || f === 'rpHidden',
+        anchor,
         finishedBlocked: f === 'rpSent'
     };
 }
@@ -12033,7 +12052,7 @@ function rpPrepare(f, from, remember) {
     const stage = String(f || '').replace(/^mvp-/, '');
     if (!rpFrames.has(stage) || rpNavigating) return;
     const source = String(from || '').replace(/^mvp-/, '');
-    const fallback = stage === 'rpMessage' ? 'blChat' : brState.blocked ? 'blDetail' : 'blContact';
+    const fallback = ['rpMessage','rpHidden'].includes(stage) ? 'blChat' : brState.blocked ? 'blDetail' : 'blContact';
     rpDraft = rpNewDraft(stage, source.startsWith('bl') && !blSingle ? source : fallback);
     if(source.startsWith('bl')&&!blSingle)rpDraft.available=blDeleted?0:blUnknown?1:rpMessages.length;
     brState.reportIndex=null;
@@ -12086,9 +12105,14 @@ function rpCount(n) {
 }
 
 /** Render an opt-in view of incoming chat messages, retaining time and sender information. */
-function rpSelectBody(d, name) {
-    const rows = (d.voice?[d.voice]:rpMessages).slice(0,d.available??rpMessages.length).map((message, index) => rpChoice('checkbox', String(index), message.text, d.selected.has(index), name + ' · ' + message.time)).join('');
-    return mvTitle('Include messages?', 'Only selected messages go with your report. You can continue with none.') +
+function rpSelectBody(d, name, changed) {
+    const rows = (d.voice?[d.voice]:rpMessages).slice(0,d.available??rpMessages.length).map((message, index) => {
+        const detail = name + ' · ' + message.time;
+        if (d.hidden.has(index)) return '<div class="mv-row rp-hidden">' + SavedContacts.waiting() + '<time class="mv-meta">' + h(message.time) + '</time></div>';
+        return rpChoice('checkbox', String(index), message.text, d.selected.has(index), detail);
+    }).join('');
+    return mvTitle('Include messages?', changed ? '' : 'Only selected messages go with your report. You can continue with none.') +
+        (changed ? mvCallout('info', rpChangedNotice) : '') +
         '<fieldset class="rp-fields"><legend>Messages from ' + h(name) + '</legend>' + mvCard(rows) + '</fieldset>' +
         '<p class="mv-hint" data-rp-count role="status" aria-atomic="true">' + rpCount(d.selected.size) + '</p>';
 }
@@ -12103,7 +12127,7 @@ function rpPayload(d) {
         '<div><dt>Reason</dt><dd>' + h(d.reason) + '</dd></div>'
     ];
     if (d.note.trim()) lines.push('<div class="rp-freeform"><dt>Your note</dt><dd><bdi dir="auto">' + h(d.note.trim()) + '</bdi></dd></div>');
-    const messages = (d.voice?[d.voice]:rpMessages).filter((message, index) => d.selected.has(index));
+    const messages = (d.voice?[d.voice]:rpMessages).filter((message, index) => d.selected.has(index) && !d.hidden.has(index));
     const selected = messages.map(message => '<li><time>' + h(message.time) + '</time><span>' + SavedContacts.addressText(message.text,h) + '</span></li>').join('');
     return '<div class="mv-card rp-payload"><dl>' + lines.join('') + '</dl><div class="rp-evidence"><strong>Messages</strong>' +
         (selected ? '<ul>' + selected + '</ul>' : '<span>None included</span>') + '</div></div>';
@@ -12120,24 +12144,30 @@ function rpBlockChoice(d, name, alreadyBlocked) {
 /** Render all report stages using the active design tokens and standard app chrome. */
 function rpScreen(f, snapshot = false) {
     const d = snapshot ? rpNewDraft(f) : (rpDraft || rpNewDraft(f));
-    const name = brState.name;
+    const name = brState.name.trim() || 'the sender';
     const alreadyBlocked = snapshot ? ['rpBlocked','rpSubmitting','rpOffline','rpFailed'].includes(f) : brState.blocked;
     const back = mvNavButton('back', 'Back', mvAct('rpBack'));
     const cancel = '<button type="button" class="rp-cancel" data-mv="rpCancel">Cancel</button>';
-    let nav = (f === 'rpMessage' || (f === 'rpReason' && !d.fromMessage) ? '' : back) + '<span class="rp-nav-label">Report</span><div class="mv-trailing">' + cancel + '</div>';
+    let nav = (f === 'rpMessage' || f === 'rpHidden' || (f === 'rpReason' && !d.fromMessage) ? '' : back) + '<span class="rp-nav-label">Report</span><div class="mv-trailing">' + cancel + '</div>';
     let body = '', foot = '';
     switch (f) {
     case 'rpReason':
         body = rpReasonBody(d, name);
         foot = mvButton('Continue', mvAct('rpContinue'), false, !d.reason);
         break;
+    case 'rpHidden':
+        body = mvTitle('Report this message?', 'This message can’t be included. You can still report ' + name + ' and choose other messages.') +
+            '<figure class="mv-card rp-excerpt"><figcaption>' + h(brState.name.trim() || 'Sender') + ' · ' + rpMessages[d.anchor].time + '</figcaption>' + SavedContacts.waiting() + '</figure>';
+        foot = mvButton('Continue without message', mvAct('rpSkip'));
+        break;
     case 'rpMessage':
         body = rpMessageBody(name, snapshot ? 1 : d.anchor, d.voice);
         foot = d.voice&&!d.voice.text?mvButton('Continue without message',mvAct('rpSkip')):
             mvButton(d.voice?'Include this caption':'Include this message', mvAct('rpInclude')) + mvButton('Continue without message', mvAct('rpSkip'), true);
         break;
+    case 'rpChanged':
     case 'rpSelect':
-        body = rpSelectBody(d, name);
+        body = rpSelectBody(d, name, f === 'rpChanged');
         foot = mvButton('Review report', mvAct('rpPreview'));
         break;
     case 'rpReview':
@@ -12181,6 +12211,15 @@ function rpScreen(f, snapshot = false) {
         '</div><div class="mv-foot">' + foot + '</div><span class="mv-a11y" role="status" aria-live="polite" aria-atomic="true" data-mv-status></span></div>';
 }
 
+/** A changed selection requires a new review, including when retrying a previous request. */
+function rpRecheck(d) {
+    const previous = d.selected.size;
+    for (const index of d.hidden) d.selected.delete(index);
+    if (previous === d.selected.size) return true;
+    rpGo('rpChanged');
+    return false;
+}
+
 /** Dispatch a deliberate report action. Merely viewing a confirmation board never changes a block. */
 function rpAction(act, b) {
     const f = active.replace(/^mvp-/, '');
@@ -12194,15 +12233,15 @@ function rpAction(act, b) {
         rpClose(d.origin);
         break;
     case 'rpBack':
-        if (f === 'rpSelect') rpGo('rpReason');
+        if (f === 'rpSelect' || f === 'rpChanged') rpGo('rpReason');
         else if (f === 'rpReview' || f === 'rpBlocked') rpGo(d.available===0?'rpReason':'rpSelect');
         else if (['rpFailed','rpOffline'].includes(f)) rpGo(brState.blocked ? 'rpBlocked' : 'rpReview');
-        else if (f === 'rpReason' && d.fromMessage) rpGo('rpMessage');
+        else if (f === 'rpReason' && d.fromMessage) rpGo(d.hidden.has(d.anchor) ? 'rpHidden' : 'rpMessage');
         else rpClose(d.origin);
         break;
     case 'rpInclude':
     case 'rpSkip':
-        if (act === 'rpInclude') d.selected.add(d.anchor);
+        if (act === 'rpInclude' && !d.hidden.has(d.anchor)) d.selected.add(d.anchor);
         else d.selected.delete(d.anchor);
         rpGo('rpReason');
         break;
@@ -12211,17 +12250,25 @@ function rpAction(act, b) {
         break;
     case 'rpPreview':
     case 'rpEdit':
-        rpGo(brState.blocked ? 'rpBlocked' : 'rpReview');
+        if (rpRecheck(d)) rpGo(brState.blocked ? 'rpBlocked' : 'rpReview');
         break;
     case 'rpToggle':
         d.alsoBlock = !d.alsoBlock;
         b.setAttribute('aria-checked', String(d.alsoBlock));
         break;
+    case 'rpHide': {
+        // The inspector simulates a change in message eligibility before submission.
+        const first = d.selected.values().next().value;
+        if (first === undefined || d.voice || d.pending) return;
+        d.hidden.add(first);
+        rpRecheck(d);
+        break;
+    }
     case 'rpRetry':
     case 'rpSubmit':
     case 'rpReject':
     case 'rpDisconnect': {
-        if (!['rpReview','rpBlocked','rpFailed','rpOffline'].includes(f) || d.pending) return;
+        if (!['rpReview','rpBlocked','rpFailed','rpOffline'].includes(f) || d.pending || !rpRecheck(d)) return;
         // Only a deliberate tap submits. Simulate the response locally without sending any data.
         d.pending = true;
         rpGo('rpSubmitting');
@@ -12264,12 +12311,14 @@ function rpAfter(f, demo) {
         });
     }
     if (demo && ['rpReview', 'rpBlocked'].includes(f)) {
-        demo.insertAdjacentHTML('beforebegin', '<div class="routes rp-demo-controls"><button type="button" data-mv="rpReject">Simulate service error</button><button type="button" data-mv="rpDisconnect">Simulate offline</button></div>');
+        const hide = !rpDraft.voice && rpDraft.selected.size ? '<button type="button" data-mv="rpHide">Simulate hidden message</button>' : '';
+        demo.insertAdjacentHTML('beforebegin', '<div class="routes rp-demo-controls">' + hide + '<button type="button" data-mv="rpReject">Simulate service error</button><button type="button" data-mv="rpDisconnect">Simulate offline</button></div>');
     }
     if (!rpNavigating) return;
     const title = phone.querySelector('h2');
     title.tabIndex = -1;
     title.focus({preventScroll: true});
+    if (f === 'rpChanged') mvSay(rpChangedNotice);
     if (f === 'rpSubmitting') mvSay('Submitting report.');
     if (f === 'rpSent') requestAnimationFrame(() => {
         if (active === mid('rpSent')) mvSay('Report submitted. ' + brState.name + (rpDraft?.finishedBlocked ? ' is blocked.' : ' remains unblocked.'));
@@ -13014,7 +13063,7 @@ function mvPrep(id,from,remember=true){
   if(blFrames.has(example)){mvState.inboxQuery='';mvState.filter='All'}
   if(!rpNavigating&&['rpBlocked','rpSubmitting','rpSent','rpFailed','rpOffline'].includes(example))brSetBlocked(true);
   if(['blBlocked','blDetail','blHidden','bcList','bcLarge','bcFind','bcContacts','bcNew','brPrivacy'].includes(example))brSetBlocked(true);
-  if(!rpNavigating&&['blChat','blStranger','blMenu','blContact','blConfirm','blMessage','blChats','blRowMenu','blDelete','rpReason','rpMessage','rpReview','rpSelect'].includes(example))brSetBlocked(false);
+  if(!rpNavigating&&['blChat','blStranger','blMenu','blContact','blConfirm','blMessage','blChats','blRowMenu','blDelete','rpReason','rpMessage','rpReview','rpSelect','rpHidden','rpChanged'].includes(example))brSetBlocked(false);
  }
  blPrepare(example,from,remember);
  rpPrepare(example,from,remember);
@@ -13563,6 +13612,7 @@ const libraryBoardTags={
  'shared-chat':'shared chat contacts attachments','shared-files':'shared chat contacts attachments files preview txt pdf audio gpx','shared-actions':'shared chat contacts attachments preview',
  'block-entry':'block report safety contacts messages chat stranger','block-inbox':'block safety chats delete','block-local':'block unblock safety privacy history',
  'report-compose':'report reporter address signature public key safety privacy messages spam harassment','report-delivery':'report reporter address signature moderator safety support submit blocked error offline',
+ 'report-hidden':'report hidden contact card verification signature pending privacy evidence removed selection review',
  'blocked-list':'block blocked unblock settings privacy contacts','blocked-address':'block blocked contacts address privacy paste','blocked-pickers':'block blocked contacts chat privacy accessibility large-text',
  'safety-help':'support help settings privacy block report','safety-support':'support help contact form website privacy policy',
  start:'onboarding',appearance:'appearance settings theme',link:'connection server',
@@ -13931,6 +13981,9 @@ function makeIndex(){
 function radioDraftURL(){
  return 'radio-send/index.html?device=iphone&screen=draft&theme='+designTheme+'&scheme='+document.documentElement.dataset.theme;
 }
+function radioPowerURL(){
+ return 'radio/index.html?device=iphone&screen=power&theme='+designTheme+'&scheme='+document.documentElement.dataset.theme;
+}
 /** Update the reference around the device without disturbing focus, playback or search. */
 function drawScreenNotes(){
  const b=tabb(),s=screens[active];$('#boardTitle').textContent=b[2];makeIndex();
@@ -13939,6 +13992,7 @@ function drawScreenNotes(){
  $('#details').setAttribute('aria-live',board==='mvp-voice-settings'||board.startsWith('mvp-offline-')||board.startsWith('mvp-profile-')||board.startsWith('mvp-calls-')||lkFrames.has(active.slice(4))?'off':'polite');
  $('#details').innerHTML='<p class="kicker">Screen specification</p><h3>'+h(s.title)+'</h3>'+screenTagLinks(active)+'<p class="introtext">'+h(s.description)+'</p><dl>'+s.specs.map(([k,v])=>'<div><dt>'+h(k)+'</dt><dd>'+h(v)+'</dd></div>').join('')+'</dl><p class="kicker">Follow the flow</p><div class="routes">'+s.links.map(id=>'<button data-screen="'+id+'">'+h(screens[id].title)+' →</button>').join('')+'</div>';
  if(board==='mvp-connection-radio')$('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" data-radio-send href="'+radioDraftURL()+'">Send by radio →</a>');
+ if(['settings','modem','review','mvp-rnBoth','mvp-rnOnly'].includes(active))$('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" data-radio-power href="'+radioPowerURL()+'">Transmit power adjusted →</a>');
  if(['import','security','pin','unlock'].includes(board))$('#details').insertAdjacentHTML('afterbegin','<div class="routes"><button data-screen="'+(board==='import'?'mvp-ikSource':'mvp-lkPrivacy')+'">Superseded · Open current design →</button></div>');
 }
 function draw(){
@@ -14159,6 +14213,8 @@ else {
  const rootStyle = getComputedStyle(document.documentElement);
  $('#ap-open').href='?sheet=mvp-theme-preview&theme='+designTheme+'&scheme='+appearance;
  for(const link of document.querySelectorAll('[data-radio-send]'))link.href=radioDraftURL();
+ for(const link of document.querySelectorAll('[data-radio-power]'))link.href=radioPowerURL();
+ for(const link of document.querySelectorAll('[data-radio-limit]'))link.search=new URLSearchParams({screen:'limit',device:'iphone',theme:designTheme,scheme:document.documentElement.dataset.theme});
  const pop=designTheme==='pop',dark=document.documentElement.dataset.theme==='dark';
  $('#ap-material').innerHTML='<span>Surface <b>'+(pop?'Solid':'165° gradient')+'</b></span><span>Title <b>'+(pop?'Heavy':'Bold')+'</b></span><span>Action <b>'+(pop&&dark?'Lime':'Blue')+' capsule</b></span>';
  $('#ds-colors').innerHTML = roles.map(([token,label]) => {

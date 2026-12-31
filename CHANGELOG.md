@@ -70,6 +70,8 @@
   Nothing is asked of the network for it, and a search still looks only at names and addresses.
 - Mac: an open chat follows the messages that arrive while the display is asleep. Before, it stayed
   behind and no longer followed new messages after the display woke up.
+- iPad and iPhone Duo, open: the menu of a held message opens at the message. Before, it opened at the edge
+  of the window, on iPad over the list of chats.
 - iPhone Duo, closed: a video in a chat stays inside its bubble. It was wider and ran under the buttons
   at the edge of the screen.
 - Typing with large files attached is quicker: the size of the message is counted without packing the

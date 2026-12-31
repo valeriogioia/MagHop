@@ -27,6 +27,7 @@
 #duo-instant h2{font-size:1.15em;font-weight:var(--weight);line-height:1.18;letter-spacing:-.5px;margin-bottom:8px}
 #duo-instant p{font-size:.902em;color:var(--muted);line-height:1.36;letter-spacing:-.17px}
 #duo-instant section{margin-bottom:22px}
+#duo-instant section p+p{margin-top:.65em}
 #duo-instant :is(a,button){min-height:44px}
 #duo-instant :is(a,button):focus-visible{outline-offset:-3px;border-radius:12px}
 #duo-instant .dn-group{background:var(--surface);border:1px solid var(--divider);border-radius:21px;overflow:hidden}
@@ -55,7 +56,9 @@
 #duo-screen:is([data-pose=Open],[data-pose=Book],[data-pose=Upright]) #duo-instant.dn-preferences>.dn-pane{width:min(590px,100% - 24px);height:calc(100% - 32px);border:1px solid var(--divider);border-radius:29px;box-shadow:var(--shadow);background:var(--bg);padding-block:14px 28px}
 #duo-screen[data-pose=Book] #duo-instant.dn-preferences{width:auto;right:var(--safe-right);grid-template-columns:455.5px 1fr}
 #duo-screen[data-pose=Book] #duo-instant.dn-preferences>.dn-pane{grid-column:1;padding-inline:18px}
-#duo-instant.dn-preferences[data-page="info"]:not(.dn-large) h1{margin-top:5px}
+#duo-instant.dn-preferences[data-page="info"]:not(.dn-large) h1{margin:5px 0 16px}
+#duo-instant.dn-preferences[data-page="info"]:not(.dn-large) h2{margin-bottom:4px}
+#duo-instant.dn-preferences[data-page="info"]:not(.dn-large) section{margin-bottom:15px}
 #duo-instant.dn-large .dn-bell{display:none}
 #duo-instant .dn-access{display:flex;flex-direction:column;align-self:stretch;width:min(560px,100%);min-height:0;padding:0 20px var(--safe-bottom)}
 #duo-instant .dn-access .dn-pane{padding:24px 0 8px;flex:1}

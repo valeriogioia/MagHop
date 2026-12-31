@@ -37,7 +37,14 @@
       <option value="saved">TCP configured</option>
       <option value="none">No TCP servers</option>
     </select>
+    <select aria-label="Radio limit example" id="limit-example" hidden>
+      <option value="file">File · Next try at 10:15</option>
+      <option value="file-unknown">File · Time unknown</option>
+      <option value="text">Text · Next try at 10:15</option>
+      <option value="text-unknown">Text · Time unknown</option>
+    </select>
     <p id="caption"></p>
+    <a id="limit-connection" hidden>Connection ↗</a>
     <button id="sample">Server available</button><button id="reset">Reset</button><a id="board">View PNG ↗</a>
   </footer>
 </body>
