@@ -187,7 +187,7 @@ struct RepeatedTextsTests {
         let harness = try await WaitHarness.measured(relays: true)
         let id = await harness.sendFirstCopy()
         let taken = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
-        #expect((10 ... 13).contains(taken), "\(taken)")
+        #expect((3 ... 6).contains(taken), "\(taken)")
         let atRelay = await harness.settledCopies()
         await harness.pass(30)
         #expect(harness.copies.count >= atRelay + 12, "\(harness.copies.count - atRelay)")

@@ -1792,7 +1792,8 @@ struct ChatView: View {
 
     /// Scrolls to the end again, never animated, if a scroll that went there missed it, short of it
     /// or past it: the rows on the way get their heights only then. The same if the end was reached
-    /// but not reported, which would leave Jump to latest message there. Looks first after `delay`
+    /// but not reported, which would leave Jump to latest message there, or keep an old reading
+    /// position that a half-open iPhone Duo goes back to with the keyboard. Looks first after `delay`
     /// nanoseconds, when it also calls `arrived`. Ends when the reader scrolls. With `glides`, on
     /// the Mac, it first goes there itself, and a key ends it too; the way to a new message goes on
     /// while the reader types.
@@ -1812,7 +1813,8 @@ struct ChatView: View {
             for (index, delay) in [delay, 150_000_000, 300_000_000].enumerated() {
                 try? await Task.sleep(nanoseconds: delay)
                 guard !Task.isCancelled, !isDragging else { return }
-                if let viewport = visibleRows.viewport, !viewport.isAtEnd {
+                // The viewport and the reading position have an observer each: either can miss it.
+                if let viewport = visibleRows.viewport, !viewport.isAtEnd || followedReading?.isAwayFromEnd == true {
                     var transaction = Transaction()
                     transaction.disablesAnimations = true
                     // On a busy device the last report can be an older place, with the conversation

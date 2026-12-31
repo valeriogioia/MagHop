@@ -2848,7 +2848,7 @@ actor EngineCore {
         case .validImplicit, .validExplicit:
             log("PROOF <  message \(id) delivered (\(verdict))")
             router.markPathResponsive(message.destination, at: time)
-            let answerTime = noteAnswer(packetHash, from: message.destination, at: time)
+            let answerTime = noteAnswer(packetHash, at: time)
             let uploading = message.stage == .relay && !isDepositHandedOver(message)
             finish(id)
             if uploading {
@@ -2937,7 +2937,7 @@ actor EngineCore {
         let verdict = PacketProof.validate(packet, packetHash: entry.packetHash, signerPublicKey: entry.publicKey)
         guard verdict == .validImplicit || verdict == .validExplicit else { return }
         let destination = outbound[entry.id]?.destination ?? retired[entry.id]?.destination
-        let answerTime = noteAnswer(entry.packetHash, from: destination, at: time)
+        let answerTime = noteAnswer(entry.packetHash, at: time)
         lateProofs = lateProofs.filter { $0.value.id != entry.id }
         directAttempts.copies[entry.id] = nil
         directAttempts.repeats[entry.id] = nil

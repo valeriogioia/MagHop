@@ -83,6 +83,12 @@ final class ConversationReading {
         viewport?.height ?? 0
     }
 
+    /// Whether the visible part last reported is not the end. A chat that just went to its end and
+    /// still reads elsewhere missed the report of the end.
+    var isAwayFromEnd: Bool {
+        viewport.map { $0.distanceToEnd > ConversationViewport.followDistance } ?? false
+    }
+
     /// Records where a row is.
     ///
     /// - Returns: true when its width starts a hold, which the caller ends with `release`.
@@ -177,14 +183,35 @@ extension View {
     func readingViewport(
         _ reading: ConversationReading?, hasLatest: Bool, changed: @escaping () -> Void, moved: @escaping () -> Void
     ) -> some View {
-        onScrollGeometryChange(for: ConversationReading.Viewport?.self) { geometry in
+        modifier(ReadingViewportTracking(reading: reading, hasLatest: hasLatest, changed: changed, moved: moved))
+    }
+}
+
+/// Applies `readingViewport(_:hasLatest:changed:moved:)`.
+private struct ReadingViewportTracking: ViewModifier {
+    let reading: ConversationReading?
+    let hasLatest: Bool
+    let changed: () -> Void
+    let moved: () -> Void
+    /// Which reports count: all, except in tests.
+    @Environment(\.takesReadingReport) private var takesReport
+
+    /// The conversation with the observer of its visible part.
+    func body(content: Content) -> some View {
+        content.onScrollGeometryChange(for: ConversationReading.Viewport?.self) { geometry in
             reading == nil ? nil : ConversationReading.Viewport(geometry, hasLatest: hasLatest)
         } action: { _, viewport in
-            guard let reading, let viewport else { return }
+            guard let reading, let viewport, takesReport?(viewport) != false else { return }
             if reading.show(viewport) { changed() }
             if !reading.isHeld { moved() }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Whether the reading position takes a report of the visible part; nil in the app, where it
+    /// takes all. A test loses one here, as SwiftUI does on a busy device.
+    @Entry var takesReadingReport: (@MainActor (ConversationReading.Viewport) -> Bool)?
 }
 
 extension ConversationReading {
