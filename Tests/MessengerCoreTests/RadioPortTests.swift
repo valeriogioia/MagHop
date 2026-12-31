@@ -9,7 +9,7 @@ import RNSKit
 import Testing
 
 /// A radio that takes packets one at a time, on the clock of the test.
-private final class FakeLine: RadioLine {
+final class FakeLine: RadioLine {
     /// What the lock protects.
     struct State {
         var reading: RadioReading?

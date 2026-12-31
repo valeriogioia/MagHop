@@ -417,6 +417,10 @@ actor EngineCore {
     var receiptState = EngineReceiptState()
     /// Profile photo marker (see `EngineCore+Profile`).
     var profileState = EngineProfileState()
+    /// Our own radio, when one is used (see `EngineCore+Radio`).
+    var radio: EngineRadio?
+    /// Radios used so far, to number them.
+    var radioCount = 0
 
     /// Creates the core. See `LXMFMessengerEngine.init` for the parameters.
     init(
@@ -1320,6 +1324,7 @@ actor EngineCore {
     /// win over the other servers' until our next announce, also when our connection there is
     /// gone. One announce settles it.
     func pathOutrunsAnnounce() -> Bool {
+        if radioOutrunsAnnounce { return true }
         guard servers.count > 1, let path = latestPathEmission else { return false }
         return path > (latestAnnounceEmission ?? .distantPast)
     }
@@ -1686,7 +1691,8 @@ actor EngineCore {
         pruneFileRoutes(at: time)
         sendDirectCopies(at: time)
         sendRepeats(at: time)
-        for id in outboundOrder {
+        tickRadio(at: time)
+        for id in outboundOrder where !isOnRadio(id) {
             continueOverLink(id)
             if goToRelayIfDue(id, at: time) { continue }
             guard let message = outbound[id] else { continue }
@@ -2469,7 +2475,7 @@ actor EngineCore {
     /// engine stops: closing its links then leaves their messages queued.
     func advance(_ id: UUID) {
         defer { reportAttemptState(id) }
-        guard let message = outbound[id], canWrite, running else { return }
+        guard let message = outbound[id], running, canWrite || goesByRadio(message) else { return }
         switch message.phase {
         case .preparing, .sending, .awaitingProof, .waitingForPath, .linking, .directSending, .depositPreparing, .depositing,
              .retryWait:
@@ -2477,6 +2483,10 @@ actor EngineCore {
             return
         case .queued:
             break
+        }
+        if goesByRadio(message) {
+            advanceByRadio(id)
+            return
         }
         if message.stage == .relay {
             if relaysAreOff {
