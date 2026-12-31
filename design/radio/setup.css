@@ -1,4 +1,5 @@
 #preview .setup{position:absolute;inset:49px var(--rail) 24px 0;display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
+#example{max-width:100%}
 .setup header{display:flex;align-items:center;padding:0 12px;min-height:44px;position:relative;flex:none}
 .setup header .link{min-width:44px;font-size:.95em}
 .setup header a{border-radius:50%;background:var(--muted-fill);height:44px;color:var(--ink)!important}
@@ -38,6 +39,14 @@
 .setup .airtime-note svg{margin-top:1px}
 .setup .airtime-note span{overflow-wrap:anywhere;text-wrap:balance}
 .setup .airtime-note time{color:var(--ink);font-weight:620;font-variant-numeric:tabular-nums}
+.setup .radio-issue{display:flex;align-items:flex-start;gap:8px;background:var(--muted-fill);border-top:1px solid var(--divider);padding:11px 14px;font-size:.9em;line-height:1.38}
+.setup .radio-issue>svg{color:var(--muted);margin-top:1px}
+.setup .radio-issue>div{flex:1;min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
+.setup .radio-issue .link{margin:2px -8px -7px;padding:0 8px;text-align:left;font-size:1.04em}
+:is([data-device=mac],[data-device=ipad]) .setup .radio-issue{align-items:center}
+:is([data-device=mac],[data-device=ipad]) .setup .radio-issue>div{display:flex;align-items:center;gap:16px}
+:is([data-device=mac],[data-device=ipad]) .setup .radio-issue .link{flex:none;max-width:45%;margin:0 -4px 0 auto;padding:0 12px;border-radius:20px;background:var(--surface);border:1px solid var(--divider)}
+[data-device=mac] .setup .radio-issue{padding-block:9px}
 .setup .screen-body:has(#tx)>h1{margin-bottom:18px}
 .setup .screen-body>a.link{min-height:var(--size)}
 .setup [data-act="apply"]{margin-bottom:14px}

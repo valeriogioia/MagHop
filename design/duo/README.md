@@ -61,7 +61,7 @@ The [combined Connection proposal](../MagHop-iPhone-Duo.html?screen=connection-r
 
 - From Cover, try [Add radio](../MagHop-iPhone-Duo.html?screen=radio-add), [Reconnect](../MagHop-iPhone-Duo.html?screen=radio-down) and [Radio only](../MagHop-iPhone-Duo.html?screen=radio-only). Change position to carry the current connections and selected LoRa profile across the fold. Pairing alone does not count as a working interface. Show the effective spreading factor when ready. Each named profile displays its SF. **Custom** lets you choose SF5 through SF12. Dismiss without saving to keep the previous choice.
 - On Open and Book, place the route card on the left and active peers on the right. Selecting a peer temporarily replaces the card. On Seated, place both transports above the fold and the peers below. Keep the existing keyboard behavior. Cover and Upright use one scrolling column.
-- Keep the overall state connected with any ready route. **Reconnect** targets the radio alone. To recover TCP, select a saved server and tap **Connect**. Preserve the relay choice. Merge recent observations by full address across interfaces and keep individual server lists separate.
+- Keep the overall state connected with any ready route. **Reconnect** targets the radio alone. If the cause is known, show the [radio explanation and action](../radio/README.md#radio-problems). To recover TCP, select a saved server and tap **Connect**. Preserve the relay choice. Merge recent observations by full address across interfaces and keep individual server lists separate.
 - Keep each transport a single accessible button. Read name, state, detail and action in order. Announce a completed retry once. Keep the current search and focus through route changes.
 
 ## Active peers · 0.3.0
