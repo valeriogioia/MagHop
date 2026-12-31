@@ -876,3 +876,17 @@ How the app uses them (`SharedContact.swift`, `Contacts/SharedContacts.swift`, `
 - **Texts.** The chat list, notifications and quotes show `Contact · Eli Brooks`, or `Contact` without a name; the text on the wire stays as in the table above. Text the sender added, the title of the message included, stands in the bubble, between the address and the button. The rules for invalid signatures and notification previews apply first, and a card that is not verified shows `Contact details hidden · Message not verified yet`. **Message info** shows only `Contact details hidden` and the state of the signature until then. A report can include the text of a verified card. One that is not verified (`StoredMessage.canBeEvidence`) shows its placeholder in the report without a checkbox: `ReportBuilder` refuses it, `updateReportDraft` and `submitReport` take it out of the choice and ask for a new review, and it does not come back by itself once it is verified. Search finds a verified card by its name, its complete address and the added text, and one that is not verified by nothing. The name is never a link of Shared in chat.
 - **Addresses in text.** `ProseWithAddresses` and `MessageLinkText` show the complete addresses that `AddressesInText` finds with monospaced digits, on one line or in groups of 16, 8 or 4 digits by the width there is. The breaks are zero-width spaces on the screen only: Copy, reports and VoiceOver take the stored text, and the Mac, where the text can be selected, has none.
 - **Store.** Messages of earlier versions have no `sharedContact` key. An earlier version that opens a newer store ignores the key and shows the text.
+
+## Instant notifications (protocol notes)
+
+iOS wakes a closed app only through Apple. A small service, `maghop.notifier`, sees messages arrive on MagHop's relay and asks Apple to show "New message" on the devices linked to the recipient's address. The app talks to it over Reticulum: one link per request, no HTTPS. It has the service's public key built in, so nobody else can pass for it; its announce tells the link cost.
+
+| Request | Data (MessagePack) | Identified |
+| --- | --- | --- |
+| `/v1/link` | `[address, device token, removal code, environment]`: 16, 16 to 200 and 32 bytes; 0 for Apple's production service, 1 for the sandbox | As the owner of the address |
+| `/v1/remove` | `[address, removal code]` | No: the code is the proof, and the identity may be gone |
+| `/v1/silent` | `[[message id, ...]]`: 1 to 10 transient IDs of 32 bytes | No: the service must not learn who writes |
+
+The answer is `[status, seconds]`: 0 done, 1 wrong format, 2 not identified as the owner, 3 too many requests (again after `seconds`), 4 not possible now. Later elements are ignored. `NotifierRequest` and `NotifierAnswer` hold the format; tokens, codes and message ids stay out of their descriptions, and so out of the activity log.
+
+**Vectors.** `tools/gen_notifier_vectors.py` writes every request and answer with the MessagePack of RNS 1.6.2, the hashes of the paths, and the address of a service with a known key. `NotifierRequestTests` compares the Swift side with them.
