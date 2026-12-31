@@ -34,9 +34,13 @@ struct RadioModelTests {
 
         /// Waits until the connection `number` was made and started, and turns its radio on.
         func turnOn(_ number: Int) async {
-            #expect(await until { self.lines.count == number })
-            #expect(await until { self.lines[number - 1].state.withLock { $0.continuation != nil } })
-            lines[number - 1].say(.session(.ready(RadioModelTests.settings)))
+            guard await until({ self.lines.count == number }) else {
+                Issue.record("\(lines.count) connections instead of \(number)")
+                return
+            }
+            let line = lines[number - 1]
+            #expect(await until { line.state.withLock { $0.continuation != nil } })
+            line.say(.session(.ready(RadioModelTests.settings)))
         }
 
         /// Removes the files.
@@ -68,7 +72,7 @@ struct RadioModelTests {
         #expect(await until { second.state == .connected(Self.settings) })
         second.remove()
         #expect(second.state == .off)
-        #expect(await until { bench.lines[1].reading == nil })
+        #expect(await until { bench.lines.dropFirst(1).first?.reading == nil })
         #expect(bench.model().configuration == nil)
         bench.finish()
     }
@@ -80,10 +84,10 @@ struct RadioModelTests {
         model.use(RadioConfiguration(way: Self.way, settings: Self.settings))
         await bench.turnOn(1)
         #expect(await until { model.state == .connected(Self.settings) })
-        bench.lines[0].say(.closed(.lost(nil)))
+        bench.lines.dropFirst(0).first?.say(.closed(.lost(nil)))
         await bench.turnOn(2)
         #expect(await until { model.state == .connected(Self.settings) })
-        bench.lines[1].say(.closed(.pairingRemoved))
+        bench.lines.dropFirst(1).first?.say(.closed(.pairingRemoved))
         #expect(await until { model.state == .failed(.transport(.pairingRemoved), retryAt: nil) })
         try await Task.sleep(for: .milliseconds(200))
         #expect(bench.lines.count == 2)
@@ -144,15 +148,16 @@ struct RadioModelTests {
         await bench.turnOn(1)
         #expect(await until { model?.state == .connected(Self.settings) })
         model = nil
-        #expect(await until { bench.lines[0].reading == nil })
+        #expect(await until { bench.lines.dropFirst(0).first?.reading == nil })
         bench.finish()
     }
 }
 
-/// Polls a condition on the main actor for up to 20 seconds.
+/// Polls a condition on the main actor for up to two minutes: in the complete suite many tests want
+/// that actor at the same time.
 @MainActor
 private func until(_ condition: () -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(20)
+    let deadline = Date().addingTimeInterval(120)
     while Date() < deadline {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(10))

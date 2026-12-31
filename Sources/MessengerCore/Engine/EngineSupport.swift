@@ -362,6 +362,8 @@ struct OutboundMessage: Sendable {
     /// Whether a message that had to go to another relay is also left on the MagHop inbox
     /// (`keepRelayCopy`): chat messages only, not receipts, reactions, profile or status messages.
     var leavesRelayCopy = false
+    /// Whether and how the message may go by our own radio.
+    var radioUse = RadioUse.never
     /// The latest transfer progress reported for the resource in flight, if any.
     var reportedProgress: TransferProgress?
 

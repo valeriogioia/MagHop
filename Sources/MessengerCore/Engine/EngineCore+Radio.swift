@@ -5,6 +5,19 @@
 import Foundation
 import RNSKit
 
+/// Whether and how a message may go by our own radio.
+enum RadioUse: Sendable {
+    /// Only through servers: profile photos and statuses.
+    case never
+    /// What the user wrote: up to three copies.
+    case text
+    /// A reaction or a receipt: one transmission, after everything else.
+    case once
+    /// The same from before a restart. It waits until its recipient is heard, or every start would
+    /// send it again.
+    case onceHeard
+}
+
 /// Our radio, as the engine sees it. It is no server: it is in no list of servers or connections,
 /// so whatever goes to all servers never goes to it.
 struct EngineRadio {
@@ -20,6 +33,11 @@ struct EngineRadio {
         var isExhausted = false
         /// Whether the servers have the text now.
         var isWithServers = false
+
+        /// The text once its radio is gone.
+        func leftBehind(limit: Int) -> Text {
+            Text(copies: copies, length: length, waiting: nil, isExhausted: isExhausted || copies >= limit, isWithServers: true)
+        }
     }
 
     /// A search for the path to somebody a text waits for.
@@ -54,6 +72,29 @@ struct EngineRadio {
     /// How often each of the latest messages was confirmed by radio, by message hash.
     var confirmations: [Data: Int] = [:]
     var confirmationOrder: [Data] = []
+
+    /// The settings the paths, searches and answers belong to.
+    var heardWith: RNodeSettings?
+
+    /// Goes on with what an earlier radio did and heard. A weak connection to the radio must not
+    /// bring three more copies and another path request each time it comes back.
+    mutating func goOn(from earlier: EngineRadio) {
+        texts = earlier.texts.mapValues { $0.leftBehind(limit: EngineCore.radioCopies) }
+        router = earlier.router
+        patience = earlier.patience
+        searches = earlier.searches
+        confirmations = earlier.confirmations
+        confirmationOrder = earlier.confirmationOrder
+        heardWith = earlier.heardWith
+    }
+
+    /// Forgets the paths, searches and answers: other settings reach other nodes.
+    mutating func forgetWays() {
+        router = InterfaceRouter(configuration: .messenger, localTransportID: router.localTransportID)
+        router.addInterface(EngineCore.radioInterface)
+        patience = [:]
+        searches = [:]
+    }
 
     /// Forgets a text and all its copies.
     mutating func forget(_ id: UUID) {
@@ -117,6 +158,8 @@ extension EngineCore {
         var router = InterfaceRouter(configuration: .messenger, localTransportID: transportID)
         router.addInterface(Self.radioInterface)
         radio = EngineRadio(port: port, status: status, number: number, router: router)
+        if let earlierRadio { radio?.goOn(from: earlierRadio) }
+        earlierRadio = nil
         let events = port.start()
         Task { [weak self] in
             for await event in events { await self?.takeRadio(event, number: number) }
@@ -139,6 +182,8 @@ extension EngineCore {
         guard radio?.number == number else { return }
         switch event {
         case .ready(let settings):
+            if let heardWith = radio?.heardWith, heardWith != settings { radio?.forgetWays() }
+            radio?.heardWith = settings
             radio?.settings = settings
             radio?.status.yield(.on(settings))
             _ = radio?.router.interfaceConnected(Self.radioInterface)
@@ -169,6 +214,7 @@ extension EngineCore {
     private func leaveRadio(_ failure: RadioFailure?) {
         guard let current = radio else { return }
         let texts = current.texts.keys
+        earlierRadio = current
         radio = nil
         current.status.yield(.off(failure))
         current.status.finish()
@@ -186,15 +232,26 @@ extension EngineCore {
     /// Whether a text goes by radio now. A server that is connected and knows the recipient is always
     /// preferred, also when the radio needs fewer hops.
     ///
-    /// Only what the user wrote goes by radio: receipts, profile photos and statuses wait for a server.
+    /// Profile photos and statuses always wait for a server. A reaction or a receipt goes once, and
+    /// only to somebody whose key is known: nobody is looked for because of it.
     func goesByRadio(_ message: OutboundMessage) -> Bool {
-        guard let radio, radio.settings != nil, message.leavesRelayCopy, fitsOnePacket(message),
+        guard let radio, radio.settings != nil, fitsOnePacket(message),
               radio.texts[message.id]?.isExhausted != true else { return false }
+        switch message.radioUse {
+        case .never, .onceHeard: return false
+        case .once: guard !sentOnceByRadio.contains(message.id), peers.entry(for: message.destination) != nil else { return false }
+        case .text: break
+        }
         guard canWrite else {
             return servers.isEmpty || radio.withoutServerSince.map { now().timeIntervalSince($0) >= Self.radioServerGrace } == true
         }
         return message.stage == .direct && router.path(to: message.destination, at: now()) == nil
             && radio.router.path(to: message.destination, at: now()) != nil
+    }
+
+    /// How a reaction or a receipt may go by radio: at once only when it is new.
+    func onceByRadio(issuedAt: Date) -> RadioUse {
+        issuedAt >= createdAt ? .once : .onceHeard
     }
 
     /// Takes the texts that wait for a server to the radio, while no server is there.
@@ -258,7 +315,7 @@ extension EngineCore {
         let path = radio?.router.path(to: message.destination, at: now())
         // The radio is tried without a path too: a neighbor hears it, and a node that knows the
         // recipient passes it on. The search runs beside it.
-        if path == nil { searchByRadio(message.destination) }
+        if path == nil, message.radioUse == .text { searchByRadio(message.destination) }
         let recipient = LXMFRecipient(
             destinationHash: message.destination, publicKey: peer.recipient.publicKey, ratchet: peer.recipient.ratchet,
             stampCost: peer.recipient.stampCost, displayName: peer.recipient.displayName,
@@ -293,7 +350,7 @@ extension EngineCore {
         outbound[id]?.transmissionConnection = nil
         outbound[id]?.phase = .sending
         proofIndex[key] = id
-        guard radio?.port.add(built.packet, for: isFirst ? .text : .background, id: copy) == true else {
+        guard radio?.port.add(built.packet, for: isFirst && message.radioUse == .text ? .text : .background, id: copy) == true else {
             radioDropped(copy)
             return
         }
@@ -307,6 +364,7 @@ extension EngineCore {
             radio?.departures[key]?.leavesAt = leavesAt
         }
         radio?.texts[id]?.copies += 1
+        if outbound[id]?.radioUse == .once { sentOnceByRadio.insert(id) }
         guard let message = outbound[id], message.phase == .sending, let text = radio?.texts[id], text.waiting == copy,
               let settings = radio?.settings else { return }
         radio?.texts[id]?.waiting = nil
@@ -364,7 +422,7 @@ extension EngineCore {
             return []
         }
         let unknown = Set(outbound.values.filter { message in
-            message.stage == .direct && message.leavesRelayCopy && fitsOnePacket(message) && !isOnRadio(message.id)
+            message.stage == .direct && message.radioUse == .text && fitsOnePacket(message) && !isOnRadio(message.id)
                 && router.path(to: message.destination, at: time) == nil
         }.map(\.destination)).filter { radio?.router.path(to: $0, at: time) == nil }
         let earlier = radio?.unknownSince ?? [:]
@@ -544,7 +602,9 @@ extension EngineCore {
     private func contactHeardByRadio(_ destination: Data) {
         radio?.searches[destination] = nil
         for id in outboundOrder where outbound[id]?.destination == destination {
-            guard let text = radio?.texts[id] else {
+            if outbound[id]?.radioUse == .onceHeard { outbound[id]?.radioUse = .once }
+            let isLeft = radio?.texts[id].map { $0.isWithServers && !$0.isExhausted } ?? true
+            guard !isLeft, let text = radio?.texts[id] else {
                 guard let message = outbound[id] else { continue }
                 switch message.phase {
                 case .retryWait where !canWrite:

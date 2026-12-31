@@ -61,7 +61,7 @@ extension EngineCore {
         }
         sendHiddenMessage(
             id: id, to: destination, fields: change.fields(target: target), prefix: "REACTION", logName: logName,
-            issuedAt: issuedAt, retryUntil: retryUntil, content: change.fallbackText
+            issuedAt: issuedAt, retryUntil: retryUntil, content: change.fallbackText, radioUse: onceByRadio(issuedAt: issuedAt)
         )
     }
 

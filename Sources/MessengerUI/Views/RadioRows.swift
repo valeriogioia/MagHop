@@ -89,7 +89,7 @@ struct RadioRows: View {
         #endif
         if let wait = radio.airtimeWait {
             Divider()
-            limitNote(wait)
+            RadioLimitNote(wait: wait, now: now)
         }
     }
 
@@ -101,28 +101,40 @@ struct RadioRows: View {
         case .reconnect: nil
         }
     }
+}
 
-    /// The neutral note with a clock: no error, since everything else keeps working.
-    private func limitNote(_ wait: RadioModel.AirtimeWait) -> some View {
-        let note = RadioPresentation.limitNote(wait, now: now)
-        var text = AttributedString(note.text)
-        if let time = note.time, let range = text.range(of: time, options: .backwards) {
-            text[range].inlinePresentationIntent = .stronglyEmphasized
-            text[range].foregroundColor = .primary
-        }
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+/// The neutral note under a radio that used up its airtime: no error, since everything else works.
+struct RadioLimitNote: View {
+    let wait: RadioModel.AirtimeWait
+    let now: Date
+    @Environment(\.magHopSettingsPane) private var settingsPane
+
+    /// A clock and the sentence, with the time in bold when one is known.
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: "clock")
                 .accessibilityHidden(true)
             Text(text)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .font(.subheadline)
+        .font(settingsPane ? .system(size: 12) : .subheadline)
         .foregroundStyle(.secondary)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(MagHopThemedStyle.mutedFill)
+        .padding(.horizontal, settingsPane ? MagHopStyle.settingsRowInset : 16)
+        .padding(.vertical, settingsPane ? 9 : 12)
+        .background { Rectangle().fill(MagHopThemedStyle.mutedFill) }
         .accessibilityElement(children: .combine)
+    }
+
+    /// The sentence.
+    private var text: AttributedString {
+        let note = RadioPresentation.limitNote(wait, now: now)
+        var text = AttributedString(note.text)
+        if let time = note.time, let range = text.range(of: time, options: .backwards) {
+            text[range].inlinePresentationIntent = .stronglyEmphasized
+            text[range].foregroundColor = .primary
+        }
+        return text
     }
 }
 

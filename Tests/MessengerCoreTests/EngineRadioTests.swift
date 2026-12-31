@@ -260,19 +260,78 @@ struct EngineRadioTests {
         await harness.finish()
     }
 
-    /// Receipts, profile photos and statuses wait for a server, also with an idle radio.
-    @Test func carriesOnlyTexts() async throws {
+    /// A receipt and a reaction go once, whatever happens after; a profile message waits for a server.
+    @Test func sendsReactionsAndReceiptsOnce() async throws {
+        let harness = try await Harness.start()
+        let core = harness.engine.core
+        let time = harness.clock.now()
+        let end = time.addingTimeInterval(7200)
+        let ids = (0 ..< 3).map { _ in UUID() }
+        // Nobody is looked for because of them.
+        await core.sendDeliveryReceipt(
+            id: ids[0], to: PeerFactory.destination, messageHashes: [Data(repeating: 7, count: 32)], issuedAt: time, retryUntil: end
+        )
+        await harness.pass(5)
+        #expect(harness.line.sent.isEmpty)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        await core.sendReaction(
+            id: ids[1], to: PeerFactory.destination, target: Data(repeating: 8, count: 32), change: .react(emoji: "👍", replacing: false),
+            issuedAt: time, retryUntil: end
+        )
+        await core.sendHiddenMessage(
+            id: ids[2], to: PeerFactory.destination, fields: LXMFProfilePhoto.markerFields(), prefix: "PROFILE", logName: "test",
+            issuedAt: time, retryUntil: end
+        )
+        await harness.pass(5)
+        #expect(await eventually { harness.texts == 2 })
+        await harness.pass(120)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        await harness.pass(60)
+        #expect(harness.texts == 2)
+        #expect(harness.searches == 0)
+        #expect(await core.outbound.count == 3)
+        await harness.finish()
+    }
+
+    /// A reaction from before a restart waits until its recipient is heard.
+    @Test func holdsAnEarlierReaction() async throws {
         let harness = try await Harness.start()
         harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
         #expect(await eventually { !harness.events.peers.isEmpty })
-        let id = UUID()
-        await harness.engine.core.sendDeliveryReceipt(
-            id: id, to: PeerFactory.destination, messageHashes: [Data(repeating: 7, count: 32)], issuedAt: harness.clock.now(),
-            retryUntil: harness.clock.now().addingTimeInterval(7200)
+        await harness.engine.core.sendReaction(
+            id: UUID(), to: PeerFactory.destination, target: Data(repeating: 8, count: 32), change: .remove,
+            issuedAt: harness.start.addingTimeInterval(-60), retryUntil: harness.start.addingTimeInterval(7200)
         )
-        await harness.pass(30)
-        #expect(harness.line.sent.isEmpty)
-        #expect(await harness.engine.core.outbound[id] != nil)
+        await harness.pass(20)
+        #expect(harness.texts == 0)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        await harness.pass(2)
+        #expect(await eventually { harness.texts == 1 })
+        await harness.finish()
+    }
+
+    /// A radio that comes and goes does not bring three new copies each time.
+    @Test func countsCopiesAcrossConnections() async throws {
+        let harness = try await Harness.start()
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        await harness.send(UUID())
+        #expect(await eventually { harness.texts == 1 })
+        var copies = 1
+        for _ in 0 ..< 4 {
+            harness.line.say(.closed(.lost(nil)))
+            #expect(await eventuallyAsync { await harness.engine.core.radio == nil })
+            let line = FakeLine(clock: harness.clock)
+            _ = await harness.engine.core.useRadio(line, store: RadioStore(record: .init(announcedAt: harness.clock.now())))
+            line.say(.session(.ready(Self.settings)))
+            #expect(await eventuallyAsync { await harness.engine.core.isRadioReady })
+            await harness.pass(20)
+            // The path is still known, so nothing but copies goes.
+            copies += line.sent.count
+            await harness.engine.core.stopRadio()
+        }
+        #expect(copies == 3)
         await harness.finish()
     }
 

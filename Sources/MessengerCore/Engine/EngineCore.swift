@@ -419,6 +419,12 @@ actor EngineCore {
     var profileState = EngineProfileState()
     /// Our own radio, when one is used (see `EngineCore+Radio`).
     var radio: EngineRadio?
+    /// The latest radio, once it is gone: the next one goes on with what it did and heard.
+    var earlierRadio: EngineRadio?
+    /// Reactions and receipts that went by radio: they never go twice.
+    var sentOnceByRadio = BoundedRecentSet<UUID>(capacity: 512)
+    /// When the engine was made, to tell what is new from what the app hands back after a restart.
+    let createdAt: Date
     /// Radios used so far, to number them.
     var radioCount = 0
 
@@ -442,6 +448,7 @@ actor EngineCore {
         self.maximumContentLength = maximumContentLength
         self.opportunisticLimit = opportunisticLimit
         self.now = now
+        createdAt = now()
         logHandler = log
         activityHandler = activity
         self.events = events
@@ -893,6 +900,7 @@ actor EngineCore {
         )
         entry.directOnly = directOnly
         entry.leavesRelayCopy = true
+        entry.radioUse = .text
         entry.userRetry = retired[id] != nil
         if let wait = resumeWait(lastAttemptAt: pacedFrom, since: Date(timeIntervalSince1970: timestamp)) {
             entry.lastAttemptAt = pacedFrom
