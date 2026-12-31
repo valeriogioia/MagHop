@@ -136,6 +136,8 @@ struct IdentitySetupFlow: View {
     let keyStore: IdentityStore
     /// A state to show at once, for screenshots.
     var screenshot: IdentitySetupScreenshot?
+    /// The personal status of a new identity; nil for none (demo data).
+    let startingStatus: StartingStatus?
     /// Called once the identity exists, with where the setup continues.
     let finish: (OnboardingStart) -> Void
 
@@ -149,10 +151,11 @@ struct IdentitySetupFlow: View {
     /// Creates the flow over `keyStore`; a restored backup's block list is written to
     /// `blockListFile` before the identity's model starts.
     init(
-        keyStore: IdentityStore, blockListFile: URL? = nil, screenshot: IdentitySetupScreenshot? = nil,
-        finish: @escaping (OnboardingStart) -> Void
+        keyStore: IdentityStore, blockListFile: URL? = nil, startingStatus: StartingStatus? = nil,
+        screenshot: IdentitySetupScreenshot? = nil, finish: @escaping (OnboardingStart) -> Void
     ) {
         self.keyStore = keyStore
+        self.startingStatus = startingStatus
         self.screenshot = screenshot
         self.finish = finish
         _restore = ViewState(initialValue: IdentityRestore(keyStore: keyStore, blockListFile: blockListFile))
@@ -222,7 +225,7 @@ struct IdentitySetupFlow: View {
     private func createNew() {
         guard form.displayNameError == nil else { return }
         do {
-            _ = try keyStore.createNew()
+            _ = try keyStore.createNew(startingStatus: startingStatus)
         } catch {
             creationFailed = true
             return

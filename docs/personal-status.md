@@ -27,6 +27,19 @@ marked text alone while the input method composes, and measure only the committe
 The status audience is independent of `profilePhotoAudience`. A private status has no automatic
 expiry.
 
+## A new identity
+
+An identity created in the setup, also after Delete identity, starts with the status of `StartingStatus`
+(`text` and `audience`). It is an ordinary saved status from the first launch on: `model.ownStatus` holds
+it, the editor opens with it, Clear removes it for good. Imported and restored identities, identities
+from before this version and the mock engine start with an empty status and the audience of
+`OwnPersonalStatus`.
+
+`IdentityStore.createNew(startingStatus:)` writes the new address in the hidden file `.new-identity` of the
+data directory before it saves the key. `StartingStatus.apply(to:destination:)` runs when the store opens:
+it sets the status only when the file names this identity and no status was ever saved, then deletes the
+file. An app that ends at any point in between goes on from there.
+
 ## Peers: New chat, Find by name, Active peers, contact details
 
 | Board element | API |

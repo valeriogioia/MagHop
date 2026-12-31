@@ -251,9 +251,19 @@ public struct IdentityStore: Sendable {
     /// Creates a new identity and saves it, refusing when one is already saved.
     ///
     /// Call it only after the user chose a new identity over restoring a backup.
-    public func createNew() throws -> Identity {
+    ///
+    /// - Parameter startingStatus: Where to note that the identity is new, so that it starts with a
+    ///   personal status; nil for none. An identity whose note cannot be written starts without.
+    public func createNew(startingStatus: StartingStatus? = nil) throws -> Identity {
+        guard try !hasKey() else { throw IdentityStoreError.identityExists }
         let identity = Identity()
-        try install(identity, replacing: false)
+        try? startingStatus?.expect(for: identity)
+        do {
+            try install(identity, replacing: false)
+        } catch {
+            startingStatus?.cancel()
+            throw error
+        }
         return identity
     }
 

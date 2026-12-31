@@ -134,6 +134,10 @@ enum MessengerBootstrap {
         let backupLocations = DeviceBackupLocations.standard(storeDirectory: directory)
         DeviceBackupSettings.resolve(defaults: .standard, locations: backupLocations)
         let store = try MessengerStore(directory: directory)
+        // Demo data shows what its boards show.
+        if !options.useMockEngine {
+            StartingStatus(directory: directory).apply(to: store, destination: identity.destinationHash(for: .lxmfDelivery))
+        }
         // The flags are set again at every launch, covering stores and folders created since.
         Task.detached(priority: .utility) {
             await DeviceBackupSettings.reapply(locations: backupLocations)

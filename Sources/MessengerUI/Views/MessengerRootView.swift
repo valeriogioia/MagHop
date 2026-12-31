@@ -92,6 +92,7 @@ public struct MessengerRootView: View {
                 IdentitySetupFlow(
                     keyStore: store,
                     blockListFile: setupScreenshot == nil ? (try? dataDirectory()).map(BlockListStore.defaultFile(in:)) : nil,
+                    startingStatus: options.useMockEngine ? nil : (try? dataDirectory()).map(StartingStatus.init(directory:)),
                     screenshot: setupScreenshot
                 ) { start in
                     onboardingStart = start

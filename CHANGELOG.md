@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A new identity starts with the personal status "Hello! I’m using MagHop". Your contacts who use MagHop
+  see it, and you can change or clear it in **Edit profile**. Nothing changes if you already use MagHop,
+  and an imported or restored identity starts without a status.
 - Two people who write to each other for the first time no longer send their personal status twice while
   the first copy is still on its way.
 - When a contact does not answer, MagHop now gives a short text to **Offline delivery** after about 3
