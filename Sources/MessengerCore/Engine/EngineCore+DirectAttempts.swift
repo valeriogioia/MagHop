@@ -43,6 +43,12 @@ struct DirectAttemptState: Sendable {
             guard let known = times[route], known.count >= count else { return nil }
             return known.min()
         }
+
+        /// The slowest answer on a route, or nil with fewer than `count`.
+        func slowest(on route: Route, of count: Int) -> TimeInterval? {
+            guard let known = times[route], known.count >= count else { return nil }
+            return known.max()
+        }
     }
 
     /// The copies of a message in one packet that still go straight to its recipient while a
@@ -102,8 +108,8 @@ struct DirectAttemptState: Sendable {
 /// Direct delivery next to a relay.
 ///
 /// A message goes straight to its recipient first. Without an answer within `relayDelay(for:)`,
-/// 3 s on ordinary routes and at most 15 s on longer ones not measured yet, it goes to a relay,
-/// and the direct way goes on beside it:
+/// 3 s on ordinary routes, 10 s when it does not fit one packet, and at most 15 s on longer routes not
+/// measured yet, it goes to a relay, and the direct way goes on beside it:
 ///
 /// - A message in one packet keeps the copies it has left (`maximumTransmissions`), at their usual
 ///   times (`proofTimeout` apart), also once a relay stored it: a recipient that is there but lost
@@ -118,20 +124,22 @@ extension EngineCore {
 
     /// Seconds a message to `destination` waits for an answer before it goes to a relay.
     ///
-    /// Twice the measured time of an answer when there is one, otherwise a time that grows with
-    /// the hops above `relayDelayHops`, up to `relayDelayMaximum`; never less than `relayDelay`. The
-    /// number of hops does not tell a slow radio from the internet: only a measurement does, and
-    /// only a measurement waits longer than that maximum.
+    /// Twice the measured time of an answer when there is one, and 1 s (`answerOverdue`) more than the
+    /// slowest recent one; otherwise a time that grows with the hops above `relayDelayHops`, up to
+    /// `relayDelayMaximum`. Never less than `relayDelay`, or `relayDelayOverLink` for a message that
+    /// does not fit one packet. The number of hops does not tell a slow radio from the internet:
+    /// only a measurement does, and only a measurement waits longer than that maximum.
     ///
     /// - Parameters:
     ///   - destination: The contact.
+    ///   - needsLink: Whether the message does not fit one packet.
     ///   - isCapped: Whether `relayDelayMaximum` applies; false for a message no relay may take.
-    func relayDelay(for destination: Data, isCapped: Bool = true) -> TimeInterval {
+    func relayDelay(for destination: Data, needsLink: Bool = false, isCapped: Bool = true) -> TimeInterval {
         let time = now()
         let hops = router.path(to: destination, at: time)?.hops ?? peers.entry(for: destination)?.recipient.pathHops ?? 1
-        let ordinary = max(configuration.relayDelay, 0)
+        let ordinary = max(configuration.relayDelay, needsLink ? configuration.relayDelayOverLink : 0, 0)
         if let measured = answerTime(of: destination) {
-            return max(ordinary, 2 * measured)
+            return max(ordinary, 2 * measured, overdueTime(of: destination) ?? 0)
         }
         let extraHops = max(0, hops - configuration.relayDelayHops)
         guard extraHops > 0 else { return ordinary }
@@ -140,12 +148,21 @@ extension EngineCore {
     }
 
     /// Seconds before the end of a wait of `delay` at which the deposit is prepared: at most
-    /// `relayPreparationLead`, and not before the answer is overdue by its measured time. A deposit
-    /// whose proof of work takes longer leaves that much later.
+    /// `relayPreparationLead`, and not before the answer is overdue. A deposit whose proof of work takes
+    /// longer leaves that much later.
     func relayPreparationLead(for destination: Data, delay: TimeInterval) -> TimeInterval {
         let longest = max(configuration.relayPreparationLead, 0)
-        guard let measured = answerTime(of: destination) else { return longest }
-        return min(longest, max(0, delay - measured - max(configuration.answerOverdue, 0)))
+        guard let overdue = overdueTime(of: destination) else { return longest }
+        return min(longest, max(0, delay - overdue))
+    }
+
+    /// Seconds after a copy from which its answer is later than usual: `answerOverdue` after the
+    /// slowest recent answer on the present route, of which `slowestAnswerMaximum` counts at most, or
+    /// after `answerTime(of:)` when that is longer. Nil while the route is not measured.
+    func overdueTime(of destination: Data) -> TimeInterval? {
+        guard let measured = answerTime(of: destination) else { return nil }
+        let slowest = answerRoute(to: destination, at: now()).flatMap { directAttempts.answers[destination]?.slowest(on: $0, of: 2) } ?? 0
+        return max(measured, min(slowest, max(configuration.slowestAnswerMaximum, 0))) + max(configuration.answerOverdue, 0)
     }
 
     /// How long an answer from `destination` takes on its present route: the round trip of a link
@@ -302,7 +319,7 @@ extension EngineCore {
     /// through the other one.
     func proofWait(for message: OutboundMessage) -> TimeInterval {
         guard message.transmissions == 1, router.hasOtherRoute(to: message.destination) else { return configuration.proofTimeout }
-        let delay = relayDelay(for: message.destination, isCapped: mayUseRelay(message))
+        let delay = relayDelay(for: message.destination, needsLink: !fitsOnePacket(message), isCapped: mayUseRelay(message))
         return min(configuration.proofTimeout, max(configuration.freshRouteGrace, delay / 2))
     }
 
@@ -337,7 +354,7 @@ extension EngineCore {
         if message.directSince == nil {
             outbound[id]?.directSince = since
         }
-        let delay = relayDelay(for: message.destination)
+        let delay = relayDelay(for: message.destination, needsLink: !fitsOnePacket(message))
         // A copy or a link request that just left has a moment too, for example on a new route.
         let due = max(since.addingTimeInterval(delay), latest.addingTimeInterval(min(configuration.freshRouteGrace, delay)))
         guard time >= due.addingTimeInterval(-relayPreparationLead(for: message.destination, delay: delay)), mayUseRelay(message) else {

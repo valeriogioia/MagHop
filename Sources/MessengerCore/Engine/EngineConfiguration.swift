@@ -72,6 +72,13 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// ordinary routes. Its other direct attempts go on beside the relay; without a relay that may
     /// take it they all come first. See `EngineCore.relayDelay(for:)`.
     public var relayDelay: TimeInterval = 3
+    /// The same for a message that does not fit one packet: a long text, a photo, a video, a file or a
+    /// voice note. Once a relay has it, it is not sent directly again, so a recipient that is there but
+    /// answers slowly would get it only with its next check of the relay.
+    public var relayDelayOverLink: TimeInterval = 10
+    /// The most of the slowest recent answer that counts for the wait, in seconds. A phone that wakes
+    /// up may answer much later than its route takes.
+    public var slowestAnswerMaximum: TimeInterval = 5
     /// Hops up to which `relayDelay` is enough on a route whose answers were not measured yet: two
     /// contacts on one server are 2 hops apart, on servers connected over the internet 3 or 4.
     public var relayDelayHops = 4
@@ -88,7 +95,7 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// Bytes up to which a deposit is prepared before the end of the wait. Sealing a video takes its
     /// size in memory once more, and next to its upload the time saved is nothing.
     public var relayPreparationMaximumSize = 1_000_000
-    /// Seconds after the measured time of an answer from which the answer is overdue.
+    /// Seconds after the slowest recent answer from which an answer is overdue.
     public var answerOverdue: TimeInterval = 1
     /// Seconds a proof is still awaited after the recipient announced again on
     /// the current connection, when the transmission used a route from an

@@ -129,7 +129,7 @@ struct WaitHarness {
 }
 
 /// When a message goes to a relay, and what goes on beside it.
-@Suite("A relay after about 3 seconds", .serialized)
+@Suite("A relay after about 3 seconds, or 10 for what needs a link", .serialized)
 struct RelaySoonerTests {
     @Test("A sleeping recipient: one copy, the relay after 3 s, the other copies at 30 and 60 s, then nothing")
     func sleepingRecipient() async throws {
@@ -284,12 +284,13 @@ struct RelaySoonerTests {
         await harness.finish()
     }
 
-    @Test("Up to 4 hops the relay comes after 3 s, on a longer route after 15 s at most", arguments: [(4, 3.0), (15, 15.0)], [false, true])
+    @Test("Up to 4 hops the relay comes after 3 s, or 10 s for a long text, on a longer route after 15 s at most", arguments: [(4, 3.0), (15, 15.0)], [false, true])
     func longestWait(route: (hops: Int, wait: TimeInterval), isLong: Bool) async throws {
         let harness = try await WaitHarness.start(hops: route.hops)
         let id = await harness.send(isLong ? textOverALink : "Are you there?")
         let taken = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
-        #expect(taken >= route.wait && taken <= route.wait + 4, "\(taken)")
+        let wait = isLong ? max(route.wait, 10) : route.wait
+        #expect(taken >= wait && taken <= wait + 4, "\(taken)")
         #expect(harness.deposits == 1)
         // What no relay may take keeps the pace of its copies.
         #expect(await harness.engine.core.relayDelay(for: PeerFactory.destination, isCapped: false) == (route.hops == 4 ? 3 : 69))
@@ -311,7 +312,7 @@ struct RelaySoonerTests {
             directOnly: false, sentAt: harness.clock.now(), retryUntil: nil
         )
         #expect(await eventually { harness.linksToPeer == 1 })
-        for _ in 0 ..< 2 { await harness.clock.step() }
+        await harness.pass(9)
         let message = try #require(await core.outbound[id])
         let known = try #require(message.packedSize)
         // Exact, also with the stamp a recipient may ask for.
@@ -349,7 +350,7 @@ struct RelaySoonerTests {
         await harness.finish()
     }
 
-    @Test("A route measured as slow gets twice its fastest answer; one late proof changes nothing")
+    @Test("A route measured as slow gets twice its fastest answer; one late proof alone changes nothing")
     func slowRoute() async throws {
         let harness = try await WaitHarness.start()
         let core = harness.engine.core
@@ -363,9 +364,53 @@ struct RelaySoonerTests {
         let deposits = harness.deposits
         _ = try await harness.sendAnswered(after: 14)
         #expect(harness.deposits == deposits)
-        // One fast answer is enough to wait 3 s again.
+        // One fast answer ends that. Of the slow ones before, 5 s count, and 1 s more.
         _ = try await harness.sendAnswered(after: 1)
+        #expect(await core.relayDelay(for: peer) == 6)
+        await harness.finish()
+    }
+
+    @Test("When the answers vary, the wait ends 1 s after the slowest recent one at the earliest")
+    func varyingAnswers() async throws {
+        let harness = try await WaitHarness.start()
+        let core = harness.engine.core
+        let peer = PeerFactory.destination
+        _ = try await harness.sendAnswered(after: 1)
+        _ = try await harness.sendAnswered(after: 3)
+        #expect(await core.relayDelay(for: peer) == 4)
+        // Work for a relay only once the answer is later than that.
+        #expect(await core.relayPreparationLead(for: peer, delay: 4) == 0)
+        let deposits = harness.deposits
+        let id = await harness.send()
+        await harness.pass(3)
+        #expect(await core.preparationTasks[id] == nil)
+        #expect(await core.outbound[id]?.deposits.isEmpty == true)
+        try harness.prove(try #require(harness.copies.last))
+        #expect(await eventually { harness.events.outbound(id).last.map(isDelivered) == true })
+        #expect(harness.deposits == deposits)
+        // The slowest of the last four answers counts, not one before them.
+        for _ in 0 ..< 4 { _ = try await harness.sendAnswered(after: 1) }
         #expect(await core.relayDelay(for: peer) == 3)
+        await harness.finish()
+    }
+
+    @Test("What does not fit one packet goes to a relay after 10 s", arguments: ["photo", "file", "voice", "long text"])
+    func longerWaitOverALink(kind: String) async throws {
+        let harness = try await WaitHarness.start()
+        let bytes = Data(repeating: 7, count: 5_000)
+        let attachments = switch kind {
+        case "photo": LXMFAttachmentFields(image: .init(format: "jpg", data: bytes))
+        case "file": LXMFAttachmentFields(files: [.init(name: "Trail map.bin", data: bytes)])
+        case "voice": LXMFAttachmentFields(audio: .init(mode: LXMFAudioMode.opusOgg, data: bytes))
+        default: LXMFAttachmentFields()
+        }
+        let id = UUID()
+        await harness.engine.send(
+            id: id, to: PeerFactory.destination, content: kind == "long text" ? textOverALink : "", attachments: attachments, directOnly: false,
+            sentAt: harness.clock.now(), retryUntil: nil
+        )
+        let taken = try #require(await harness.seconds { harness.events.outbound(id).contains(where: isStored) })
+        #expect((10 ... 14).contains(taken), "\(taken)")
         await harness.finish()
     }
 
@@ -449,7 +494,7 @@ struct RelaySoonerTests {
     func longMessage() async throws {
         let harness = try await WaitHarness.start()
         let taken = try #require(await harness.secondsToStorage(textOverALink))
-        #expect(taken >= 3 && taken <= 7, "\(taken)")
+        #expect(taken >= 10 && taken <= 14, "\(taken)")
         await harness.clock.pass(60)
         #expect(harness.linksToPeer == 1)
         #expect(harness.deposits == 1)
@@ -479,7 +524,7 @@ struct RelaySoonerTests {
         let wait = try #require(await harness.seconds {
             harness.events.outbound(id).contains(.sendingToRelay(node: WaitHarness.north))
         })
-        #expect(wait >= 2 && wait <= 7, "\(wait)")
+        #expect(wait >= 9 && wait <= 14, "\(wait)")
         await harness.finish()
     }
 
