@@ -45,6 +45,9 @@
   function applyAppearance() {
     root.dataset.theme = theme
     root.dataset.scheme = scheme
+    document.querySelectorAll('[data-first-route]').forEach(a => {
+      a.href = '../radio/index.html?' + new URLSearchParams({device:'duo',screen:a.dataset.firstRoute,theme,scheme})
+    })
     $('[data-radio-send]').href = '../radio-send/index.html?device=duo&screen=draft&theme=' + theme + '&scheme=' + scheme
     document.querySelectorAll('.filters button').forEach(button => {
       const match = button.dataset.theme === theme || button.dataset.scheme === scheme
