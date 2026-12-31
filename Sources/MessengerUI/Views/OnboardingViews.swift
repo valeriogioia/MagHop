@@ -137,6 +137,7 @@ struct OnboardingFlow: View {
             DisplayNameStep(
                 form: $setup.nameForm,
                 actionTitle: "Continue",
+                disclosure: model.ownStatus.setupNote,
                 showsMark: true,
                 status: importedIdentity ? "Identity imported" : restoredStatus,
                 submit: continueFromName
@@ -278,7 +279,11 @@ struct DisplayNameStep: View {
     @Binding var form: SettingsForm
     let actionTitle: LocalizedStringKey
     var title = "Choose your name"
-    var message = "People on the network see this name with your address. You can change it later in Settings."
+    /// The text under the title, on Edit public name.
+    var message: String?
+    /// What becomes public with Continue, in the setup: under the field on iPhone and under the title
+    /// on iPad and Mac, as on their boards. VoiceOver reads it with the field too.
+    var disclosure: String?
     /// Whether the app's mark leads the screen, as at first launch.
     var showsMark = false
     /// The rows under the primary action, if any (Restore from backup and Import identity at
@@ -288,27 +293,39 @@ struct DisplayNameStep: View {
     var status: String?
     let submit: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     /// The title, the name field, and the primary action, enabled for a nonblank trimmed name.
     var body: some View {
         StepScreen(
             title: title,
-            message: message,
+            message: MagHopDevice.isPhone ? message : message ?? disclosure,
             actionTitle: actionTitle,
             actionEnabled: form.displayNameError == nil,
-            leading: showsMark ? .mark : .none,
+            leading: showsMark && !typeSize.isAccessibilitySize ? .mark : .none,
             footer: footer,
             badge: status.map { AnyView(StatusLabel(tone: .good, text: $0)) },
             action: submit
         ) {
-            LabeledInputField(
-                label: "Display name",
-                text: $form.displayName,
-                prompt: "Your name",
-                error: form.trimmedDisplayName.isEmpty ? nil : form.displayNameError
-            )
-            .onSubmit {
-                if form.displayNameError == nil {
-                    submit()
+            VStack(alignment: .leading, spacing: 9) {
+                LabeledInputField(
+                    label: "Display name",
+                    text: $form.displayName,
+                    prompt: "Your name",
+                    error: form.trimmedDisplayName.isEmpty ? nil : form.displayNameError,
+                    hint: disclosure
+                )
+                .onSubmit {
+                    if form.displayNameError == nil {
+                        submit()
+                    }
+                }
+                if let disclosure, MagHopDevice.isPhone {
+                    Text(disclosure)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
                 }
             }
         }

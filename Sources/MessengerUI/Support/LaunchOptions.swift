@@ -93,8 +93,10 @@ import RNSKit
 ///   the current one), `relay-confirm` (Use this relay? for it), `relay-automatic` (Use
 ///   Automatic?), `relay-stop-previous` (Stop checking the previous relay?), `edit-name`,
 ///   `privacy`, `profile`, `profile-crop`, `profile-edit`, `profile-remove`, `profile-privacy`,
-///   `status-edit` and `status-over` (the Personal status editor on a sample note, within and
-///   over the limit),
+///   `status-edit`, `status-clear`, `status-over` and `status-privacy` (the Personal status editor
+///   on a sample note, cleared, over the limit, and with Status privacy open), `status-everyone`,
+///   `status-contacts`, `status-chats`, `status-nobody` and `status-empty` (My profile with a status
+///   for each audience, and without one),
 ///   `new-chat`, `add-contact`, `find-name`, `enter-address`, `review-contact`, the contact card
 ///   `my-card`, `my-card-copied`, `my-card-unnamed`, `my-card-pending`, `my-card-share`, the
 ///   deletion flow `delete-identity` (the alert), `identity-deleted` and `identity-delete-failed`

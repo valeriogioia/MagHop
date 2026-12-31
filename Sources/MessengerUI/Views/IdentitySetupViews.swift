@@ -168,6 +168,7 @@ struct IdentitySetupFlow: View {
             DisplayNameStep(
                 form: $form,
                 actionTitle: "Continue",
+                disclosure: StartingStatus.setupNote,
                 showsMark: true,
                 footer: AnyView(IdentityChoiceRows(
                     restore: { path.append(.file) },

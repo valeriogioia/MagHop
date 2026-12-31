@@ -14,9 +14,15 @@ import RNSKit
 public struct StartingStatus: Sendable {
     /// The text.
     public static let text = "Hello! I’m using MagHop"
-    /// Who may receive it: everyone, once the setup says so (`StatusAudience.offersEveryone`). All
+    /// Who may receive it: everyone, which the setup says (`setupNote`). All
     /// others keep the audience they saved, or that of `OwnPersonalStatus` when they never did.
     public static let audience: StatusAudience = StatusAudience.offersEveryone ? .everyone : .contacts
+    /// What the setup says beside the name of a new identity, before Continue creates it: nothing is
+    /// announced earlier.
+    public static let setupNote = audience == .everyone
+        ? "Your name and status “\(text)” are public on the network. Change both in Settings." : nameNote
+    /// What it says for a restored or imported identity, which starts without a status.
+    public static let nameNote = "Your name is public on the network. Change it in Settings."
     /// Name of the note. It is hidden, so a directory that holds nothing else still counts as new
     /// (`MessengerStore`, `DeviceBackupLocations.holdsEarlierData`).
     static let noteName = ".new-identity"
@@ -55,6 +61,14 @@ public struct StartingStatus: Sendable {
         // When it cannot be written, the note stays for the next launch.
         if (try? store.flush()) != nil { cancel() }
         return true
+    }
+}
+
+extension OwnPersonalStatus {
+    /// What the name step of the setup says is public. An identity that this app created comes back
+    /// here when the setup did not end: then its status is named too.
+    public var setupNote: String {
+        isPublic && text == StartingStatus.text ? StartingStatus.setupNote : StartingStatus.nameNote
     }
 }
 

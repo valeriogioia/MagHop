@@ -117,18 +117,26 @@ extension ButtonStyle where Self == MacPanelButtonStyle {
 /// `chat-backup-confirm` and Profile panels of design/macos/prefs.js): a 404 pt sheet on the
 /// group surface with 21 pt insets, the 18 pt bold title, the content, and the actions on the
 /// trailing edge 20 pt below it.
-struct MacSettingsPanel<Content: View, Actions: View>: View {
+struct MacSettingsPanel<Content: View, Accessory: View, Actions: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
+    /// A text action on the title's line, such as Clear in Personal status.
+    @ViewBuilder let accessory: () -> Accessory
     @ViewBuilder let actions: () -> Actions
 
     /// The title, the content and the actions.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.system(size: 18, weight: .bold))
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 18, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if Accessory.self != EmptyView.self {
+                    Spacer(minLength: 0)
+                    accessory()
+                }
+            }
             content()
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
@@ -139,6 +147,13 @@ struct MacSettingsPanel<Content: View, Actions: View>: View {
         .padding(21)
         .frame(width: 404)
         .background(MagHopSurface.group.ignoresSafeArea())
+    }
+}
+
+extension MacSettingsPanel where Accessory == EmptyView {
+    /// Creates a panel with the title alone on its line.
+    init(title: String, @ViewBuilder content: @escaping () -> Content, @ViewBuilder actions: @escaping () -> Actions) {
+        self.init(title: title, content: content, accessory: { EmptyView() }, actions: actions)
     }
 }
 

@@ -59,7 +59,42 @@ struct StartingStatusTests {
         #expect(StartingStatus.text == "Hello! I\u{2019}m using MagHop" && StartingStatus.text.utf8.count == 25)
         #expect(LXMFPersonalStatus.prepareOwn(StartingStatus.text) == StartingStatus.text)
         // Those without a saved status keep the audience they always had.
-        #expect(StartingStatus.audience == .contacts && OwnPersonalStatus().audience == .contacts)
+        #expect(StartingStatus.audience == .everyone && OwnPersonalStatus().audience == .contacts)
+        #expect(StartingStatus.setupNote
+            == "Your name and status “Hello! I’m using MagHop” are public on the network. Change both in Settings.")
+        #expect(StartingStatus.nameNote == "Your name is public on the network. Change it in Settings.")
+    }
+
+    /// "Choose your name" shows the note while there is no identity; Continue is what creates it.
+    @Test("Before Continue there is neither an identity nor a status; after it the first announce has the status")
+    func nothingBeforeContinue() async throws {
+        let installation = try Installation()
+        #expect(try !installation.keys.hasKey())
+        #expect(!installation.hasNote && !FileManager.default.fileExists(atPath: installation.directory.path))
+        // An app that ends on the page and opens again finds it as it was.
+        #expect(try installation.keys.loadExisting() == nil)
+
+        _ = try installation.keys.createNew(startingStatus: installation.status)
+        let engine = StatusRecordingEngine()
+        let model = MessengerModel(engine: engine, store: try installation.launch())
+        await model.launch()
+        #expect(engine.calls.isEmpty, "without a name and a server nothing starts")
+        // Back at the name step, also after a relaunch, the page still names the status.
+        #expect(model.ownStatus.setupNote == StartingStatus.setupNote)
+
+        let store = try installation.launch()
+        var settings = store.settings
+        settings.displayName = "Maya"
+        settings.endpoint = NodeEndpoint(host: "192.0.2.10", port: 4242)
+        store.updateSettings(settings)
+        let connected = StatusRecordingEngine()
+        let next = MessengerModel(engine: connected, store: store)
+        await next.launch()
+        let told = try #require(connected.calls.firstIndex(of: .announced(.text(StartingStatus.text))))
+        #expect(told < (try #require(connected.calls.firstIndex(of: .start))))
+        // With another status, or a private one, only the name is news there.
+        model.saveOwnStatus(text: StartingStatus.text, audience: .contacts)
+        #expect(model.ownStatus.setupNote == StartingStatus.nameNote)
     }
 
     @Test("A new identity has it from the first launch, as a saved status that the editor opens")
@@ -123,7 +158,11 @@ struct StartingStatusTests {
         let key = IdentityImport(keyStore: imported.keys)
         key.openFile(Identity().privateKey, named: "identity")
         #expect(key.install() != nil)
-        #expect(try imported.model().ownStatus == OwnPersonalStatus())
+        let model = try imported.model()
+        #expect(model.ownStatus == OwnPersonalStatus() && model.ownStatus.setupNote == StartingStatus.nameNote)
+        // The first draft is for contacts, and saving it as it is shares nothing.
+        #expect(model.makeStatusDraft().audience == .contacts && model.makeStatusDraft().text.isEmpty)
+        #expect(model.saveStatusDraft(model.makeStatusDraft()) && model.ownStatus.updatedAt == nil)
 
         let restored = try Installation()
         let restore = IdentityRestore(keyStore: restored.keys)
@@ -131,7 +170,9 @@ struct StartingStatusTests {
         restore.password = BackupFixture.password
         #expect(await restore.unlock())
         #expect(restore.install() != nil)
-        #expect(try restored.model().ownStatus == OwnPersonalStatus())
+        let restoredModel = try restored.model()
+        #expect(restoredModel.ownStatus == OwnPersonalStatus() && restoredModel.ownStatus.setupNote == StartingStatus.nameNote)
+        #expect(restoredModel.makeStatusDraft().audience == .contacts)
     }
 
     /// The files of an identity of 1.1.0: settings, and the bookkeeping of statuses once a contact
@@ -178,7 +219,7 @@ struct StartingStatusTests {
                 try removal.replace(with: Identity(), keeping: model.settings)
             }
             let own = try installation.model().ownStatus
-            #expect(own.text == (isNew ? StartingStatus.text : "") && own.audience == .contacts)
+            #expect(own.text == (isNew ? StartingStatus.text : "") && own.audience == (isNew ? .everyone : .contacts))
         }
     }
 

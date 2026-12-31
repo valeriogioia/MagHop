@@ -2,9 +2,15 @@
 
 ## Unreleased
 
-- A new identity starts with the personal status "Hello! I’m using MagHop". Your contacts who use MagHop
-  see it, and you can change or clear it in **Edit profile**. Nothing changes if you already use MagHop,
-  and an imported or restored identity starts without a status.
+- Your personal status can be public. Choose **Everyone** in **Status privacy**, and anyone on the network
+  can read it, including servers and people without MagHop. A public status isn’t encrypted. **My Contacts**,
+  **Everyone I chat with** and **Nobody** work as before.
+- A new identity starts with the public status "Hello! I’m using MagHop". The setup tells you before you
+  continue, and you can change or clear it in **Edit profile**. If you already use MagHop, your status and
+  who can see it stay as they are. An imported or restored identity starts without a status.
+- **Edit profile** says who can see your status. The editor shows it next to the text, and a new choice
+  applies only when you save, now also in the Settings window on the Mac. When you change or clear a public
+  status, it tells you how long the old one may stay visible.
 - Two people who write to each other for the first time no longer send their personal status twice while
   the first copy is still on its way.
 - When someone shares a personal status publicly and also with you, the newer one shows. Before, the one

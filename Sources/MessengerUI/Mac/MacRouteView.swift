@@ -149,7 +149,11 @@ struct MacRouteView: View {
         case .reportProblem:
             ReportProblemView()
         case .myProfile:
+            #if DEBUG
+            MyProfileView(model: model, open: { path.append($0) }, screenshot: MyProfileView.macScreenshot)
+            #else
             MyProfileView(model: model, open: { path.append($0) }, screenshot: nil)
+            #endif
         case .profilePhotoPrivacy:
             ProfilePhotoPrivacyView(model: model)
         case .appLock:

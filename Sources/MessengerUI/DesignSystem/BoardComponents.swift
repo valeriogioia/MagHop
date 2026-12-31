@@ -120,6 +120,8 @@ struct CardRow: View {
     var tint: Color?
     /// A short value aligned to the trailing edge, such as a time.
     var value: String?
+    /// The symbol before the value in a Mac Settings pane, such as the globe of Everyone.
+    var valueImage: String?
     /// The title color; nil for the primary text color, the accent for an action row.
     var titleTint: Color?
     /// Whether the symbol stays in a Mac Settings pane that drops row symbols, as Show my code
@@ -173,6 +175,12 @@ struct CardRow: View {
             }
             Spacer(minLength: 8)
             if !stacksValue, let value {
+                if let valueImage {
+                    Image(systemName: valueImage)
+                        .font(.system(size: 13))
+                        .foregroundStyle(MagHopThemedStyle.accent)
+                        .accessibilityHidden(true)
+                }
                 Text(value)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)

@@ -97,13 +97,61 @@ struct PersonalStatusPresentationTests {
         var draft = PersonalStatusDraft(OwnPersonalStatus(text: "On a hike", audience: .contacts))
         #expect(draft.hintText == "Up to 50 bytes. Emoji can use several bytes.")
         draft.clear()
-        #expect(draft.hintText == "Save to remove your status for everyone.")
+        #expect(draft.hintText == "Save to clear your status.")
         draft.text = "  "
-        #expect(draft.hintText == "Save to remove your status for everyone.")
+        #expect(draft.hintText == "Save to clear your status." && draft.clearsSaved)
         let empty = PersonalStatusDraft(OwnPersonalStatus())
         #expect(empty.hintText == "Up to 50 bytes. Emoji can use several bytes.")
-        #expect(draft.deliveryNote.hasPrefix("Updates arrive"))
-        draft.audience = .nobody
-        #expect(draft.deliveryNote.hasPrefix("Your note stays on this device."))
+    }
+
+    @Test("The old text is mentioned only while Save would change, clear or restrict a public status")
+    func delay() {
+        let delay = "Your old status may stay visible for up to 24 hours in MagHop and longer in other apps."
+        let saved = PersonalStatusDraft(OwnPersonalStatus(text: "On a hike", audience: .everyone))
+        #expect(saved.delayNote == nil, "unchanged")
+        #expect(saved.saveDescription == "Saves the status and who can see it.")
+        for text in ["Away", "", "  ", String(repeating: "a", count: 51)] {
+            var draft = saved
+            draft.text = text
+            #expect(draft.delayNote == delay)
+            #expect(draft.fieldDescription.contains(delay))
+            #expect(draft.saveDescription == (draft.canSave ? "Saves the status and who can see it. " + delay : "Remove 1 character."))
+            draft.text = saved.text
+            #expect(draft.delayNote == nil, "changed back")
+        }
+        for audience in [StatusAudience.contacts, .chats, .nobody] {
+            var draft = saved
+            draft.audience = audience
+            #expect(draft.delayNote == delay)
+            // A private status, and the first public one.
+            var other = PersonalStatusDraft(OwnPersonalStatus(text: "On a hike", audience: audience))
+            other.text = "Away"
+            #expect(other.delayNote == nil)
+            other.audience = .everyone
+            #expect(other.delayNote == nil)
+        }
+        var first = PersonalStatusDraft(OwnPersonalStatus(text: "", audience: .everyone))
+        first.text = "Away"
+        #expect(first.delayNote == nil)
+    }
+
+    @Test("VoiceOver reads the audience, its meaning and the correction with the field")
+    func fieldDescription() {
+        var draft = PersonalStatusDraft(OwnPersonalStatus(text: "", audience: .everyone))
+        #expect(draft.fieldDescription == "Everyone. Anyone on the network can read this, including servers. "
+            + "Up to 50 bytes. Emoji can use several bytes.")
+        draft.text = String(repeating: "a", count: 53)
+        #expect(draft.fieldDescription.hasSuffix("53 of 50 bytes. Remove 3 characters."))
+    }
+
+    @Test("My profile says who can see the saved status, and an empty one comes first", arguments: [
+        (StatusAudience.everyone, "Anyone on the network can read your status."),
+        (.contacts, "Only your contacts can see your status."),
+        (.chats, "Your status is shared privately with people you chat with."),
+        (.nobody, "Your status stays on this device."),
+    ])
+    func profileFooter(audience: StatusAudience, sentence: String) {
+        #expect(OwnPersonalStatus(text: "Busy", audience: audience).profileFooter == "Your name is public. " + sentence)
+        #expect(OwnPersonalStatus(text: "", audience: audience).profileFooter == "Your name is public. You haven’t set a status.")
     }
 }

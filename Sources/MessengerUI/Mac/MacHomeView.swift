@@ -174,6 +174,12 @@ struct MacHomeView: View {
             state.settingsPane = MacSettingsPane(rawValue: String(screen.dropFirst("mac-settings-".count))) ?? .profile
             openSettings()
         }
+        // `--screen status-…` opens Settings → Profile at a board of Personal status.
+        if options.useMockEngine, let board = ProfileScreenshot(rawValue: options.screen ?? ""), board.savedStatus != nil {
+            MyProfileView.macScreenshot = board
+            state.settingsPane = .profile
+            openSettings()
+        }
         // `--screen privacy-media` and `privacy-media-on` open Settings → Privacy.
         if options.useMockEngine, options.screen?.hasPrefix("privacy-media") == true {
             state.settingsPane = .privacy

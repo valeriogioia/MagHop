@@ -29,12 +29,25 @@ struct PublicStatusModelTests {
 
     // MARK: - Our status
 
-    @Test("The choice is hidden and a new identity starts with My Contacts until the setup says so")
-    func hidden() {
-        #expect(!StatusAudience.offersEveryone)
-        #expect(StatusAudience.choices == [.contacts, .chats, .nobody])
-        #expect(StartingStatus.audience == .contacts)
+    @Test("Everyone comes first, and only a new identity starts with it")
+    func offered() {
+        #expect(StatusAudience.offersEveryone)
+        #expect(StatusAudience.choices == [.everyone, .contacts, .chats, .nobody])
+        #expect(StartingStatus.audience == .everyone)
         #expect(OwnPersonalStatus().audience == .contacts, "for everybody else")
+    }
+
+    @Test("A choice in the editor shares nothing before Save, which commits both together")
+    func choiceWaitsForSave() async throws {
+        let harness = try await Harness()
+        harness.model.saveOwnStatus(text: "At home", audience: .nobody)
+        var draft = harness.model.makeStatusDraft()
+        draft.audience = .everyone
+        #expect(await announced(harness).isEmpty && harness.model.ownStatus.audience == .nobody)
+        draft.text = "Away"
+        #expect(harness.model.saveStatusDraft(draft))
+        #expect(await announced(harness) == [.text("Away")])
+        #expect(harness.model.ownStatus.text == "Away" && harness.model.ownStatus.audience == .everyone)
     }
 
     @Test("Only Everyone with a text is announced")

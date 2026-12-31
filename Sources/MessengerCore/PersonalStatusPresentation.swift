@@ -128,22 +128,74 @@ extension StatusDraftMeasure {
 }
 
 extension PersonalStatusDraft {
-    /// The hint under the editor: the removal notice when Save would clear a saved status, else
-    /// the limit.
+    /// The hint under the editor: that Save clears a saved status, else the limit.
     public var hintText: String {
-        if original.hasText, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Save to remove your status for everyone."
+        clearsSaved ? "Save to clear your status." : "Up to 50 bytes. Emoji can use several bytes."
+    }
+
+    /// Whether Save would clear a saved status.
+    public var clearsSaved: Bool {
+        original.hasText && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// How long the old public status may stay visible, while Save would change, clear or restrict
+    /// it. Nil for an unchanged draft, a first public status and one that was private.
+    public var delayNote: String? {
+        guard original.isPublic, hasChanges else { return nil }
+        return "Your old status may stay visible for up to 24 hours in MagHop and longer in other apps."
+    }
+
+    /// What VoiceOver reads with the text field: who can read the text, then the note about the old
+    /// status, the counter and the correction, as far as they show.
+    public var fieldDescription: String {
+        [audience.title + ". " + audience.summary, hintText, delayNote, measure.counterText, measure.correctionText]
+            .compactMap { $0 }
+            .map { $0.hasSuffix(".") ? $0 : $0 + "." }
+            .joined(separator: " ")
+    }
+
+    /// What VoiceOver reads with Save: why it is off, or what it does and how long the old status may
+    /// stay visible.
+    public var saveDescription: String {
+        guard canSave else { return measure.correctionText ?? "" }
+        return ["Saves the status and who can see it.", delayNote].compactMap { $0 }.joined(separator: " ")
+    }
+}
+
+extension StatusAudience {
+    /// Who can read the text, beside it in the editor.
+    public var summary: String {
+        switch self {
+        case .everyone: return "Anyone on the network can read this, including servers."
+        case .contacts: return "Shared privately with your saved contacts."
+        case .chats: return "Shared privately with people you chat with."
+        case .nobody: return "Your status stays on this device."
         }
-        return "Up to 50 bytes. Emoji can use several bytes."
     }
 
-    /// The note under the audience row.
-    public var deliveryNote: String {
-        audience == .nobody
-            ? "Your note stays on this device. Previous recipients may see the old note until they receive the removal."
-            : "Updates arrive when people connect or check their relay. Your status stays out of public announcements."
+    /// `summary` on the boards of the Mac and iPhone Duo, which say it as My profile does.
+    public var wideSummary: String {
+        self == .everyone ? summary : profileNote
     }
 
-    /// The note shown in every editor state: other LXMF apps never receive a private status.
-    public static let otherAppsNote = "People using other apps can’t see your status."
+    /// Who can see the saved status, in My profile.
+    var profileNote: String {
+        switch self {
+        case .everyone: return "Anyone on the network can read your status."
+        case .contacts: return "Only your contacts can see your status."
+        case .chats: return "Your status is shared privately with people you chat with."
+        case .nobody: return "Your status stays on this device."
+        }
+    }
+
+    /// The note under the choices of Status privacy.
+    public static let encryptionNote = "My Contacts and Everyone I chat with use end-to-end encryption in MagHop."
+}
+
+extension OwnPersonalStatus {
+    /// What is public, under the name and the status in My profile. Without a text it does not matter
+    /// who could see one.
+    public var profileFooter: String {
+        "Your name is public. " + (hasText ? audience.profileNote : "You haven’t set a status.")
+    }
 }

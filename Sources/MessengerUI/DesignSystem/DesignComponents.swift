@@ -135,6 +135,7 @@ struct StepScreen<Content: View>: View {
     var badge: AnyView?
     @ViewBuilder let content: () -> Content
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Creates a step screen.
     init(
@@ -199,6 +200,10 @@ struct StepScreen<Content: View>: View {
                     }
                 }
                 content()
+                if let footer, typeSize.isAccessibilitySize {
+                    // Large rows would leave the page no room above the primary action.
+                    footer
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MagHopStyle.screenInset)
@@ -213,7 +218,7 @@ struct StepScreen<Content: View>: View {
                     MagHopPrimaryButton(title: actionTitle, action: action)
                         .disabled(!actionEnabled)
                 }
-                if let footer {
+                if let footer, !typeSize.isAccessibilitySize {
                     footer
                         .padding(.top, 14)
                 }
@@ -262,6 +267,8 @@ struct LabeledInputField: View {
     var prompt: String = ""
     var kind: FieldKind = .text
     var error: String?
+    /// What VoiceOver reads after the field, such as a note that belongs to it.
+    var hint: String?
     /// Whether the Mac pane's field writes `error` under itself; false where the form writes it
     /// below a narrow field, which only turns red.
     var showsPaneError = true
@@ -314,6 +321,7 @@ struct LabeledInputField: View {
                     .autocorrectionDisabled(kind != .text)
                     .fieldKind(kind)
                     .accessibilityLabel(label)
+                    .accessibilityHint(hint ?? "")
                 if !text.isEmpty {
                     Button {
                         text = ""

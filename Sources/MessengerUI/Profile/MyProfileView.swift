@@ -18,6 +18,33 @@ enum ProfileScreenshot: String {
     case status = "status-edit"
     /// The Personal status editor open on a note over the limit.
     case statusOver = "status-over"
+    /// Status privacy, opened from the editor.
+    case statusPrivacy = "status-privacy"
+    /// The Personal status editor after Clear.
+    case statusClear = "status-clear"
+    /// My profile with a status for everyone.
+    case statusEveryone = "status-everyone"
+    /// My profile with a status for contacts.
+    case statusContacts = "status-contacts"
+    /// My profile with a status for the people of the chats.
+    case statusChats = "status-chats"
+    /// My profile with a status that stays on the device.
+    case statusNobody = "status-nobody"
+    /// My profile without a status.
+    case statusEmpty = "status-empty"
+
+    /// The saved status of the board; nil for the boards of the photo.
+    var savedStatus: OwnPersonalStatus? {
+        switch self {
+        case .crop, .edit, .remove: return nil
+        case .status, .statusPrivacy, .statusClear, .statusEveryone:
+            return OwnPersonalStatus(text: StartingStatus.text, audience: .everyone)
+        case .statusOver, .statusContacts: return OwnPersonalStatus(text: "On a hike 🏔️", audience: .contacts)
+        case .statusChats: return OwnPersonalStatus(text: "On a hike 🏔️", audience: .chats)
+        case .statusNobody: return OwnPersonalStatus(text: "Back Monday", audience: .nobody)
+        case .statusEmpty: return OwnPersonalStatus()
+        }
+    }
 }
 
 /// My profile, from Settings → Edit profile (`mvp-profile-photo-*`, `mvp-profile-edit-*`): the
@@ -30,14 +57,18 @@ enum ProfileScreenshot: String {
 /// Photo; removal asks first. The original in Photos is never changed.
 ///
 /// In the Mac Settings window the pane follows the `profile` board instead: Public name and
-/// Personal status with their values, Sharing with the photo and status audiences as menus, and
-/// Show my code.
+/// Personal status with their values, Sharing with Status privacy, which opens the status editor,
+/// and the photo audience as a menu, and Show my code.
 struct MyProfileView: View {
     @Bindable var model: MessengerModel
     /// Opens a route (Display name, My contact card).
     let open: (MainRoute) -> Void
     /// A state to show at once, for screenshots.
     var screenshot: ProfileScreenshot?
+    #if DEBUG && os(macOS)
+    /// The state that Settings → Profile shows at once on the Mac.
+    static var macScreenshot: ProfileScreenshot?
+    #endif
 
     /// Whether the system photo picker is open.
     @ViewState private var isPicking = false
@@ -55,6 +86,8 @@ struct MyProfileView: View {
     @ViewState private var isPreparing = false
     /// Whether the Personal status editor is open.
     @ViewState private var editsStatus = false
+    /// Whether it opens at Status privacy.
+    @ViewState private var choosesStatusAudience = false
     /// Whether the Mac Public name editor is open.
     @ViewState private var editsName = false
     /// The VoiceOver focus, returned to the photo action after a sheet, a cancel, or a removal.
@@ -114,17 +147,15 @@ struct MyProfileView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    Text(model.ownStatus.profileFooter)
+                        .magHopSettingsNote()
+                        .padding(.top, 4)
                 }
                 .startsBelowFold()
                 section("Privacy") {
                     RowGroup {
                         ProfilePhotoAudienceRow(model: model)
                     }
-                    Text(model.profilePhotoAudience == .nobody
-                        ? "Only you can see your photo on this device. Your public name is still shared."
-                        : "Your display name is public. Your photo is shared privately and stays out of public announcements.")
-                        .magHopSettingsNote()
-                        .padding(.top, 4)
                 }
             }
         }
@@ -165,9 +196,15 @@ struct MyProfileView: View {
             cropView(session)
                 .standsAboveMeasuredFold()
         }
-        .fullScreenCover(isPresented: $editsStatus) {
+        .fullScreenCover(isPresented: showsStatusEditor(isPhone: true)) {
+            // It splits at the fold by itself (`DuoFoldingPage`).
             statusEditor
-                .standsAboveMeasuredFold()
+                .measuresDuoFold()
+                .modifier(TestedDuoPoseFrame())
+        }
+        .sheet(isPresented: showsStatusEditor(isPhone: false)) {
+            // Over the profile, as the panel of the iPad board.
+            statusEditor
         }
         #else
         .sheet(item: $cropping) { session in
@@ -176,7 +213,9 @@ struct MyProfileView: View {
         .sheet(isPresented: $editsStatus) {
             if settingsPane {
                 // The Mac panel titled as on the board, not the iPhone editor.
-                MacPersonalStatusEditor(model: model, text: screenshotStatusText) { editsStatus = false }
+                MacPersonalStatusEditor(model: model, text: screenshotStatusText, choosesAudience: choosesStatusAudience) {
+                    editsStatus = false
+                }
             } else {
                 statusEditor
             }
@@ -298,39 +337,42 @@ struct MyProfileView: View {
                 .accessibilityHint("Edit your public name")
                 Divider().magHopGroupDividerInsets(leading: 16)
                 Button {
+                    choosesStatusAudience = false
                     editsStatus = true
                 } label: {
                     CardRow(
                         systemImage: nil, title: "Personal status", showsChevron: true,
-                        value: status.hasText ? PersonalStatusText.isolate(status.text) : "None"
+                        value: status.hasText ? PersonalStatusText.isolate(status.text) : "Set a status"
                     )
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Edit your personal status")
             }
-            Text("People on the network can see your public name. Your status is shared privately.")
+            Text(status.profileFooter)
                 .magHopSettingsNote()
                 .padding(.top, 4)
         }
         section("Sharing") {
             RowGroup {
+                Button {
+                    // Only the editor's Save shares the text with others.
+                    choosesStatusAudience = true
+                    editsStatus = true
+                } label: {
+                    CardRow(
+                        systemImage: nil, title: "Status privacy", showsChevron: true,
+                        value: status.audience.title, valueImage: status.audience.symbol(.panel)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Who can see your personal status")
+                Divider().magHopGroupDividerInsets(leading: 16)
                 SettingsPickerRow(
                     title: "Profile photo",
                     selection: Binding(get: { model.profilePhotoAudience }, set: { model.setProfilePhotoAudience($0) }),
                     choices: ProfilePhotoAudience.allCases,
                     label: \.title,
                     hint: "Who can see your photo"
-                )
-                Divider().magHopGroupDividerInsets(leading: 16)
-                SettingsPickerRow(
-                    title: "Personal status",
-                    selection: Binding(
-                        get: { model.ownStatus.audience },
-                        set: { model.saveOwnStatus(text: model.ownStatus.text, audience: $0) }
-                    ),
-                    choices: StatusAudience.choices,
-                    label: \.title,
-                    hint: "Who can see your personal status"
                 )
             }
             Text(Self.photoPolicy(model.profilePhotoAudience))
@@ -437,9 +479,16 @@ struct MyProfileView: View {
         }
     }
 
+    #if os(iOS)
+    /// Whether the editor is open in the presentation of iPhone, or in the one of iPad.
+    private func showsStatusEditor(isPhone: Bool) -> Binding<Bool> {
+        Binding(get: { editsStatus && MagHopDevice.isPhone == isPhone }, set: { editsStatus = $0 })
+    }
+    #endif
+
     /// The Personal status editor; Save and Cancel both close it.
     private var statusEditor: some View {
-        PersonalStatusEditor(model: model, text: screenshotStatusText) {
+        PersonalStatusEditor(model: model, text: screenshotStatusText, choosesAudience: choosesStatusAudience) {
             editsStatus = false
         }
     }
@@ -447,7 +496,8 @@ struct MyProfileView: View {
     /// The draft text the editor opens on in a screenshot run; nil opens the saved status.
     private var screenshotStatusText: String? {
         switch screenshot {
-        case .status?: return "On a hike 🏔️"
+        case .status?: return "On vacation until the 10th"
+        case .statusClear?: return ""
         case .statusOver?: return "Taking the river trail. Back at the cabin by 7 🏔️"
         default: return nil
         }
@@ -484,6 +534,11 @@ struct MyProfileView: View {
 
     /// Opens the state asked for a screenshot.
     private func openScreenshot() {
+        #if DEBUG
+        if let status = screenshot?.savedStatus {
+            model.saveOwnStatus(text: status.text, audience: status.audience)
+        }
+        #endif
         switch screenshot {
         case .crop?:
             #if DEBUG
@@ -495,9 +550,12 @@ struct MyProfileView: View {
             isEditing = true
         case .remove?:
             confirmsRemoval = true
-        case .status?, .statusOver?:
+        case .status?, .statusOver?, .statusClear?:
             editsStatus = true
-        case nil:
+        case .statusPrivacy?:
+            choosesStatusAudience = true
+            editsStatus = true
+        case .statusEveryone?, .statusContacts?, .statusChats?, .statusNobody?, .statusEmpty?, nil:
             break
         }
     }

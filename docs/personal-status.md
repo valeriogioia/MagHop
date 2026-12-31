@@ -18,7 +18,10 @@ design boards (`mvp-personal-status`, `mvp-status-limits`, `mvp-status-contacts`
 | Over the limit: keep the draft, disable Save, "Remove N characters" | `draft.canSave`, `draft.measure.charactersToRemove` (whole extended grapheme clusters, emoji included) |
 | Save (text and audience together) | `model.saveStatusDraft(draft)`, false when over the limit; `draft.hasChanges` for the Save state |
 | Cancel | Drop the draft. Nothing changes in the model. |
-| Status privacy: Everyone (hidden, see below), My Contacts (default), Everyone I chat with, Nobody | `draft.audience`, `StatusAudience.choices` with `title` and `explanation` (the board's strings) |
+| Status privacy: Everyone, My Contacts, Everyone I chat with, Nobody | `draft.audience`, `StatusAudience.choices` with `title` and `explanation` (the board's strings). A choice only changes the draft; no other control changes the saved audience |
+| Who can read the draft, beside the text | `draft.audience.summary`, or `wideSummary` on the Mac and iPhone Duo |
+| "Your old status may stay visible…" | `draft.delayNote`: only while Save would change, clear or restrict a public status. VoiceOver reads it with the field (`draft.fieldDescription`) and with Save (`draft.saveDescription`) |
+| Footer of My profile | `model.ownStatus.profileFooter` |
 | Clear from elsewhere | `model.clearOwnStatus()` |
 
 Measuring outside a draft: `model.statusDraftMeasure(_:)` or `StatusDraftMeasure(_:)`. Leave
@@ -30,10 +33,10 @@ expiry.
 ## Everyone
 
 With `StatusAudience.everyone` our announces on the servers carry the text, for anybody on the network,
-and the people in the owner's contacts or chats get it in a message too. `StatusAudience.offersEveryone`
-is off until the setup tells people so before their first announce: the choice is not in `choices`, and a
-new identity starts with My Contacts. Turn it on only together with that screen; nothing else has to
-change. The core works with the audience already, whatever the constant says.
+and the people in the owner's contacts or chats get it in a message too. Only a new identity starts with
+it, after the setup said so (`StartingStatus.setupNote`). Everybody else keeps the audience they had, and
+My Contacts when they never chose one. `StatusAudience.offersEveryone` takes the choice out of `choices`
+and the setup, and new identities start with My Contacts then.
 
 `statuses.json` keeps Everyone as `"audience":"contacts"` with `"isForEveryone":true`. An earlier version
 reads My Contacts, announces nothing and drops the mark with its next save. An audience this version does
@@ -44,6 +47,11 @@ A person we blocked gets no message and shows no status here. What our announces
 reaches everybody.
 
 ## A new identity
+
+**Choose your name** says what becomes public: `StartingStatus.setupNote` with the text of the status, or
+`nameNote` for a restored or imported identity. The identity does not exist before Continue, so nothing can
+be announced earlier. If the app ends before the setup does, the page comes back and names the status again
+(`OwnPersonalStatus.setupNote`).
 
 An identity created in the setup, also after Delete identity, starts with the status of `StartingStatus`
 (`text` and `audience`). It is an ordinary saved status from the first launch on: `model.ownStatus` holds

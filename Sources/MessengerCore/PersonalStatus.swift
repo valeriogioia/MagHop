@@ -33,9 +33,9 @@ public enum StatusAudience: String, CaseIterable, Equatable, Sendable {
     /// Nobody: the note stays on this device.
     case nobody
 
-    /// Whether the app offers Everyone, and a new identity starts with it (`StartingStatus`). Off
-    /// until the setup tells people so before their first announce.
-    public static let offersEveryone = false
+    /// Whether the app offers Everyone, and a new identity starts with it (`StartingStatus`). The
+    /// setup says so before the identity exists (`StartingStatus.setupNote`).
+    public static let offersEveryone = true
 
     /// The choices to show, in their order.
     public static var choices: [StatusAudience] {
@@ -55,7 +55,7 @@ public enum StatusAudience: String, CaseIterable, Equatable, Sendable {
     /// The explanation under the choice.
     public var explanation: String {
         switch self {
-        case .everyone: return "Anyone on the network, even people you’ve never messaged."
+        case .everyone: return "Anyone on the network, including servers and people without MagHop. Your status isn’t encrypted."
         case .contacts: return "People you’ve saved as contacts."
         case .chats: return "People you’ve messaged first or replied to, even if they aren’t saved."
         case .nobody: return "Only you, on this device."
