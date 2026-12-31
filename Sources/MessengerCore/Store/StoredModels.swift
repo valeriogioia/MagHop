@@ -261,6 +261,9 @@ public struct StoredMessage: Codable, Equatable, Identifiable, Sendable {
     /// The user confirmed Send directly for this outbound message: it never goes to a relay,
     /// also after Try again.
     public var sendsDirectly: Bool?
+    /// What the user chose for this outbound message with attachments while our radio was the only way;
+    /// nil before anything was asked. Without the choice of the radio it waits for a server.
+    public var radioChoice: RadioChoice?
     /// The original this message answers, when it is a reply: the reference we sent, or the one
     /// received (resolved within this conversation when shown). Nil for other messages and for
     /// messages of earlier versions.

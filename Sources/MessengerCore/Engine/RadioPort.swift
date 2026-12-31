@@ -117,7 +117,8 @@ final class RadioPort: @unchecked Sendable {
         line.stop()
     }
 
-    /// Takes a packet. While the radio is not on nothing is taken: the engine keeps its messages. Neither
+    /// Takes a packet. While the radio is not on, or on a channel where it only listens, nothing is taken:
+    /// the engine keeps its messages. Neither
     /// is a packet whose airtime is more than its use may ever have (`fits(_:for:)`): it would hold up
     /// all others.
     ///
@@ -126,7 +127,7 @@ final class RadioPort: @unchecked Sendable {
     @discardableResult
     func add(_ packet: Data, for use: RadioBudget.Use, id: UUID = UUID(), delay: TimeInterval = 0) -> Bool {
         queue.sync {
-            guard let airtime = fittingAirtime(packet.count, for: use) else { return false }
+            guard maySend, let airtime = fittingAirtime(packet.count, for: use) else { return false }
             if let dropped = waiting.add(packet, for: use, airtime: airtime, delay: delay, id: id, at: time()) {
                 continuation?.yield(.dropped(dropped.id))
             }
@@ -154,6 +155,19 @@ final class RadioPort: @unchecked Sendable {
         }
     }
 
+    /// Whether the budget has room for `airtime` seconds of one use now, sent in one go.
+    func room(for use: RadioBudget.Use, airtime: TimeInterval) -> RadioBudget.Decision {
+        queue.sync {
+            guard let reading = line.reading else { return .now }
+            let time = time()
+            let decision = store.record.budget.decision(
+                for: use, airtime: airtime, limit: RadioBand.dutyCycle(for: reading.settings), radio: reading.report, at: time
+            )
+            guard case .later(let until?) = decision else { return decision }
+            return .later(now().addingTimeInterval(until.timeIntervalSince(time)))
+        }
+    }
+
     /// Whether a packet waits for airtime, and until when if that is known for it.
     func wait(of id: UUID) -> RadioBudget.Decision {
         queue.sync {
@@ -177,6 +191,11 @@ final class RadioPort: @unchecked Sendable {
     /// The time on the clock that nobody can set.
     private func time() -> Date { store.time(at: now()) }
 
+    /// Whether the radio is on and may send on its channel. Runs on the queue.
+    private var maySend: Bool {
+        line.reading.map { RadioBand.dutyCycle(for: $0.settings) > 0 } ?? false
+    }
+
     /// The airtime of a packet, or nil when it can never go for this use. Runs on the queue.
     private func fittingAirtime(_ length: Int, for use: RadioBudget.Use) -> TimeInterval? {
         guard let reading = line.reading,
@@ -189,7 +208,7 @@ final class RadioPort: @unchecked Sendable {
     private func handOver() {
         timer?.cancel()
         timer = nil
-        guard let reading = line.reading else { return }
+        guard maySend, let reading = line.reading else { return }
         let limit = RadioBand.dutyCycle(for: reading.settings)
         store.settle(at: time())
         while true {

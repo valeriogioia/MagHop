@@ -97,6 +97,8 @@ struct MessageInfoView: View {
 
     /// Whether Delete this message? is open.
     @ViewState private var confirmsDeletion = false
+    /// Send by radio?, asked by Try again.
+    @ViewState private var radioQuestion: RadioFileRequest?
     @Environment(\.dismiss) private var dismiss
 
     /// The screen, refreshed every 30 seconds for "Today" and "Yesterday".
@@ -340,6 +342,7 @@ struct MessageInfoView: View {
                     confirmsDeletion = false
                 }
             }
+            .radioFileAlert($radioQuestion)
             .alert(LocalMessageDeletion.title, isPresented: $confirmsDeletion) {
                 Button("Cancel", role: .cancel) {}
                 Button(LocalMessageDeletion.confirm, role: .destructive) {
@@ -367,6 +370,18 @@ struct MessageInfoView: View {
         }
     }
 
+    /// Try again. A file that would go by our radio asks first; `byRadio` is the answer.
+    private func retry(_ id: UUID, byRadio: Bool? = nil) {
+        if byRadio == nil, let question = model.radioFileQuestion(retrying: id) {
+            radioQuestion = RadioFileRequest(question: question) { retry(id, byRadio: $0) }
+            return
+        }
+        Task {
+            await model.retry(messageID: id, byRadio: byRadio)
+            AccessibilityNotification.Announcement("Trying again.").post()
+        }
+    }
+
     /// Runs an action of the rows at the bottom of Message info.
     private func perform(_ action: MessageAction, on message: StoredMessage) {
         switch action {
@@ -378,10 +393,7 @@ struct MessageInfoView: View {
                 AccessibilityNotification.Announcement("Sending stopped.").post()
             }
         case .tryAgain:
-            Task {
-                await model.retry(messageID: message.id)
-                AccessibilityNotification.Announcement("Trying again.").post()
-            }
+            retry(message.id)
         case .deleteMessage:
             if message.isLocallyDeletable {
                 confirmsDeletion = true

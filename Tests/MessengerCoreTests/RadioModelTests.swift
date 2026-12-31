@@ -338,6 +338,61 @@ struct RadioModelTests {
         bench.finish()
     }
 
+    /// A file asks before it goes by radio, only while no server is connected and only when it can go at
+    /// all. The answer is kept with the message.
+    @Test func asksBeforeFiles() async throws {
+        let bench = Bench()
+        let directory = try TemporaryDirectory()
+        let engine = MockMessengerEngine(ownDestination: Fixture.destination(0x99), maximumContentLength: 200)
+        let store = try MessengerStore(directory: directory.url)
+        store.updateSettings(AppSettings(endpoint: NodeEndpoint(host: "127.0.0.1", port: 4242), displayName: "Me"))
+        let model = MessengerModel(engine: engine, store: store)
+        let radio = bench.model()
+        model.radio = radio
+        await model.launch()
+        /// A draft with a file of `size` bytes.
+        func draft(_ size: Int) -> AttachmentDraft {
+            var draft = AttachmentDraft()
+            draft.addFile(name: "a.bin", data: Data(count: size))
+            return draft
+        }
+        #expect(model.radioFileQuestion(caption: "", draft: draft(2000)) == nil)
+        radio.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        await bench.turnOn(1)
+        #expect(await until { radio.isReady })
+        let question = try #require(model.radioFileQuestion(caption: "", draft: draft(2000)))
+        #expect(question.item == .file && question.hasServer)
+        let size = AttachmentSizeText.amount(model.limitDecision(caption: "", draft: draft(2000)).total)
+        #expect(question.message == "MagHop can’t estimate how long it will take to send this file (\(size)). You can wait up to 24 hours for a server instead.")
+        let large = try #require(model.radioFileQuestion(caption: "", draft: draft(40_000)))
+        #expect(!question.isTooLarge && question.hint == "Radio time unavailable")
+        #expect(large.isTooLarge && large.title == "File too large for radio" && large.hint == "Too large for radio")
+        #expect(large.message == "The transfer would time out while the radio is paused. MagHop can wait up to 24 hours for a server.")
+        let alone = RadioFileQuestion(item: .file, size: 40_000, isTooLarge: true, hasServer: false)
+        #expect(alone.cancelTitle == "Back to draft" && alone.message.hasSuffix("Your draft is saved."))
+        #expect(model.radioFileQuestion(caption: "", draft: AttachmentDraft()) == nil)
+
+        let peer = Fixture.destination(1)
+        for byRadio in [true, false] {
+            #expect(await model.send("", attachments: draft(2000), sendDirectly: false, byRadio: byRadio, to: peer) == .sent)
+            #expect(store.messages(with: peer).last?.radioChoice == RadioChoice(isByRadio: byRadio, settings: byRadio ? Self.settings : nil))
+        }
+        let again = try MessengerStore(directory: directory.url)
+        #expect(again.messages(with: peer).map(\.radioChoice?.isByRadio) == [true, false])
+        // Try again asks again, and the new answer counts.
+        let first = try #require(store.messages(with: peer).first).id
+        #expect(await model.stopSending(messageID: first))
+        let retried = try #require(model.radioFileQuestion(retrying: first))
+        #expect(retried.isRetry && !retried.isTooLarge && retried.size != nil && retried.item == .file)
+        #expect(await model.retry(messageID: first, byRadio: false))
+        #expect(store.messages(with: peer).first?.radioChoice == RadioChoice(isByRadio: false))
+        let old = RadioFileQuestion(item: .file, size: 40_000, isTooLarge: true, hasServer: false, isRetry: true)
+        #expect(old.cancelTitle == "Back to chat" && !old.message.contains("draft"))
+        model.handle(.connection(.connected))
+        #expect(model.radioFileQuestion(caption: "", draft: draft(2000)) == nil)
+        bench.finish()
+    }
+
     /// Discarding the model turns the radio off: the engine of another identity needs it.
     @Test func letsGoOfTheRadio() async {
         let bench = Bench()

@@ -103,6 +103,15 @@ public final class LXMFMessengerEngine: MessengerEngine {
         await core.setKnownContacts(destinations)
     }
 
+    /// Lets a message go by our radio although it carries files, also before it is sent, or no longer.
+    /// Files that the user did not choose the radio for wait for a server.
+    ///
+    /// - Parameter settings: The settings of the radio that the user chose it with, or nil to take the
+    ///   choice back. With slower ones the file waits again.
+    func setRadioChoice(_ settings: RNodeSettings?, for id: UUID) async {
+        await core.setRadioChoice(settings, for: id)
+    }
+
     /// Connects new servers, closes removed ones, and reconnects one whose address changed,
     /// without touching the others.
     public func updateServers(_ servers: [ServerEndpoint]) async {

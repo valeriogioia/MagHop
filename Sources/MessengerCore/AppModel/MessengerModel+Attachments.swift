@@ -194,8 +194,11 @@ extension MessengerModel {
     /// A photo or a video that is still being prepared does not hold it up: the message is
     /// accepted and stored at once, and leaves when it is ready (see
     /// `MessengerModel+Preparation`). Its size is decided then.
+    ///
+    /// - Parameter byRadio: The answer to `radioFileQuestion(caption:draft:)`; nil when nothing was
+    ///   asked. Without a yes our radio does not carry the message.
     @discardableResult
-    public func send(_ text: String, attachments draft: AttachmentDraft, sendDirectly: Bool, to destination: Data) async
+    public func send(_ text: String, attachments draft: AttachmentDraft, sendDirectly: Bool, byRadio: Bool? = nil, to destination: Data) async
         -> AttachmentSendResult {
         var draft = draft
         guard !draft.isEmpty else {
@@ -214,7 +217,7 @@ extension MessengerModel {
         guard !draft.isBlocked else { return .refused }
         let body = caption.isBlank ? "" : text
         guard draft.isReady, !draft.needsPhotoWork(removed: removed), draft.video?.followsMetadata(removed: removed) ?? true else {
-            return sendWhilePreparing(body, attachments: draft, sendDirectly: sendDirectly, to: destination)
+            return sendWhilePreparing(body, attachments: draft, sendDirectly: sendDirectly, byRadio: byRadio, to: destination)
         }
         let decision = limitDecision(caption: body, draft: draft)
         guard !decision.exceedsSendLimit else { return .refused }
@@ -239,7 +242,7 @@ extension MessengerModel {
         }
         let stored = store.addOutbound(
             id: id, to: destination, text: body, at: sentAt, attachments: records, encodedSize: decision.total,
-            sendsDirectly: sendDirectly ? true : nil, reply: reference.reply, requestsReceipt: receiptChoiceOfNewMessages
+            sendsDirectly: sendDirectly ? true : nil, radioChoice: radioChoice(byRadio: byRadio), reply: reference.reply, requestsReceipt: receiptChoiceOfNewMessages
         )
         finishReply(for: destination)
         attachmentDrafts[destination] = nil

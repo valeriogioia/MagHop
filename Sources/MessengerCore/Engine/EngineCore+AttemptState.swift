@@ -13,7 +13,7 @@ extension EngineCore {
         guard running, canWrite || isOnRadio(message.id) else {
             return running && needsServer(message) ? .waitingForServer : .waitingForConnection
         }
-        if let state = airtimeState(of: message.id) { return state }
+        if let state = radioState(of: message.id) { return state }
         switch message.phase {
         case .linking:
             return isOpeningLink(to: message.destination) ? .reachingRecipient : .waitingForLink
