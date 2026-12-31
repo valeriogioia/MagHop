@@ -105,7 +105,10 @@ public final class ActivePeerSearchModel {
 
     /// Whether the servers of the list are connected.
     private var connection: ActivePeerConnection {
-        guard let server else { return ActivePeerConnection(contacts.messenger.connectionPhase) }
+        guard let server else {
+            // A radio that may only receive still hears people.
+            return contacts.messenger.isListeningOnly ? .connected : ActivePeerConnection(contacts.messenger.overallPhase)
+        }
         return ActivePeerConnection(servers.status(of: server))
     }
 
@@ -113,7 +116,7 @@ public final class ActivePeerSearchModel {
     private func rows(now: Date) -> [ActivePeerRow] {
         guard connection == .connected else { return [] }
         let messenger = contacts.messenger
-        let heardOn = server.map { [$0] } ?? servers.connectedServerIDs
+        let heardOn = server.map { [$0] } ?? servers.connectedRoutes
         return contacts.activePeerRows(messenger.activePeers(onAnyOf: heardOn, now: now)) {
             messenger.lastHeard($0, onAnyOf: heardOn)
         }

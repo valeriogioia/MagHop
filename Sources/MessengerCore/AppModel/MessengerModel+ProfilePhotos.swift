@@ -151,6 +151,7 @@ extension MessengerModel {
         savedContactDestinations = destinations
         // A saved contact is never forgotten as a stranger (`pruneStrangers()`).
         store.updateProtectedPeers(destinations.union(blockedDestinations))
+        if radio != nil { Task { await shareKnownContacts() } }
         guard let previous, previous != destinations else { return }
         profileWork.dirtyPeers.formUnion(previous.symmetricDifference(destinations))
         scheduleProfileFlush(after: 0)

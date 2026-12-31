@@ -179,6 +179,8 @@ struct AttachmentTray: View {
     let maximumSize: Int
     /// The size decision for the draft and the caption, which counts once everything is ready.
     let decision: AttachmentLimitDecision
+    /// What the radio means for this draft, when it is the only way.
+    var radioHint: String?
     /// Changes the photo quality (re-encodes off the main thread).
     let setQuality: (PhotoQuality) -> Void
     /// Confirms Send directly?
@@ -275,6 +277,15 @@ struct AttachmentTray: View {
                     .font(.subheadline)
                     .padding(.horizontal, 4)
                     .accessibilityElement(children: .combine)
+                    if let radioHint {
+                        Label {
+                            Text(radioHint).fontWeight(.medium)
+                        } icon: {
+                            Image(systemName: "antenna.radiowaves.left.and.right").foregroundStyle(.tint)
+                        }
+                        .font(.subheadline)
+                        .padding(.horizontal, 4)
+                    }
                     if whole.isReady, decision.showsNotice {
                         LimitNotice(
                             decision: decision,
@@ -671,6 +682,8 @@ struct AttachFlow {
     var isRecording = false
     /// Send directly?
     var directConfirmation: DirectConfirmation?
+    /// Send by radio?, about the draft or about a message that is tried again.
+    var radioQuestion: RadioFileRequest?
     /// The item waiting for Replace photo?, Replace voice note? or Replace video?
     var replacement: ReplacementRequest?
     /// Access the user denied (camera), for Open Settings.

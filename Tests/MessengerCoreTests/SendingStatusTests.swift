@@ -86,6 +86,8 @@ struct DirectAttemptTests {
                     switch state {
                     case .reachingRecipient?: word = "[reaching]"
                     case .waitingForLink?: word = "[waiting for link]"
+                    case .waitingForAirtime?: word = "[waiting for airtime]"
+                    case .waitingForServer?: word = "[waiting for a server]"
                     case .trying?: word = "[trying]"
                     case .scheduled?: word = "[scheduled]"
                     case .waitingForConnection?: word = "[offline]"
@@ -313,6 +315,38 @@ struct SendingReceiptTests {
             #expect(receipt.spokenText == spoken)
             #expect(receipt.note == nil && !receipt.canRetry)
         }
+    }
+
+    @Test("A text that waits for our radio says so, with a time only when it is known")
+    func airtime() {
+        let unknown = Self.receipt(.queued, .waitingForAirtime(until: nil))
+        #expect(unknown.kind == .waitingForAirtime)
+        #expect(unknown.text == "Radio limit reached · Will retry automatically")
+        #expect(unknown.note == nil && !unknown.canRetry)
+        let calendar = Calendar.current
+        let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: Self.now)!
+        let message = StoredMessage(
+            peer: Fixture.destination(1), direction: .outbound, text: "Hi", date: noon.addingTimeInterval(-60), delivery: .queued
+        )
+        for hours in [1.0, 13] {
+            let until = noon.addingTimeInterval(hours * 3600)
+            let time = OutboundRetryText.time(until, now: noon, calendar: calendar, locale: .current)
+            #expect(time.hasPrefix(hours == 1 ? "at " : "tomorrow"))
+            #expect(DeliveryReceipt(message: message, now: noon, attempt: .waitingForAirtime(until: until)).text == "Radio limit reached · Next try \(time)")
+            let info = OutboundMessageInfo(message: message, now: noon, attempt: .waitingForAirtime(until: until))
+            #expect(info.nextAttempt != nil && info.nextAttemptTitle == "Next try" && info.hint == OutboundMessageInfo.airtimeHint)
+        }
+        #expect(OutboundMessageInfo(message: message, now: noon, attempt: .waitingForAirtime(until: nil)).nextAttempt == nil)
+        #expect(Self.receipt(.sent(at: Self.now), .waitingForAirtime(until: nil)).kind == .sent)
+    }
+
+    @Test("A message that cannot go by radio waits for a server")
+    func needsServer() {
+        for state in [DeliveryState.queued, .waitingForPath] {
+            let receipt = Self.receipt(state, .waitingForServer)
+            #expect(receipt.kind == .queued && receipt.text == "Waiting for server" && !receipt.canRetry)
+        }
+        #expect(Self.receipt(.sent(at: Self.now), .waitingForServer).kind == .sent)
     }
 
     @Test("A message that went out or ended keeps its receipt, whatever is tried")

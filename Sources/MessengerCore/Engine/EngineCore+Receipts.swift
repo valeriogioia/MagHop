@@ -104,9 +104,10 @@ extension EngineCore {
         let message = LXMFMessage(
             destinationHash: destination, sourceHash: ownDestination, timestamp: timestamp, content: "", fields: fields
         )
-        let entry = OutboundMessage(
+        var entry = OutboundMessage(
             id: id, destination: Data(destination), message: message, windowStart: now(), deadline: retryUntil
         )
+        entry.radioUse = onceByRadio(id, issuedAt: issuedAt)
         outbound[id] = entry
         outboundOrder.append(id)
         receiptState.receiptIDs.insert(id)

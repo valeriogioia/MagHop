@@ -124,7 +124,16 @@ public final class MessengerModel {
     /// The saved settings.
     public internal(set) var settings: AppSettings
     /// The latest connection state reported by the engine.
-    public private(set) var connection: ConnectionStatus = .disconnected
+    public private(set) var connection: ConnectionStatus = .disconnected {
+        didSet { followServers() }
+    }
+    /// Whether no server was connected for a while, so that our radio stands in for them (see
+    /// `radioDecision(for:)`).
+    public internal(set) var isWithoutServer = false
+    /// Waits before `isWithoutServer`: a short interruption asks nobody anything.
+    @ObservationIgnored var serverGrace: Task<Void, Never>?
+    /// Seconds before `isWithoutServer`.
+    @ObservationIgnored var serverGraceTime = EngineCore.radioServerGrace
     /// Known peers in display order (see `PeerOrdering`).
     public private(set) var peers: [StoredPeer] = []
     /// The position of each destination in `peers`, built on first use after `peers` changes:
@@ -264,6 +273,16 @@ public final class MessengerModel {
     /// The newest inbound-message observation of each loaded conversation (see
     /// `ContactEvidence.lastInbound(in:)`); a missing key is computed on demand.
     @ObservationIgnored private var inboundEvidence: [Data: Date?] = [:]
+
+    /// The radio of this device; nil where none can be used.
+    @ObservationIgnored public var radio: RadioModel? {
+        didSet {
+            radio?.onChoice = { [weak self] in Task { await self?.radioChoiceChanged() } }
+            radioSetup = radio.map(RadioSetupModel.init)
+        }
+    }
+    /// The setup of another radio, or of the first one.
+    @ObservationIgnored public private(set) var radioSetup: RadioSetupModel?
 
     @ObservationIgnored let engine: any MessengerEngine
     @ObservationIgnored let store: MessengerStore
@@ -504,9 +523,9 @@ public final class MessengerModel {
         heardOn[server]?.values.max()
     }
 
-    /// Whether Announce now can be used: some server is connected.
+    /// Whether Announce now can be used: some server is connected, or our radio is on and may send.
     public var canAnnounce: Bool {
-        isEngineRunning && connection == .connected
+        isEngineRunning && (connection == .connected || radio?.canSend == true)
     }
 
     /// How recently a peer must have announced to count as active. It also bounds what
@@ -514,14 +533,14 @@ public final class MessengerModel {
     public static let activePeerWindow: TimeInterval = 30 * 60
 
     /// The entries of `heard` still inside `activePeerWindow` at `now`, for the servers that
-    /// are in `servers`: what a launch restores into `heardOn`.
+    /// are in `servers` and for our radio: what a launch restores into `heardOn`.
     ///
     /// - Parameters:
     ///   - heard: The saved destinations per server (`MessengerStore.heardPeers`).
     ///   - servers: The saved server list; entries of other servers are dropped.
     ///   - now: The end of the active window.
     static func restoredHeard(_ heard: [UUID: [Data: Date]], servers: ServerList, now: Date) -> [UUID: [Data: Date]] {
-        let known = Set(servers.servers.map(\.id))
+        let known = Set(servers.servers.map(\.id) + [RadioModel.route])
         return heard
             .filter { known.contains($0.key) }
             .mapValues { Self.activeEntries($0, now: now) }
@@ -756,6 +775,7 @@ public final class MessengerModel {
         pruneStrangersIfDue()
         expirePreparations()
         resumeInterruptedVideos()
+        restartServerGrace()
         await reconcileReachability()
         guard isEngineRunning, settings.isComplete, settings.connectionEnabled else { return }
         for server in engineServers where connectionPhase(of: server.id) == .localNetworkDenied {
@@ -872,7 +892,14 @@ public final class MessengerModel {
         store.updateSettings(updated)
         saveNow()
 
-        guard updated.connectionEnabled else { return true }
+        guard updated.connectionEnabled else {
+            // Our radio alone tells the new name too.
+            if isEngineRunning, updated.displayName != previous.displayName, let engine = engine as? any DisplayNameUpdating {
+                await engine.setDisplayName(updated.displayName)
+                await engine.announce()
+            }
+            return true
+        }
         if !isEngineRunning {
             await startEngine()
             return true
@@ -1104,11 +1131,17 @@ public final class MessengerModel {
             store.updateSettings(settings)
             saveNow()
         }
-        isEngineRunning = false
         lastConnectionFailure = nil
-        await engine.stop()
-        // Connected again while the engine was stopping: the state is that of the new run.
-        guard !isEngineRunning else { return }
+        if runsWithoutServers, isEngineRunning {
+            // Our radio goes on: only the servers go.
+            await engine.updateServers([])
+            guard !settings.connectionEnabled else { return }
+        } else {
+            isEngineRunning = false
+            await engine.stop()
+            // Connected again while the engine was stopping: the state is that of the new run.
+            guard !isEngineRunning else { return }
+        }
         connection = .disconnected
         serverStatuses = [:]
         finishAllServerRetries()
@@ -1216,16 +1249,17 @@ public final class MessengerModel {
     /// with its original text and send time, goes back to the engine with a new 24-hour window
     /// from now.
     ///
+    /// - Parameter byRadio: The answer to `radioFileQuestion(retrying:)`; nil when nothing was asked.
     /// - Returns: false when the message is unknown or cannot be retried.
     @discardableResult
-    public func retry(messageID: UUID) async -> Bool {
+    public func retry(messageID: UUID, byRadio: Bool? = nil) async -> Bool {
         if let stored = store.outboundMessage(id: messageID), stored.hasAttachments, !canResendAttachments(of: stored) {
             return false
         }
         if let stored = store.outboundMessage(id: messageID), isBlocked(stored.peer) {
             return false
         }
-        guard let message = store.resetForRetry(id: messageID, now: now()) else { return false }
+        guard let message = store.resetForRetry(id: messageID, radioChoice: radioChoice(byRadio: byRadio), now: now()) else { return false }
         saveNow()
         reloadConversation(message.peer)
         outboundTransfers[messageID] = nil
@@ -1236,6 +1270,7 @@ public final class MessengerModel {
         }
         guard isEngineRunning else { return true }
         await prepareReceiptChoice(for: message)
+        await (engine as? LXMFMessengerEngine)?.renewRadioAttempts(of: messageID, to: message.peer)
         // The same message, its attachments and its reply reference.
         await dispatchOutbound(message, resuming: false)
         return true
@@ -1827,23 +1862,43 @@ public final class MessengerModel {
 
     /// Starts the engine when the settings are complete and the user did not disconnect.
     private func startEngineIfReady() async {
-        guard settings.isComplete, settings.connectionEnabled else { return }
+        guard canRunInBackground else { return }
         await startEngine()
+    }
+
+    /// Whether the user disconnected the servers while a radio is in use: the engine then runs for
+    /// the radio alone.
+    var runsWithoutServers: Bool {
+        !settings.connectionEnabled && radio?.isInUse == true
+    }
+
+    /// Starts the engine for a radio that was just chosen, or stops it when the only way into the
+    /// network was forgotten.
+    private func radioChoiceChanged() async {
+        await shareKnownContacts()
+        guard !settings.connectionEnabled else { return }
+        if runsWithoutServers {
+            if !isEngineRunning { await startEngineIfReady() }
+        } else if isEngineRunning {
+            await disconnect()
+        }
     }
 
     /// Starts, or restarts, the engine with the current settings and the known peers.
     private func startEngine() async {
         guard identityDeletion.isIdentityActive else { return }
-        let servers = engineServers
-        noteNewServers(servers)
+        let servers = runsWithoutServers ? [] : engineServers
+        // What is known about the servers stays while they are disconnected.
+        if !runsWithoutServers { noteNewServers(servers) }
         isEngineRunning = true
         // Until the engine reports, the connection is on its way: `sceneDidBecomeActive()` right
         // after `launch()` must not take the stale `.disconnected` for a dead socket and start
         // the engine again, which closed the first connection a few milliseconds after the
         // server accepted it (one "fast flap" of the user's address on a Python backbone).
-        if connection == .disconnected {
+        if connection == .disconnected, !servers.isEmpty {
             connection = .connecting
         }
+        await shareKnownContacts()
         // Downloaded messages stay on the relay until they are written (`confirmStoredInbox`).
         await (engine as? any InboxStorageConfirming)?.requireInboxStorageConfirmation()
         if !isPacingRestored, let engine = engine as? any PacingPersisting {
@@ -2125,9 +2180,9 @@ public final class MessengerModel {
     }
 
     /// Whether the settings are complete and the user did not turn the connection off, so
-    /// background work can connect.
+    /// background work can connect. A chosen radio is a connection too.
     public var canRunInBackground: Bool {
-        settings.isComplete && settings.connectionEnabled
+        settings.isComplete && (settings.connectionEnabled || runsWithoutServers)
     }
 
     /// Whether an outgoing message is being attempted at `now`: while connected, a message
@@ -2177,7 +2232,7 @@ public final class MessengerModel {
         isEngineSuspendedForBackground = false
         guard restart || !isEngineRunning else { return }
         // The previous state may be stale (a socket that died while the app was suspended).
-        connection = .connecting
+        if !runsWithoutServers { connection = .connecting }
         await startEngine()
     }
 
@@ -2281,7 +2336,7 @@ public final class MessengerModel {
         isEngineSuspendedForBackground = false
         guard !isEngineRunning, canRunInBackground else { return }
         // Seen by `sceneDidBecomeActive()`, which then does not start the engine a second time.
-        connection = .connecting
+        if !runsWithoutServers { connection = .connecting }
         await startEngine()
     }
 

@@ -339,6 +339,10 @@ enum MainRoute: Hashable {
     case activityEvent(UInt64, expanded: Bool)
     /// The detail of a saved server, by its stable id.
     case serverDetail(UUID)
+    /// Radio settings, from Connection.
+    case radio
+    /// A step of the setup of a radio, from Connection or Radio settings.
+    case radioSetup(RadioSetupModel.Step)
     /// My profile: the photo, the display name and the photo audience, from the settings.
     case myProfile
     /// Who can see my profile photo, from Privacy or My profile.
@@ -470,7 +474,8 @@ struct HomeView: View {
             try? await Task.sleep(for: .seconds(4))
             mayBecomeDuo = false
         }
-        .onChange(of: model.connectionPhase) { _, phase in
+        .announcesRadioLimit(model)
+        .onChange(of: model.overallPhase) { _, phase in
             announce(phase)
         }
         .onChange(of: model.announcement) { _, announcement in
@@ -495,7 +500,7 @@ struct HomeView: View {
             .standsAboveMeasuredFold()
         } else {
             mainScreens
-            .environment(\.pushRoute, PushRoute(push: push))
+            .environment(\.pushRoute, PushRoute(leavingIn: $path, push: push))
             .environment(\.savedContactReturn, path.contains(.contacts) ? SavedContactReturn(show: showSavedContact) : nil)
             .onAppear {
                 guard path.isEmpty else { return }
@@ -1288,12 +1293,17 @@ struct HomeView: View {
             return FileScreenshot(screen: screen).map { [.chat($0.peer)] } ?? []
         case let screen? where options.useMockEngine && VideoScreenshot(screen: screen) != nil:
             return VideoScreenshot(screen: screen)?.path ?? []
+        case let screen? where options.useMockEngine && RadioSendBoard(screen: screen) != nil:
+            guard let board = RadioSendBoard(screen: screen), board != .connection else { return [.connection] }
+            return [.chat(RadioSendBoard.peer)] + (board.isInfo ? [.messageInfo(RadioSendBoard.peer, nil)] : [])
         #endif
         case "connection", "server-order-connection": return [.connection]
         #if DEBUG
         case let screen? where options.useMockEngine && ActivePeerScreenshot(screen: screen) != nil:
             guard ActivePeerScreenshot(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
+        case let screen? where options.useMockEngine && RadioBoard(screen: screen) != nil:
+            return [.connection] + (RadioBoard(screen: screen)?.routes ?? [])
         case let screen? where options.useMockEngine && PeerSearchBoard(screen: screen) != nil:
             guard PeerSearchBoard(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
@@ -1655,6 +1665,10 @@ struct HomeView: View {
             ServerDetailView(
                 servers: ServersModel(model: model), serverID: id, parent: path.contains(.connection) ? "Connection" : "Servers"
             )
+        case .radio:
+            if let setup = model.radioSetup { RadioSettingsView(setup: setup) }
+        case .radioSetup(let step):
+            if let setup = model.radioSetup { RadioSetupView(setup: setup, step: step) }
         case .offlineDelivery:
             OfflineDeliveryView(model: model, navigation: relayNavigation)
         case .chooseRelay:

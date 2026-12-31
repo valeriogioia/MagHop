@@ -267,6 +267,11 @@ public enum OutboundAttemptState: Equatable, Sendable {
     case scheduled(at: Date)
     /// No server is connected: nothing is tried until one is.
     case waitingForConnection
+    /// The same while our radio is on: this message cannot go by radio.
+    case waitingForServer
+    /// Our radio used up its airtime, and the message goes when it may send again. The time is
+    /// given only when it is known for this message.
+    case waitingForAirtime(until: Date?)
 }
 
 /// Delivery state of a message the app asked the engine to send.
@@ -418,6 +423,7 @@ public enum MessengerEvent: Equatable, Sendable {
     /// also when it was a copy of one already heard through another server. `at` is when the contact
     /// was heard: a copy and a stored announce do not count as heard now (`PeerAnnouncement.heardAt`).
     /// For a propagation node it is always the time of arrival.
+    /// Our own radio has the route `RadioModel.route`.
     case heard(destination: Data, server: UUID, at: Date)
     /// A path to a contact arrived with a stored announce: the answer to a path request, or a copy
     /// that changed the path. It shows a route, not that the contact is there: the `.heard` event

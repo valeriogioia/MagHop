@@ -334,6 +334,8 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         let endpoint = servers.first?.endpoint ?? NodeEndpoint(host: "", port: 0)
         record(.start(endpoint: endpoint, displayName: displayName, knownPeerCount: knownPeers.count))
         guard behavior == .demo else { return }
+        // Started for the radio alone.
+        guard !servers.isEmpty else { return emit(.connection(.disconnected)) }
         let isFirstStart = lock.withLock {
             startCount += 1
             return startCount == 1
@@ -363,7 +365,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
                     reason: "No data from the node for 30 s"
                 )))
             }
-        case .unreachable:
+        case .unreachable, .radioSend:
             later(0.4) { engine in
                 engine.emit(.connection(.waitingToReconnect(
                     retryAt: Date().addingTimeInterval(600),
@@ -390,6 +392,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         lock.withLock { latestServers = servers }
         record(.updateServers(servers))
         guard behavior == .demo else { return }
+        if servers.isEmpty { emit(.connection(.disconnected)) }
         playServerStatuses(servers)
     }
 
@@ -1073,6 +1076,8 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// The usual demo network where the people of the Contacts boards were heard
     /// (`SavedContactBoard`).
     case savedContacts = "saved-contacts"
+    /// No server answers and no message leaves, for the boards about our radio (`RadioSendBoard`).
+    case radioSend = "radio-send"
     /// The usual demo network with a direct link open to Alice (`mvp-contact-links-*`).
     case contactLink = "contact-link"
     /// Alice's conversation of the attachment boards: received photo, file and Codec2 voice
@@ -1112,7 +1117,7 @@ public enum DemoScenario: String, Sendable, CaseIterable {
     /// The reason the first connection fails with, nil for a scenario that connects.
     var firstFailure: String? {
         switch self {
-        case .unreachable: "Connection timed out after 10 seconds"
+        case .unreachable, .radioSend: "Connection timed out after 10 seconds"
         case .localNetworkDenied: "Host unreachable: DNS lookup failed (error -65570)"
         default: nil
         }

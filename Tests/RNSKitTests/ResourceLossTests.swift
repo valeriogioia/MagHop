@@ -113,6 +113,34 @@ struct ResourceLossTests {
     /// A small node that drops what does not fit its buffer of a few kilobytes.
     let smallNode = Route(rtt: 0.3, rate: 150_000, buffer: 5_744, reserve: 2_800, release: 0.02 ... 0.25)
 
+    /// The first request is lost on a slow link. The sender repeats its advertisement, which brings the
+    /// request again long before our own wait ends, but not within a round trip and not once parts came.
+    @Test func repeatsALostFirstRequest() throws {
+        let cipher = try LinkCipher(linkID: Data(repeating: 7, count: 16), derivedKey: Data(repeating: 9, count: 64))
+        let start = Date(timeIntervalSince1970: 1_000)
+        var sender = try ResourceSender(data: resourceBytes("first request", count: 1_500), cipher: cipher, linkRTT: 1.3)
+        _ = sender.advertise(at: start)
+        var receiver = try ResourceReceiver(
+            advertisement: sender.advertisement, cipher: cipher, linkRTT: 1.3, establishmentCost: 300, maximumSize: 10_000, at: start
+        )
+        let first = try #require(receiver.start(at: start).first)
+        #expect(receiver.handleRepeatedAdvertisement(at: start.addingTimeInterval(1)).isEmpty)
+        let repeated = start.addingTimeInterval(8)
+        #expect(try #require(receiver.deadline) > repeated)
+        let packets = receiver.handleRepeatedAdvertisement(at: repeated)
+        #expect(packets.count == 1)
+        let request = try Packet(raw: try #require(packets.first))
+        let plaintext = try #require(cipher.decrypt(request.data))
+        #expect(try plaintext == cipher.decrypt(Packet(raw: first).data))
+        let parts = sender.handleRequest(plaintext: plaintext, packetHash: request.packetHash, at: repeated)
+        #expect(!parts.isEmpty)
+        for part in parts {
+            _ = receiver.receivePart(try Packet(raw: part).data, packetLength: part.count, at: repeated.addingTimeInterval(2))
+        }
+        #expect(receiver.receivedCount > 0)
+        #expect(receiver.handleRepeatedAdvertisement(at: repeated.addingTimeInterval(20)).isEmpty)
+    }
+
     @Test("Behind a node with a small buffer the window settles below what it holds, and few parts are lost",
           arguments: [500, 1_064])
     func smallBuffer(mtu: Int) throws {
@@ -166,6 +194,47 @@ struct ResourceLossTests {
             #expect(outcome.sentShare < 1.005, "\(outcome.losses) repeats, seed \(seed)")
             #expect(outcome.losses <= 1)
         }
+    }
+
+    /// Four long parts by radio. One in the middle is lost: the last one shows it after a round trip. The
+    /// last one is lost: the sender asks for the proof, which brings the request before our own wait ends.
+    @Test(arguments: [1, 3]) func noticesALossByRadioSoon(lost: Int) throws {
+        let cipher = try LinkCipher(linkID: Data(repeating: 7, count: 16), derivedKey: Data(repeating: 9, count: 64))
+        let start = Date(timeIntervalSince1970: 1_000)
+        var sender = try ResourceSender(data: resourceBytes("by radio", count: 1_800), cipher: cipher, linkRTT: 4)
+        _ = sender.advertise(at: start)
+        var receiver = try ResourceReceiver(
+            advertisement: sender.advertisement, cipher: cipher, linkRTT: 4, establishmentCost: 300, maximumSize: 10_000, at: start
+        )
+        let request = try Packet(raw: try #require(receiver.start(at: start).first))
+        let parts = sender.handleRequest(
+            plaintext: try #require(cipher.decrypt(request.data)), packetHash: request.packetHash, at: start
+        )
+        #expect(parts.count == 4)
+        var now = start.addingTimeInterval(2)
+        for (index, part) in parts.enumerated() {
+            now += 5
+            guard index != lost else { continue }
+            _ = receiver.receivePart(try Packet(raw: part).data, packetLength: part.count, at: now)
+            #expect(receiver.handleProofQuery(at: now.addingTimeInterval(3)).isEmpty, "parts still come")
+        }
+        let wait = try #require(receiver.deadline).timeIntervalSince(now)
+        var packets: [Data]
+        if lost == 3 {
+            #expect(wait > 20)
+            packets = receiver.handleProofQuery(at: now.addingTimeInterval(15))
+            #expect(receiver.handleProofQuery(at: now.addingTimeInterval(16)).isEmpty, "once in a round trip")
+        } else {
+            #expect(wait >= 4 && wait <= 10, "\(wait) s")
+            packets = receiver.tick(at: now.addingTimeInterval(wait)).packets
+        }
+        let again = try Packet(raw: try #require(packets.first))
+        let missing = sender.handleRequest(
+            plaintext: try #require(cipher.decrypt(again.data)), packetHash: again.packetHash, at: now.addingTimeInterval(20)
+        )
+        #expect(missing == [parts[lost]])
+        packets = receiver.receivePart(try Packet(raw: missing[0]).data, packetLength: 0, at: now.addingTimeInterval(25)).packets
+        #expect(receiver.state == .complete && packets.count == 1)
     }
 
     @Test("A pause taken for a loss is taken back, and the next one as long is waited out")

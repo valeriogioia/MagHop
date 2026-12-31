@@ -68,7 +68,7 @@ extension EngineCore {
     /// messages, and the fallback text for reactions.
     func sendHiddenMessage(
         id: UUID, to destination: Data, fields: [MsgPackPair]?, prefix: String, logName: String, issuedAt: Date, retryUntil: Date,
-        content: String = ""
+        content: String = "", radioUse: RadioUse = .never
     ) {
         guard outbound[id] == nil else {
             log("\(prefix) \(id) is already being sent; ignored")
@@ -92,9 +92,10 @@ extension EngineCore {
         let message = LXMFMessage(
             destinationHash: destination, sourceHash: ownDestination, timestamp: timestamp, content: content, fields: fields
         )
-        let entry = OutboundMessage(
+        var entry = OutboundMessage(
             id: id, destination: Data(destination), message: message, windowStart: now(), deadline: retryUntil
         )
+        entry.radioUse = radioUse
         outbound[id] = entry
         outboundOrder.append(id)
         log("\(prefix) \(id) queued for \(destination.hex): \(logName), trying until \(clock.string(from: retryUntil))")

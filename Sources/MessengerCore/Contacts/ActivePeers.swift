@@ -414,7 +414,7 @@ public final class ActivePeerActionsModel {
     public var lastHeard: Date? {
         guard let shown else { return nil }
         let messenger = contacts.messenger
-        let servers = server.map { [$0] } ?? messenger.settings.servers.servers.map(\.id)
+        let servers = server.map { [$0] } ?? messenger.settings.servers.servers.map(\.id) + [RadioModel.route]
         return [shown.lastHeard, messenger.lastHeard(shown.destination, onAnyOf: servers)].compactMap { $0 }.max()
     }
 
@@ -425,9 +425,9 @@ public final class ActivePeerActionsModel {
         return contacts.messenger.personalStatus(for: shown.destination, at: date)
     }
 
-    /// Whether a message would wait, because no server is connected.
+    /// Whether a message would wait, because no server and no radio is connected.
     public var waitsForConnection: Bool {
-        state != .blocked && contacts.messenger.connectionPhase != .connected
+        state != .blocked && contacts.messenger.overallPhase != .connected
     }
 
     /// Whether Save contact is on: the name can be seen.

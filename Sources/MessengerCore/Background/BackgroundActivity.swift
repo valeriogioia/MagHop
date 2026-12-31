@@ -224,7 +224,7 @@ public final class BackgroundActivityPolicy {
             observeForLock(id, status: status, counts: isConnected && counts?(event) ?? true)
         case .outboundSchedule(let id, let state):
             switch state {
-            case .waitingForLink, .scheduled, .waitingForConnection, nil:
+            case .waitingForLink, .scheduled, .waitingForConnection, .waitingForServer, .waitingForAirtime, nil:
                 finish(.send(id))
             case .reachingRecipient, .trying:
                 break

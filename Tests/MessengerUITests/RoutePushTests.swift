@@ -58,6 +58,21 @@ struct RoutePushTests {
         #expect(path == [.connection, .contact(maya, offersMessage: true), .deliveryPath(maya)])
     }
 
+    /// A radio that is on closes its setup and its settings in one step, back to Connection.
+    @MainActor
+    @Test func leavesTheRadioSetup() {
+        var path: [MainRoute] = [
+            .settings, .connection, .radio, .radioSetup(.method), .radioSetup(.wifi), .radioSetup(.settings), .radioSetup(.review),
+        ]
+        let pushRoute = PushRoute(on: Binding(get: { path }, set: { path = $0 }))
+        pushRoute.leave { [.radioSetup(.review), .radioSetup(.settings)].contains($0) }
+        #expect(path.last == .radioSetup(.wifi))
+        pushRoute.leave { $0.isRadio }
+        #expect(path == [.settings, .connection])
+        pushRoute.leave { $0.isRadio }
+        #expect(path == [.settings, .connection])
+    }
+
     /// The details of an active peer stay over Connection, and not beside a chat, in every
     /// layout and while iPhone Duo opens and closes.
     @Test func peerDetailsStayOverConnection() {

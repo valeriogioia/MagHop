@@ -178,7 +178,7 @@ extension MessengerModel {
     /// control (see `ChatsSyncStatus`).
     public func chatsSyncStatus(now: Date) -> ChatsSyncStatus {
         ChatsSyncStatus.make(
-            transport: connectionPhase.summary, usesRelays: chatsSyncUsesRelays, check: inboxSync,
+            transport: overallSummary, usesRelays: chatsSyncUsesRelays, check: inboxSync,
             isStale: inboxSyncLostTransport, manual: manualInboxCheck, lastSuccess: lastInboxSyncAt, now: now
         )
     }

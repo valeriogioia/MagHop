@@ -120,7 +120,8 @@ struct MacHomeView: View {
             model.clearRequestedConversation()
             select(destination)
         }
-        .onChange(of: model.connectionPhase) { _, phase in
+        .announcesRadioLimit(model)
+        .onChange(of: model.overallPhase) { _, phase in
             let previous = announcedPhase
             announcedPhase = phase
             if let text = phase.announcement(from: previous) {
@@ -210,6 +211,17 @@ struct MacHomeView: View {
                 sheet = .connection
             }
         }
+        // `--screen radio-*`: Connection, or Radio settings, in Settings.
+        if options.useMockEngine, let board = RadioBoard(screen: options.screen) {
+            state.settingsPane = .connection
+            openSettings()
+            if !board.routes.isEmpty {
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    state.settingsPathRequest = board.routes
+                }
+            }
+        }
         // `--screen peers-*`: a server's details, or Connection, in Settings.
         if options.useMockEngine, let screenshot = ActivePeerScreenshot(screen: options.screen) {
             state.settingsPane = .connection
@@ -277,6 +289,9 @@ struct MacHomeView: View {
         }
         if options.useMockEngine, VideoScreenshot(screen: options.screen) != nil {
             return DemoVideos.maya
+        }
+        if options.useMockEngine, let board = RadioSendBoard(screen: options.screen), board != .connection {
+            return RadioSendBoard.peer
         }
         #endif
         if !options.resetData, let destination = Data(hex: savedConversation), destination.count == 16 {

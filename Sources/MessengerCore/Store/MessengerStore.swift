@@ -425,7 +425,7 @@ public final class MessengerStore {
     @discardableResult
     public func addOutbound(
         id: UUID, to destination: Data, text: String, at date: Date, attachments: [StoredAttachment]? = nil,
-        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, reply: OutgoingReply? = nil, preparation: PendingPreparation? = nil,
+        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, radioChoice: RadioChoice? = nil, reply: OutgoingReply? = nil, preparation: PendingPreparation? = nil,
         sharedContact: SharedContact? = nil, requestsReceipt: Bool? = nil
     ) -> StoredMessage {
         let date = date.asStored
@@ -442,6 +442,7 @@ public final class MessengerStore {
         message.attachments = attachments
         message.encodedSize = encodedSize
         message.sendsDirectly = sendsDirectly
+        message.radioChoice = radioChoice
         message.preparation = preparation
         message.requestsReceipt = requestsReceipt
         message.reply = reply.map { StoredReply(messageHash: $0.messageHash, quote: $0.quote) }
@@ -531,13 +532,14 @@ public final class MessengerStore {
 
     /// Puts a message that failed, expired, or was stopped back in the queued state with a new
     /// retry window of `StoredMessage.retryWindow` from `now`, before the app hands it to the
-    /// engine again. It keeps its id, text, and original send time. Returns the message, or nil
-    /// when it cannot be retried.
+    /// engine again. It keeps its id, text, and original send time. `radioChoice` replaces the
+    /// one for our radio: a new window asks again. Returns the message, or nil when it cannot be retried.
     @discardableResult
-    public func resetForRetry(id: UUID, now: Date) -> StoredMessage? {
+    public func resetForRetry(id: UUID, radioChoice: RadioChoice? = nil, now: Date) -> StoredMessage? {
         mutateOutbound(id) { message in
             guard message.delivery?.isRetryable == true else { return false }
             message.delivery = .queued
+            message.radioChoice = radioChoice
             message.preparation?.problem = nil
             message.preparation?.problemItem = nil
             message.retryStartedAt = now
@@ -772,7 +774,7 @@ public final class MessengerStore {
                 }
                 guard now < message.retryDeadline else {
                     var expired = message
-                    expired.delivery = .failed(reason: message.preparation?.expiryReason ?? Self.expiryReason(for: delivery))
+                    expired.delivery = .failed(reason: message.preparation?.expiryReason ?? Self.expiryReason(for: delivery, radioChoice: message.radioChoice))
                     expired.preparation?.directChoice = nil
                     changed = true
                     return expired
@@ -788,9 +790,12 @@ public final class MessengerStore {
         return pending.sorted { $0.date < $1.date }
     }
 
-    /// The reason of a message whose 24-hour window ended in `state`.
-    public static func expiryReason(for state: DeliveryState) -> String {
+    /// The reason of a message whose 24-hour window ended in `state`. One that the user kept for a
+    /// server never found a way to one.
+    public static func expiryReason(for state: DeliveryState, radioChoice: RadioChoice? = nil) -> String {
         switch state {
+        case .queued where radioChoice?.isByRadio == false, .waitingForPath where radioChoice?.isByRadio == false:
+            return "No server route within 24 hours"
         case .waitingForPath: return "No path to the recipient after 24 hours"
         case .retrying(.noRelay): return "No relay was available within 24 hours"
         case .retrying(.declined): return "No relay accepted the message within 24 hours"

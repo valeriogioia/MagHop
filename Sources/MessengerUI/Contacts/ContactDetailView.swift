@@ -356,7 +356,7 @@ struct ContactDetailView: View {
                                 .buttonStyle(ActivePeerCommandStyle(isMain: false))
                         } else {
                             messageButton
-                            if model.connectionPhase != .connected {
+                            if model.overallPhase != .connected {
                                 Label(ActivePeerText.waiting, systemImage: "clock")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)

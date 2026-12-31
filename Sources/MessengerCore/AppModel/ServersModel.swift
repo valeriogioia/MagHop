@@ -256,13 +256,18 @@ public final class ServersModel {
         servers.map(\.id).filter { status(of: $0).isConnected }
     }
 
-    /// The active peers of every connected server, each peer once, most recent first: the
+    /// The connected servers, and our radio while it is on: where the active peers were heard.
+    public var connectedRoutes: [UUID] {
+        connectedServerIDs + (model.radio?.isReady == true ? [RadioModel.route] : [])
+    }
+
+    /// The active peers of every connected server and of our radio, each peer once, most recent first: the
     /// union of the sets the server rows count (`activePeers(on:now:)`). The Connection
     /// summary counts these and its "Active peers" section lists them.
     ///
     /// - Parameter now: The end of the active window.
     public func activePeers(now: Date) -> [StoredPeer] {
-        model.activePeers(onAnyOf: connectedServerIDs, now: now)
+        model.activePeers(onAnyOf: connectedRoutes, now: now)
     }
 
     /// When an announce of `destination` was last heard through a connected server while the
@@ -270,7 +275,7 @@ public final class ServersModel {
     ///
     /// - Parameter destination: The peer's destination hash.
     public func lastHeard(_ destination: Data) -> Date? {
-        model.lastHeard(destination, onAnyOf: connectedServerIDs)
+        model.lastHeard(destination, onAnyOf: connectedRoutes)
     }
 
     /// When an announce was last heard through this server while the app runs, if one was.

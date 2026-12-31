@@ -64,7 +64,7 @@ struct ChatsConnectionButton: View {
             Button(action: openConnection) {
                 HStack(spacing: isDuo ? 7 : 6) {
                     Circle()
-                        .fill(Self.tone(of: model.connectionPhase.summary).color)
+                        .fill(Self.tone(of: model.overallSummary).color)
                         .frame(width: isDuo ? 9 : 7, height: isDuo ? 9 : 7)
                     // The refresh button of the inner display of iPhone Duo shows the ring.
                     let progress = (isDuo && !isDuoCover) || windowLayout?.isSplit == true ? nil : status.progress
@@ -135,7 +135,7 @@ struct ChatsConnectionButton: View {
         switch summary {
         case .connected: .good
         case .reconnecting: .warning
-        case .disconnected: .neutral
+        case .disconnected, .listenOnly: .neutral
         }
     }
 }

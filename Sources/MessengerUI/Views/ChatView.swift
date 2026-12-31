@@ -64,6 +64,8 @@ struct ChatView: View {
     @ViewState private var knownDeliveries: [UUID: DeliveryState] = [:]
     /// Whether the conversation is the screen on top, so delivery changes are announced.
     @ViewState private var isOnScreen = false
+    /// The messages whose question about our radio was shown while this chat is open.
+    @ViewState private var radioAsked: Set<UUID> = []
     /// Whether the conversation was closed because a sheet covers it, on iPhone Duo.
     @ViewState private var isClosedBehindSheet = false
     @Environment(\.isConversationCovered) private var isCovered
@@ -571,6 +573,8 @@ struct ChatView: View {
                 send(sendDirectly: true)
             }
         }
+        .radioFileAlert($attach.radioQuestion)
+        .onChange(of: model.radioDecision(in: destination)?.id, initial: true) { askAboutRadio() }
         .onChange(of: attachments) { _, updated in
             endReveal()
             model.setAttachmentDraft(updated, for: destination)
@@ -926,6 +930,17 @@ struct ChatView: View {
 
     /// Opens the confirmation or the report step of a screenshot (`--screen safety-…`).
     private func openScreenshotState() async {
+        #if DEBUG
+        if RadioSendScreenshot.requested?.pressesSend == true {
+            // `--screen radio-send-question`: Send is pressed once the radio is the only way.
+            RadioSendScreenshot.requested = nil
+            for _ in 0 ..< 60 where model.radioFileQuestion(caption: draft, draft: wholeDraft) == nil {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            send(sendDirectly: false)
+            return
+        }
+        #endif
         guard let screenshot = safetyScreenshot else { return }
         if let request = screenshot.chatRequest {
             try? await Task.sleep(nanoseconds: 900_000_000)
@@ -941,6 +956,7 @@ struct ChatView: View {
     private func comeOnScreen(_ messages: [StoredMessage]) {
         isOnScreen = true
         isClosedBehindSheet = false
+        askAboutRadio()
         if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
             // A search result: messages skipped over stay unread until the end is reached.
             model.openConversation(with: destination, at: focusMessageID)
@@ -1064,10 +1080,15 @@ struct ChatView: View {
     }
 
     /// Sends a failed, expired, or stopped message again with a new 24-hour window (Try again
-    /// under the bubble or in its menu).
-    private func retry(_ id: UUID) {
+    /// under the bubble or in its menu). A file that would go by our radio asks again first; `byRadio`
+    /// is the answer.
+    private func retry(_ id: UUID, byRadio: Bool? = nil) {
+        if byRadio == nil, let question = model.radioFileQuestion(retrying: id) {
+            attach.radioQuestion = RadioFileRequest(question: question) { retry(id, byRadio: $0) }
+            return
+        }
         Task {
-            if await model.retry(messageID: id) {
+            if await model.retry(messageID: id, byRadio: byRadio) {
                 AccessibilityNotification.Announcement("Trying again.").post()
             }
         }
@@ -1149,6 +1170,8 @@ struct ChatView: View {
             editMessage: { editMessage(message.id) },
             editDraft: { editDraft(message.id) },
             sendDirectly: { sendDirectly(message.id) },
+            radioDecision: model.radioDecision(for: message),
+            reviewRadio: { reviewRadio(message.id) },
             unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
             reportMessage: message.direction == .inbound
                 ? { reportStart = ReportStart(destination: destination, message: message.id) } : nil,
@@ -1261,6 +1284,7 @@ struct ChatView: View {
                         video: whole.video.map { ($0, videoActions) },
                         maximumSize: model.maximumMessageSize,
                         decision: model.limitDecision(caption: caption, draft: whole),
+                        radioHint: model.radioFileQuestion(caption: caption, draft: whole)?.hint,
                         setQuality: setPhotoQuality,
                         sendDirectly: { send(sendDirectly: false, confirmFirst: true) }
                     )
@@ -1380,6 +1404,30 @@ struct ChatView: View {
         }
     }
 
+    /// Asks about the first message here that waits for the decision about our radio, once while the
+    /// chat is open, and takes the question back when it has an answer: a server is there again.
+    private func askAboutRadio() {
+        let pending = model.radioDecision(in: destination)
+        #if DEBUG
+        // `--screen radio-send-review`: the question was closed before.
+        if RadioSendScreenshot.requested?.keepsQuestionClosed == true, let id = pending?.id { radioAsked.insert(id) }
+        #endif
+        if let asked = attach.radioQuestion?.messageID, asked != pending?.id { attach.radioQuestion = nil }
+        guard isOnScreen, let id = pending?.id, !radioAsked.contains(id) else { return }
+        reviewRadio(id)
+    }
+
+    /// Shows the question about a message and our radio (also Review below the message). Cancel returns
+    /// the message to the composer.
+    private func reviewRadio(_ id: UUID) {
+        guard attach.radioQuestion == nil, let message = model.messages(with: destination).first(where: { $0.id == id }),
+              let question = model.radioDecision(for: message) else { return }
+        radioAsked.insert(id)
+        attach.radioQuestion = RadioFileRequest(question: question, messageID: id, cancel: { editDraft(id) }) { byRadio in
+            Task { await model.decideAboutRadio(messageID: id, byRadio: byRadio) }
+        }
+    }
+
     /// Edit message: the failed message's caption and attachments return to the composer.
     private func editMessage(_ id: UUID) {
         guard model.editMessage(messageID: id) else { return }
@@ -1390,8 +1438,9 @@ struct ChatView: View {
 
     /// Sends the draft with its attachments, also while its photo or video is still being
     /// prepared. A message no known relay limit allows for asks Send directly? first, once its size
-    /// is known; `sendDirectly` is the confirmed choice.
-    private func send(sendDirectly: Bool, confirmFirst: Bool = false) {
+    /// is known; `sendDirectly` is the confirmed choice. With our radio as the only way it then asks
+    /// Send by radio?, whose answer is `byRadio`.
+    private func send(sendDirectly: Bool, confirmFirst: Bool = false, byRadio: Bool? = nil) {
         let pending = wholeDraft
         guard !pending.isEmpty else {
             send()
@@ -1409,11 +1458,15 @@ struct ChatView: View {
                 return
             }
         }
+        if byRadio == nil, let question = model.radioFileQuestion(caption: draft, draft: pending) {
+            attach.radioQuestion = RadioFileRequest(question: question) { send(sendDirectly: sendDirectly, byRadio: $0) }
+            return
+        }
         let text = draft
         isHandingOver = true
         Task {
             defer { isHandingOver = false }
-            switch await model.send(text, attachments: pending, sendDirectly: sendDirectly, to: destination) {
+            switch await model.send(text, attachments: pending, sendDirectly: sendDirectly, byRadio: byRadio, to: destination) {
             case .sent:
                 // A fresh recording with a long opening silence counts toward the suggestion.
                 VoiceNotePreferences.shared.noteAcceptedSend(pending.voice)
@@ -2696,6 +2749,10 @@ struct MessageRow: View {
     var editDraft: (() -> Void)?
     /// Send directly, on a message that asks for it.
     var sendDirectly: (() -> Void)?
+    /// What has to be decided before our message goes by our radio.
+    var radioDecision: RadioFileQuestion?
+    /// Review, on a message that waits for that decision.
+    var reviewRadio: (() -> Void)?
     /// Whether "Unread at open" follows the time: a captured row of interleaved relay history.
     var unreadAtOpen = false
     /// Report message, for a received message (RM-064); nil hides it.
@@ -3283,7 +3340,7 @@ struct MessageRow: View {
         guard message.direction == .outbound else { return nil }
         return DeliveryReceipt(
             message: message, recipientName: recipientName, now: now, chosenRelayName: model?.chosenRelayName, transfer: transfer,
-            attempt: attempt
+            attempt: attempt, radioDecision: radioDecision
         )
     }
 
@@ -3403,6 +3460,9 @@ struct MessageRow: View {
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             if receipt?.kind == .directChoice {
                 directChoice
+            } else if receipt?.kind == .radioChoice, let reviewRadio {
+                recoveryButton(Self.reviewTitle, action: reviewRadio)
+                    .accessibilityHint("Shows how this message can be sent")
             } else if receipt?.canRetry == true || offersEditDraft, retry != nil || delete != nil {
                 recoveryActions
             } else {
@@ -3443,6 +3503,9 @@ struct MessageRow: View {
             }
         }
     }
+
+    /// "Review", below a message that waits for the decision about our radio, and for VoiceOver.
+    private static let reviewTitle = "Review"
 
     /// "Edit draft", below the bubble, in the menu and for VoiceOver.
     private static let editDraftTitle = "Edit draft"
@@ -4092,6 +4155,9 @@ struct MessageRow: View {
         if receipt?.kind == .directChoice, let sendDirectly {
             Button("Send directly", action: sendDirectly)
         }
+        if receipt?.kind == .radioChoice, let reviewRadio {
+            Button(Self.reviewTitle, action: reviewRadio)
+        }
         ForEach(actions, id: \.self) { action in
             Button(action.title) { perform(action) }
         }
@@ -4119,7 +4185,7 @@ struct MessageRow: View {
     /// The symbol of a receipt.
     static func symbol(for kind: DeliveryReceipt.Kind) -> String {
         switch kind {
-        case .queued: "clock"
+        case .queued, .waitingForAirtime: "clock"
         case .reaching: "antenna.radiowaves.left.and.right"
         case .waitingForPath, .waitingForLink: "hourglass"
         case .sending: "arrow.up.circle"
@@ -4132,7 +4198,7 @@ struct MessageRow: View {
         case .unconfirmed: "clock"
         case .retrying: "clock"
         case .stopped: "stop.circle"
-        case .preparingMedia, .directChoice: "clock"
+        case .preparingMedia, .directChoice, .radioChoice: "clock"
         }
     }
 }
@@ -4205,6 +4271,7 @@ extension MessageRow: Equatable {
                 && lhs.model === rhs.model
                 && lhs.transfer == rhs.transfer
                 && lhs.attempt == rhs.attempt
+                && lhs.radioDecision == rhs.radioDecision
                 && lhs.unreadAtOpen == rhs.unreadAtOpen
                 && (lhs.reportMessage == nil) == (rhs.reportMessage == nil)
                 && lhs.deliveredLater == rhs.deliveredLater
