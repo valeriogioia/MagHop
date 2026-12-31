@@ -153,6 +153,13 @@ struct SettingsView: View {
             }
             .id(Self.identitySectionID)
 
+            #if DEBUG
+            // Not on the boards, so not in the mock runs that are compared with them.
+            if !MessengerLaunchOptions.current.useMockEngine {
+                section("Development") { RadioTrialRow() }
+            }
+            #endif
+
             if showsAppearance {
                 MagHopAppearancePicker(showsSample: false)
                     .startsBelowFold()

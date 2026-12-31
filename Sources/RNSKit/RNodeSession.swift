@@ -134,6 +134,12 @@ public struct RNodeSession: Sendable {
         public let rssi: Int?
         /// Signal to noise ratio in dB.
         public let snr: Double?
+
+        /// Creates a reception.
+        public init(rssi: Int?, snr: Double?) {
+            self.rssi = rssi
+            self.snr = snr
+        }
     }
 
     /// Something the caller should know.
