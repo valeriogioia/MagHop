@@ -740,6 +740,10 @@ public struct RNodeSession: Sendable {
 
     // MARK: - What the radio holds
 
+    /// When the last packet handed over will have left the radio, by calculation and on a quiet
+    /// channel. Nil when the radio holds none. An answer cannot come earlier.
+    public var expectedDeparture: Date? { held.last?.leavesAt }
+
     /// Whether the radio holds its packets back because it reached an airtime limit.
     public var isAtAirtimeLimit: Bool {
         guard case .ready(let confirmed) = state else { return false }

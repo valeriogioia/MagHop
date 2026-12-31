@@ -1,0 +1,110 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+
+/// The packets that wait for our radio, the most urgent first.
+///
+/// The radio itself holds only a packet or two, so that a newer and more urgent one can still pass
+/// here. Each packet leaves only when the `RadioBudget` has room for it. While one waits for room,
+/// no less urgent one passes it, or else small packets would take the room again and again.
+/// Confirmations are the exception: one that finds no room holds up nothing, and is dropped after
+/// a while, since its sender has sent the message again by then.
+struct RadioQueue: Sendable {
+    /// A packet that waits.
+    struct Item: Equatable, Sendable {
+        let id: UUID
+        let packet: Data
+        let use: RadioBudget.Use
+        /// Calculated airtime in seconds.
+        let airtime: TimeInterval
+        let addedAt: Date
+        /// The packet does not go before this time.
+        let notBefore: Date
+    }
+
+    /// What to do next.
+    enum Step: Equatable, Sendable {
+        /// Hand this packet to the radio, then call `remove(_:)`.
+        case send(Item)
+        /// Nothing may go before this time. Without a time, look again after a while.
+        case wait(until: Date?)
+        case empty
+    }
+
+    /// Seconds a confirmation waits at most.
+    static let confirmationLifetime: TimeInterval = 60
+    /// Most packets of one urgency. Beyond it the oldest is dropped.
+    static let maximumItems = 64
+    /// Longest random delay of what many radios send at the same moment, such as path answers.
+    static let backgroundSpread = 0 ... 3.0
+
+    private(set) var items: [Item] = []
+
+    /// Creates an empty queue.
+    init() {}
+
+    /// Adds a packet after those as urgent as it.
+    ///
+    /// - Parameter delay: Seconds it waits first; use a random value of `backgroundSpread` for
+    ///   announces and path answers.
+    /// - Returns: A packet that had to go for it. It was not sent.
+    @discardableResult
+    mutating func add(
+        _ packet: Data, for use: RadioBudget.Use, airtime: TimeInterval, delay: TimeInterval = 0, id: UUID = UUID(), at now: Date
+    ) -> Item? {
+        let item = Item(id: id, packet: packet, use: use, airtime: airtime, addedAt: now, notBefore: now.addingTimeInterval(max(delay, 0)))
+        var dropped: Item?
+        let rank = Self.rank(use)
+        if items.count(where: { Self.rank($0.use) == rank }) >= Self.maximumItems,
+           let oldest = items.firstIndex(where: { Self.rank($0.use) == rank }) {
+            dropped = items.remove(at: oldest)
+        }
+        let index = items.firstIndex { Self.rank($0.use) > rank } ?? items.endIndex
+        items.insert(item, at: index)
+        return dropped
+    }
+
+    /// Says what to do next, and drops confirmations that waited for too long.
+    mutating func next(budget: RadioBudget, limit: Double, radio: RadioBudget.RadioReport, at now: Date) -> Step {
+        items.removeAll { item in
+            if case .confirmation = item.use { return now.timeIntervalSince(item.addedAt) >= Self.confirmationLifetime }
+            return false
+        }
+        guard !items.isEmpty else { return .empty }
+        var times: [Date] = []
+        // Whether something waits for a moment that nobody knows.
+        var isOpen = false
+        for item in items {
+            if item.notBefore > now {
+                times.append(item.notBefore)
+                continue
+            }
+            switch budget.decision(for: item.use, airtime: item.airtime, limit: limit, radio: radio, at: now) {
+            case .now: return .send(item)
+            case .later(let time):
+                if let time { times.append(time) } else { isOpen = true }
+                if case .confirmation = item.use { continue }
+                return .wait(until: isOpen ? nil : times.min())
+            }
+        }
+        return .wait(until: isOpen ? nil : times.min())
+    }
+
+    /// Forgets a packet that the radio took, or that nobody needs any more.
+    mutating func remove(_ id: UUID) {
+        items.removeAll { $0.id == id }
+    }
+
+    /// The order of the uses: the lower number first.
+    private static func rank(_ use: RadioBudget.Use) -> Int {
+        switch use {
+        case .confirmation: 0
+        case .text: 1
+        case .pathRequest: 2
+        case .transfer: 3
+        case .background: 4
+        }
+    }
+}

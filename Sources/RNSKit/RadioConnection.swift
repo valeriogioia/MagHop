@@ -60,16 +60,20 @@ public final class RadioConnection: @unchecked Sendable {
 
     /// Hands one packet to the radio. See `RNodeSession.send`: a packet that is not taken stays with
     /// the caller. Do not call it from the queue of the transport.
-    public func send(_ packet: Data) throws(RNodeSession.SendError) {
-        let result: Result<Void, RNodeSession.SendError> = queue.sync {
+    ///
+    /// - Returns: When the packet will have left the radio, see `RNodeSession.expectedDeparture`.
+    @discardableResult
+    public func send(_ packet: Data) throws(RNodeSession.SendError) -> Date {
+        let result: Result<Date, RNodeSession.SendError> = queue.sync {
             do throws(RNodeSession.SendError) {
-                perform(try session.send(packet, at: Date()))
-                return .success(())
+                let now = Date()
+                perform(try session.send(packet, at: now))
+                return .success(session.expectedDeparture ?? now)
             } catch {
                 return .failure(error)
             }
         }
-        try result.get()
+        return try result.get()
     }
 
     /// Turns the radio off and closes the connection.
