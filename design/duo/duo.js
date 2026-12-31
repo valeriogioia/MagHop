@@ -104,6 +104,9 @@
     }
     const query=new URLSearchParams({screen:state.screen,theme:state.theme,scheme:state.scheme});
     const boards='duo/Boards.html?'+query;
+    const setup=new URLSearchParams({device:'duo',screen:'first-choice',theme:state.theme,scheme:state.scheme});
+    if(get('radio')==='0')setup.set('radio','0');
+    $('#duo-setup').href='radio/index.html?'+setup;
     $('#duo-boards').href=boards;
     $('#duo-system-link').href=boards+'#system';
     $('#duo-png').href=`duo/boards/${state.theme}-${state.scheme}/${state.screen}.png`;
