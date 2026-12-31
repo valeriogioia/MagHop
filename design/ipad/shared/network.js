@@ -70,7 +70,34 @@
       '<span class="net-meta"><strong>'+title+'</strong><small>'+subtitle+'</small></span>'+
       '<span class="net-server-tick" aria-hidden="true">'+i('check',15)+'</span></label>';
   }
+  // Keep the first-run exit separate from the failure itself. Reopening Connection uses the same server.
+  const setupFailures=['setup-unreachable','setup-denied'];
+  function previewSetup(id){
+    if(N.issue)M.state.connected=true;
+    N.issue=setupFailures.includes(id)?id:'';
+    N.inChats=false;
+    if(N.issue){
+      M.state.connected=false;
+      N.page='';N.serverChoice='custom';
+      N.host=id==='setup-denied'?'node.local':'192.0.2.10';
+      N.serverName=id==='setup-denied'?'Home':'Demo Server';N.port='4242';
+      N.issueServer={label:N.serverName,host:N.host,port:N.port};
+    }
+  }
+  function setupFailure(page){
+    const denied=page==='setup-denied',server=N.issueServer;
+    const reason=denied?'Local access off':'Server unreachable';
+    const copy=denied?'Allow Local Network access in iPadOS Settings to reach this server, or choose another server.':'The server did not respond. Check the address and port, and make sure the server is running.';
+    const primary=denied?action('localSettings','Open Settings'):action('retrySetup','Try again');
+    const secondary=denied?b('screen:server-choice','Choose another server','quiet'):b('editSetup','Edit server','quiet');
+    const notice=N.sub==='settings'?'<div role="status">'+note('In iPadOS Settings, turn on Local Network for MagHop.')+'</div>':'';
+    const recovery=foot(primary+secondary);
+    return win('Connection','<div class="net-symbol">'+i(denied?'lock':'server',29)+'</div><h3>'+reason+'</h3>'+
+      '<p class="net-description">'+copy+'</p>'+stack(row('','server',e(server.label),endpoint(server),denied?'':'Retrying in 10 min'))+notice+
+      recovery+(N.inChats?'':'<div class="net-setup-exit">'+b('openDisconnected','Open chats')+'</div>'),'','net-intro net-recovery',N.inChats?closeControl:'');
+  }
   function onboarding(page){
+    if(setupFailures.includes(page))return setupFailure(page);
     const step=WideStatus.nameStep(page);
     if(step)return intro('','Choose your name','<span class="ws-disclosure">'+step.note+'</span>',
       (step.title?note(step.title):'')+input('name','Public name',N.name,'Your name','maxlength="64"')+feedback+'<div class="net-continue">'+action('name','Continue')+'</div>'+
@@ -79,8 +106,8 @@
       '<div class="net-server-options" role="radiogroup" aria-label="Choose a server" aria-describedby="net-server-hint">'+
       serverOption('prometheus',prometheus.label,endpoint(prometheus))+
       serverOption('custom','Custom server','Use your own address and port.')+'</div>'+
-      pair('chooseServer',choiceAction(),'screen:'+N.nameStep));
-    if(page==='setup')return intro('server','Connect to a server','Enter the address of a Reticulum server you trust. Ask your community for one or use your own.',hostFields()+pair('setup','Connect','screen:server-choice'));
+      pair('chooseServer',choiceAction(),'screen:'+(N.issue==='setup-denied'?N.issue:N.nameStep)));
+    if(page==='setup')return intro('server','Connect to a server','Enter the address of a Reticulum server you trust. Ask your community for one or use your own.',hostFields()+pair('setup','Connect','screen:'+(N.issue==='setup-unreachable'?N.issue:'server-choice')));
     const restore=page==='restore', replace=M.state.replaceIdentity, cancel=replace?'cancelReplace':'screen:onboarding';
     if(N.sub==='pass')return intro('lock','Backup password','Use the password you set when you created this backup.',stack(row('','key','MagHop identity.reticulumbackup','Encrypted identity'))+note('The preview uses a sample password. No file or password is read.')+pair('review','Unlock sample'));
     if(N.sub==='replace')return intro('alert','Replace this identity?','Replace …83ecabeb with …330900af. Your current chats, contacts and pending sends will be removed from this device.'+PadAlerts.linkNote(),
@@ -140,6 +167,7 @@
     }
   }
   function connectionPage(){
+    if(N.issue&&N.inChats)return N.issue;
     N.radio??=R.create(ready()?'connection-radio':'radio-add');
     if(N.radio.status==='none')return 'radio-add';
     if(N.radio.status==='disconnected')return 'radio-down';
@@ -356,7 +384,7 @@
       if(page!=='import')M.state.replaceIdentity=false;
       if(page==='diagnostics'){N.anon=true;N.copy=false}
       // Back keeps the choice and any typed custom address for this setup flow only.
-      const setupSteps=['onboarding','onboarding-restored','onboarding-imported','server-choice','setup'];
+      const setupSteps=[...setupFailures,'onboarding','onboarding-restored','onboarding-imported','server-choice','setup'];
       if(WideStatus.nameStep(page))N.nameStep=page;
       if(setupSteps.includes(page)&&!setupSteps.includes(last)){
         N.serverChoice='prometheus';N.host='';N.port='4242';N.serverName='';
@@ -467,6 +495,15 @@
     return true;
   }
   function join(server){
+    if(N.issue&&N.inChats){
+      // Repair only the failed entry. Keep later additions, radio state and notification choices.
+      const saved=N.servers.find(s=>s.host===server.host&&s.port===server.port)||N.issueServer;
+      Object.assign(saved,server,{label:server.label||server.host,status:'Connected'});
+      if(!N.servers.includes(saved))N.servers.push(saved);
+      N.issue='';N.inChats=false;M.state.connected=true;
+      M.go('empty');return;
+    }
+    N.issue='';
     M.state.connected=true;N.radio=R.create('radio-add');
     N.servers=[{...server,label:server.label||server.host,peers:0,status:'Connected'}];
     N.selected=0;
@@ -505,6 +542,14 @@
         if(!N.name.trim()){err('Enter a public name to continue.','name');return}
         WideStatus.setup(N.nameStep);
         M.state.name=N.name.trim();M.go('server-choice');return;
+      case 'localSettings':show('settings');return;
+      case 'editSetup':M.go('setup');return;
+      case 'retrySetup':join(N.issueServer);return;
+      case 'openDisconnected':
+        M.state.connected=false;N.inChats=true;
+        Object.assign(N.issueServer,{peers:0,status:'Disconnected'});
+        N.servers=[N.issueServer];N.selected=0;
+        M.go('empty');document.querySelector('.byline')?.focus({preventScroll:true});return;
       case 'chooseServer':
         if(N.serverChoice==='custom')M.go('setup');else join(prometheus);
         return;
@@ -626,5 +671,5 @@
     const button=document.querySelector('.net-window [data-net-default]');
     if(button){event.preventDefault();button.click()}
   });
-  window.network={html,click,addMagHopServer,input:read,discard,previewRadio,radioBack,connectionPage,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
+  window.network={html,click,previewSetup,addMagHopServer,input:read,discard,previewRadio,radioBack,connectionPage,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
 })();

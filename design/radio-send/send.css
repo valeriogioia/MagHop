@@ -45,6 +45,10 @@
 #preview .receipt.limit{min-height:var(--size);max-width:100%;padding-bottom:calc(var(--size) - 25px);line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
 .receipt.limit svg{width:1em;height:1em;vertical-align:-.12em}
 .receipt.failure,.danger{color:var(--danger)}
+.decision{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:0 10px;max-width:100%}
+#preview .decision .receipt{min-height:var(--size);padding:0;line-height:1.35;overflow-wrap:anywhere}
+.decision svg{width:1.15em;height:1.15em;vertical-align:-.22em}
+#preview .decision .link{font-size:.89em;font-weight:650;min-width:44px;padding-inline:2px}
 .retry{gap:12px}
 .retry .danger{min-width:var(--size);text-align:center}
 .file{gap:11px;font-size:.97em;text-align:left}
@@ -68,6 +72,15 @@ progress{width:100%;height:5px;accent-color:currentColor;display:block;margin:10
 .veil{position:absolute;inset:0 var(--rail) 0 0;display:grid;place-items:center;background:#080e224a;padding:20px;z-index:4}
 .prompt{max-height:100%;width:min(356px,100%);overflow:auto;background:var(--surface);padding:22px;border-radius:27px;border:1px solid var(--divider);box-shadow:var(--shadow);text-align:center}
 [data-theme=glass] .prompt{background:color-mix(in srgb,var(--surface) 91%,transparent);backdrop-filter:blur(20px) saturate(1.2)}
+/* Local sheet styling only. Leave unrelated alerts and the system tint alone. */
+:is([data-device=iphone],[data-device=duo]) .radio-sheet{align-items:end;padding:54px 10px 15px}
+:is([data-device=iphone],[data-device=duo]) .radio-sheet .prompt{width:100%;padding:24px 21px 14px;border-radius:33px}
+[data-device=ipad] .radio-sheet .prompt{width:min(410px,100%);padding:28px 28px 18px}
+[data-theme=glass] .radio-sheet .prompt{background:color-mix(in srgb,var(--surface) 97%,transparent)}
+[data-theme=glass][data-mode=dark] .radio-sheet{--primary:var(--accent);--on-primary:var(--bg)}
+.radio-sheet .primary:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+.radio-sheet .choices button{overflow-wrap:anywhere}
+.radio-sheet .prompt p{text-wrap:pretty}
 .prompt .symbol{width:53px;height:53px;background:var(--soft);color:var(--accent);border-radius:18px;margin:0 auto 15px;justify-content:center}
 .prompt p{font-size:.92em;line-height:1.36;letter-spacing:-.13px;color:var(--muted);margin:10px 0}
 .prompt:has(.choices.oversize) p{text-wrap:balance}
@@ -81,12 +94,13 @@ progress{width:100%;height:5px;accent-color:currentColor;display:block;margin:10
 .prompt h2+span{display:block;margin:14px 0 18px;font-size:.95em}
 :is([data-device=mac],[data-device=ipad]) .veil{left:var(--left)}
 [data-device=mac] .prompt{width:380px;border-radius:18px}
+[data-device=mac] .radio-sheet .prompt{width:min(426px,100%)}
 [data-device=mac] .choices{margin-top:20px;display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:6px}
 [data-device=mac] .choices:not(:has([data-act=wait])){grid-template-columns:1fr 1fr}
 [data-device=mac] .choices.oversize{grid-template-columns:1fr 1fr}
 [data-device=mac] .choices.oversize:has(button:only-child){grid-template-columns:1fr}
 [data-device=mac] #preview .choices.oversize button:only-child{width:auto;padding-inline:16px;justify-self:end}
-[data-device=mac] #preview .choices button{padding:6px 5px;border-radius:9px;border:1px solid var(--divider);font-size:13px;margin:0;width:100%;white-space:nowrap}
+[data-device=mac] #preview .choices button{padding:6px 5px;border-radius:9px;border:1px solid var(--divider);font-size:.93em;margin:0;width:100%}
 [data-device=mac] .choices button:first-child{order:3}
 [data-device=mac] .choices button:last-child{order:-1}
 [data-device=mac] #preview .choices button.cancel{color:var(--ink)}
