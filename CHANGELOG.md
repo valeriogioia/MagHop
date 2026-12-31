@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Two people who write to each other for the first time no longer send their personal status twice while
+  the first copy is still on its way.
 - When a contact does not answer, MagHop now gives a short text to **Offline delivery** after about 3
   seconds instead of 10, and keeps trying directly as before. Short means up to about 200 characters, or
   fewer with accents, emoji or a quoted message. Longer texts, photos, videos, files and voice notes

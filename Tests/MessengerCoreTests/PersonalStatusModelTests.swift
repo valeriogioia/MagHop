@@ -443,10 +443,27 @@ struct PersonalStatusModelTests {
         harness.model.saveOwnStatus(text: "Busy", audience: .contacts)
         await harness.model.flushStatuses()
         #expect(harness.engine.texts(to: Self.contact) == ["Busy"])
-        // The peer lost its copy and asks: it gets the status again.
+        // It asks while the status is on its way: that one is the answer, unless it fails.
         harness.receiveStatus(.request(heldRevision: 0))
         await harness.model.flushStatuses()
+        #expect(harness.engine.texts(to: Self.contact) == ["Busy"])
+        harness.model.handle(.outbound(id: try #require(harness.engine.statuses.last).id, status: .failed(reason: "")))
+        await harness.model.flushStatuses()
         #expect(harness.engine.texts(to: Self.contact) == ["Busy", "Busy"])
+        // The peer lost the copy that was delivered and asks: it gets the status again.
+        let delivered = try #require(harness.engine.statuses.last)
+        harness.model.handle(.outbound(id: delivered.id, status: .delivered(at: harness.clock.now)))
+        harness.receiveStatus(.request(heldRevision: delivered.payload.revision))
+        await harness.model.flushStatuses()
+        #expect(harness.engine.texts(to: Self.contact).count == 2)
+        harness.receiveStatus(.request(heldRevision: 0))
+        await harness.model.flushStatuses()
+        #expect(harness.engine.texts(to: Self.contact) == ["Busy", "Busy", "Busy"])
+        // One that expired on its way is no answer any more.
+        harness.clock.advance(MessengerModel.statusMessageWindow)
+        harness.receiveStatus(.request(heldRevision: 0))
+        await harness.model.flushStatuses()
+        #expect(harness.engine.texts(to: Self.contact).count == 4)
         // A stranger that holds something gets a removal.
         harness.receiveStatus(.request(heldRevision: 4), from: Self.stranger)
         await harness.model.flushStatuses()

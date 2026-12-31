@@ -59,6 +59,8 @@ struct StatusWork {
     var dirtyPeers: Set<Data> = []
     /// Peers that asked for our status: send it again even when it was already sent.
     var resendStatus: Set<Data> = []
+    /// Peers that asked while our status was on its way to them: they get it again if that fails.
+    var askedMeanwhile: Set<Data> = []
     /// Peers that may hold a status they may no longer see: send a removal again.
     var resendRemoval: Set<Data> = []
     /// Peers that showed support and whose status this device never heard about: ask once.
@@ -262,6 +264,7 @@ extension MessengerModel {
             guard let pending = store.statusLedger.pending.first(where: { $0.id == id }) else { return false }
             switch status {
             case .delivered, .storedForDelivery:
+                if pending.kind == .status { statusWork.askedMeanwhile.remove(pending.peer) }
                 finishPendingStatus(id)
                 scheduleSave()
             case .failed, .relayFailed:
@@ -272,6 +275,11 @@ extension MessengerModel {
                 case .status:
                     store.mutateStatuses { ledger in
                         ledger.shared.removeAll { $0.peer == pending.peer && $0.revision == pending.revision }
+                    }
+                    if statusWork.askedMeanwhile.remove(pending.peer) != nil {
+                        statusWork.resendStatus.insert(pending.peer)
+                        statusWork.dirtyPeers.insert(pending.peer)
+                        scheduleStatusFlush(after: Self.statusCoalescingDelay)
                     }
                 case .removal:
                     statusWork.resendRemoval.insert(pending.peer)
@@ -366,7 +374,14 @@ extension MessengerModel {
             if isStatusEligible(source) {
                 let ledger = store.statusLedger
                 let shared = ledger.shared.first { $0.peer == source }
-                if shared?.version != ledger.ownVersion || shared?.revision != held {
+                let isOnItsWay = ledger.pending.contains {
+                    $0.peer == source && $0.kind == .status && $0.version == ledger.ownVersion && now() < $0.retryUntil
+                }
+                if isOnItsWay {
+                    // Two people who meet send their status and ask for the other's at the same time:
+                    // the one on its way is the answer.
+                    statusWork.askedMeanwhile.insert(source)
+                } else if shared?.version != ledger.ownVersion || shared?.revision != held {
                     statusWork.resendStatus.insert(source)
                 }
             } else if held > 0 {
