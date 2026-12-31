@@ -47,7 +47,7 @@ targets:
         # Background App Refresh: checks the relay and retries pending messages (see
         # MessengerAppDelegate in MessengerUI).
         BGTaskSchedulerPermittedIdentifiers:
-          - com.valeriogioia.maghop.refresh
+          - $(PRODUCT_BUNDLE_IDENTIFIER).refresh
         NSCameraUsageDescription: Scan a contact's LXMF QR code, or take a photo or a video to send in a chat.
         NSPhotoLibraryAddUsageDescription: Save photos and videos from your chats to your library.
         NSMicrophoneUsageDescription: Record a voice note, or the sound of a video, for this chat.
