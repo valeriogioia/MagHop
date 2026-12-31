@@ -571,6 +571,22 @@ struct ChatView: View {
                 send(sendDirectly: true)
             }
         }
+        .alert(
+            attach.radioQuestion?.question.title ?? "",
+            isPresented: Binding { attach.radioQuestion != nil } set: { if !$0 { attach.radioQuestion = nil } },
+            presenting: attach.radioQuestion
+        ) { asked in
+            if asked.question.hasServer {
+                Button(RadioFileQuestion.waitTitle) { send(sendDirectly: asked.sendDirectly, byRadio: false) }
+                    .keyboardShortcut(.defaultAction)
+            }
+            if !asked.question.isTooLarge {
+                Button(RadioFileQuestion.radioTitle) { send(sendDirectly: asked.sendDirectly, byRadio: true) }
+            }
+            Button(asked.question.cancelTitle, role: .cancel) {}
+        } message: { asked in
+            Text(asked.question.message)
+        }
         .onChange(of: attachments) { _, updated in
             endReveal()
             model.setAttachmentDraft(updated, for: destination)
@@ -1261,6 +1277,7 @@ struct ChatView: View {
                         video: whole.video.map { ($0, videoActions) },
                         maximumSize: model.maximumMessageSize,
                         decision: model.limitDecision(caption: caption, draft: whole),
+                        radioHint: model.radioFileQuestion(caption: caption, draft: whole)?.hint,
                         setQuality: setPhotoQuality,
                         sendDirectly: { send(sendDirectly: false, confirmFirst: true) }
                     )
@@ -1390,8 +1407,9 @@ struct ChatView: View {
 
     /// Sends the draft with its attachments, also while its photo or video is still being
     /// prepared. A message no known relay limit allows for asks Send directly? first, once its size
-    /// is known; `sendDirectly` is the confirmed choice.
-    private func send(sendDirectly: Bool, confirmFirst: Bool = false) {
+    /// is known; `sendDirectly` is the confirmed choice. With our radio as the only way it then asks
+    /// Send by radio?, whose answer is `byRadio`.
+    private func send(sendDirectly: Bool, confirmFirst: Bool = false, byRadio: Bool? = nil) {
         let pending = wholeDraft
         guard !pending.isEmpty else {
             send()
@@ -1409,11 +1427,15 @@ struct ChatView: View {
                 return
             }
         }
+        if byRadio == nil, let question = model.radioFileQuestion(caption: draft, draft: pending) {
+            attach.radioQuestion = (question, sendDirectly)
+            return
+        }
         let text = draft
         isHandingOver = true
         Task {
             defer { isHandingOver = false }
-            switch await model.send(text, attachments: pending, sendDirectly: sendDirectly, to: destination) {
+            switch await model.send(text, attachments: pending, sendDirectly: sendDirectly, byRadio: byRadio == true, to: destination) {
             case .sent:
                 // A fresh recording with a long opening silence counts toward the suggestion.
                 VoiceNotePreferences.shared.noteAcceptedSend(pending.voice)

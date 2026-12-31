@@ -261,6 +261,9 @@ public struct StoredMessage: Codable, Equatable, Identifiable, Sendable {
     /// The user confirmed Send directly for this outbound message: it never goes to a relay,
     /// also after Try again.
     public var sendsDirectly: Bool?
+    /// The user chose Send by radio for this outbound message with attachments. Without it a file waits
+    /// for a server, also after Try again.
+    public var sendsByRadio: Bool?
     /// The original this message answers, when it is a reply: the reference we sent, or the one
     /// received (resolved within this conversation when shown). Nil for other messages and for
     /// messages of earlier versions.

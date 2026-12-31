@@ -31,7 +31,7 @@ extension MessengerModel {
     /// Stores a message whose photo or video is not ready, and goes on preparing it. Everything up
     /// to the stored message happens in one step, so that nothing typed or chosen from now on
     /// belongs to it. `draft` is the one on screen, checked by `send`.
-    func sendWhilePreparing(_ text: String, attachments draft: AttachmentDraft, sendDirectly: Bool, to destination: Data) -> AttachmentSendResult {
+    func sendWhilePreparing(_ text: String, attachments draft: AttachmentDraft, sendDirectly: Bool, byRadio: Bool, to destination: Data) -> AttachmentSendResult {
         var draft = draft
         let isLoading = draft.video != nil && videoWork.choices[destination] == draft.video?.id
         if isLoading {
@@ -53,7 +53,7 @@ extension MessengerModel {
         }
         store.addOutbound(
             id: id, to: destination, text: text, at: now(), attachments: stored.records, sendsDirectly: sendDirectly ? true : nil,
-            reply: reference.reply, preparation: stored.preparation
+            sendsByRadio: byRadio ? true : nil, reply: reference.reply, preparation: stored.preparation
         )
         finishReply(for: destination)
         handOver(draft.video, isLoading: isLoading, from: destination, to: id, isPending: stored.preparation.kind == .video)

@@ -425,7 +425,7 @@ public final class MessengerStore {
     @discardableResult
     public func addOutbound(
         id: UUID, to destination: Data, text: String, at date: Date, attachments: [StoredAttachment]? = nil,
-        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, reply: OutgoingReply? = nil, preparation: PendingPreparation? = nil,
+        encodedSize: Int? = nil, sendsDirectly: Bool? = nil, sendsByRadio: Bool? = nil, reply: OutgoingReply? = nil, preparation: PendingPreparation? = nil,
         sharedContact: SharedContact? = nil, requestsReceipt: Bool? = nil
     ) -> StoredMessage {
         let date = date.asStored
@@ -442,6 +442,7 @@ public final class MessengerStore {
         message.attachments = attachments
         message.encodedSize = encodedSize
         message.sendsDirectly = sendsDirectly
+        message.sendsByRadio = sendsByRadio
         message.preparation = preparation
         message.requestsReceipt = requestsReceipt
         message.reply = reply.map { StoredReply(messageHash: $0.messageHash, quote: $0.quote) }

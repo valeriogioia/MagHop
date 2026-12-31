@@ -189,6 +189,7 @@ extension MessengerModel {
     /// `MessageReferencing`, with its contact card through `ContactSharing`, with attachments
     /// through `AttachmentSending`, else as text, resuming its pacing when `resuming` (after a stop or a relaunch).
     func dispatchOutbound(_ message: StoredMessage, resuming: Bool) async {
+        if message.sendsByRadio == true { await (engine as? LXMFMessengerEngine)?.sendByRadio([message.id]) }
         if let reply = message.reply?.outgoing, let referencing = engine as? any MessageReferencing {
             var fields = LXMFAttachmentFields()
             if let records = message.attachments {
