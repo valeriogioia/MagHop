@@ -41,6 +41,8 @@ public final class RadioSetupModel {
     public private(set) var finished = 0
     /// Whether VoiceOver should go to the row of the radio once Connection is back on the screen.
     public private(set) var returnsToRow = false
+    /// Whether the user went away to allow the local network, so that the return starts one attempt.
+    @ObservationIgnored private var checksOnReturn = false
     /// Whether an attempt was started here and is neither on nor given up.
     private var isAsked = false
     /// How many times each screen is on the display.
@@ -85,7 +87,7 @@ public final class RadioSetupModel {
             case .availability(.on), .availability(.unknown): searchProblem = nil
             case .availability(.off):
                 nearby = []
-                searchProblem = RadioProblem(.transport(.bluetoothOff))
+                searchProblem = RadioProblem(.transport(.bluetoothOff), isSearch: true)
             case .availability(.notAllowed):
                 nearby = []
                 searchProblem = RadioProblem(.transport(.notAllowed))
@@ -141,15 +143,15 @@ public final class RadioSetupModel {
     /// Whether the settings are known, so that the review can come at once: those of the present radio.
     public var hasSettings: Bool { form.settings != nil }
 
-    /// What the radio will be asked for; nil while something is missing.
+    /// What the radio will be asked for, or was and refused; nil while something is missing.
     public var configuration: RadioConfiguration? {
-        guard let way, let settings = form.settings else { return nil }
+        guard let way, let settings = form.typedSettings else { return nil }
         return RadioConfiguration(way: way, settings: settings)
     }
 
     /// Connects the radio. The one before is saved until this one is on.
     public func connect() {
-        guard let configuration, !isConnecting else { return }
+        guard let configuration, form.settings != nil, !isConnecting else { return }
         isAsked = true
         radio.replace(with: configuration)
     }
@@ -160,6 +162,25 @@ public final class RadioSetupModel {
     /// Why the radio did not come on; nil once something else would be asked for.
     public var problem: RadioProblem? {
         radio.candidate?.configuration == configuration ? radio.candidateProblem : nil
+    }
+
+    /// Forgets why an earlier attempt failed, for a review that starts afresh.
+    public func reviewAgain() {
+        if !isConnecting { cancel() }
+    }
+
+    /// The app is left while the review is on the screen, perhaps to allow the local network. The system
+    /// does not tell when that is done.
+    public func appLeft() {
+        if problem?.action == .openLocalNetwork { checksOnReturn = true }
+    }
+
+    /// The app is back: asks once more for a permission that was missing.
+    public func appReturned() {
+        radio.checkPermission()
+        guard checksOnReturn else { return }
+        checksOnReturn = false
+        if problem?.action == .openLocalNetwork { connect() }
     }
 
     /// Why the typed address can’t be reached, for the form with the address; nil once it is edited.
@@ -182,6 +203,12 @@ public final class RadioSetupModel {
     /// Disconnects the present radio from its details, which then close.
     public func disconnect() {
         radio.disconnect()
+        returnsToRow = true
+    }
+
+    /// Forgets the radio from its details, which then close. The pairing of the system stays.
+    public func remove() {
+        radio.remove()
         returnsToRow = true
     }
 
@@ -212,6 +239,7 @@ public final class RadioSetupModel {
 
     /// Gives up the radio on trial.
     public func cancel() {
+        checksOnReturn = false
         isAsked = false
         radio.cancelReplacement()
     }

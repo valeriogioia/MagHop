@@ -37,7 +37,8 @@ struct RadioBoardTests {
     /// The boards of Radio settings show their note or their reason.
     @Test func guides() async {
         for (board, note) in [
-            (RadioBoard.listenOnly, "Listen only. MagHop won’t transmit on this alarm frequency."),
+            (RadioBoard.listenOnly, "Listen only. MagHop won’t transmit on this frequency."),
+            (.bandEdge, "Listen only. MagHop won’t transmit on this frequency."),
             (.powerWarning, "This power may exceed the limit for this frequency in Europe. Check local rules and your antenna gain."),
             (.power, "The radio reduced transmit power from 20 to 17 dBm."),
         ] {
@@ -47,7 +48,15 @@ struct RadioBoardTests {
             #expect(await until { radio.isReady })
             let form = RadioSettingsModel(radio: radio)
             edit?(form)
-            #expect(await until { form.follow(); return (form.frequencyNote ?? form.powerNote)?.spoken == note }, "\(board)")
+            #expect(await until { form.follow(); return (form.frequencyNote ?? form.powerNote)?.text == note }, "\(board)")
+        }
+        for (board, issue) in [(RadioBoard.invalidFrequency, RadioSettingsModel.FrequencyError.invalid), (.unsupportedFrequency, .unsupported)] {
+            let radio = board.radio()
+            let edit = RadioBoard.edit
+            #expect(await until { radio.isReady })
+            let form = RadioSettingsModel(radio: radio)
+            edit?(form)
+            #expect(await until { form.follow(); return radio.isReady && form.frequencyIssue == issue }, "\(board)")
         }
         let refused = RadioBoard.refused.radio()
         let edit = RadioBoard.edit
@@ -57,6 +66,11 @@ struct RadioBoardTests {
         #expect(await until { refused.isReady && form.problem?.action == .reviewSettings })
         let alone = RadioBoard.listeningAlone.radio()
         #expect(await until { alone.presentation?.status == "Listen only" })
+    }
+
+    /// The question names the radio, in the words of the design.
+    @Test func asksBeforeARemoval() {
+        #expect(RadioRemovalQuestion.message("RNode Alba") == "MagHop will stop using RNode Alba. Your chats and contacts stay on this device.")
     }
 
     /// Polls a condition for at least two minutes and 200 turns.

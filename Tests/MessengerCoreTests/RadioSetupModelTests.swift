@@ -93,7 +93,7 @@ struct RadioSetupModelTests {
         continuation.yield(.found(nearer))
         #expect(await until { setup.nearby == [nearer, other] })
         continuation.yield(.availability(.off))
-        #expect(await until { setup.searchProblem?.text == "Bluetooth is off. Turn it on to reconnect." && setup.nearby.isEmpty })
+        #expect(await until { setup.searchProblem?.text == "Bluetooth is off. Turn it on to find nearby radios." && setup.nearby.isEmpty })
         continuation.yield(.availability(.notAllowed))
         #expect(await until { setup.searchProblem?.action == .openSettings })
         continuation.yield(.availability(.on))
@@ -163,6 +163,105 @@ struct RadioSetupModelTests {
         #expect(setup.addressProblem == nil)
         setup.form.txPower = 10
         #expect(setup.problem == nil && setup.configuration?.settings.txPower == 10)
+        bench.finish()
+    }
+
+    /// A frequency that the radio refused stays in the review with the reason, and is marked in the
+    /// settings. The next review starts afresh.
+    @Test func reviewsARefusedFrequency() async {
+        let bench = Bench()
+        bench.answers = [.off(.session(.settingsRejected([.frequency]))), .on(Self.settings)]
+        let setup = RadioSetupModel(radio: bench.radio)
+        setup.form.frequency = "915"
+        setup.choose(Self.alba)
+        setup.connect()
+        #expect(await until { setup.problem?.action == .reviewSettings })
+        #expect(setup.configuration?.settings.frequency == 915_000_000)
+        #expect(setup.form.frequencyIssue == .unsupported && setup.form.settings == nil && !setup.hasSettings)
+        setup.connect()
+        #expect(bench.asked.count == 1)
+        setup.form.frequency = "867.2"
+        #expect(setup.form.frequencyIssue == nil && setup.hasSettings)
+        setup.reviewAgain()
+        #expect(bench.radio.candidate == nil && setup.problem == nil)
+        setup.connect()
+        #expect(await until { setup.follow(); return setup.finished == 1 })
+        bench.finish()
+    }
+
+    /// A channel on which nothing is sent can be saved.
+    @Test func savesAReceiver() async {
+        let bench = Bench()
+        let setup = RadioSetupModel(radio: bench.radio)
+        setup.form.frequency = "868.650"
+        setup.choose(Self.alba)
+        guard let settings = setup.configuration?.settings else { return #expect(Bool(false)) }
+        bench.answers = [.on(settings)]
+        #expect(setup.form.frequencyNote == .listenOnly)
+        setup.connect()
+        #expect(await until { setup.follow(); return setup.finished == 1 })
+        #expect(bench.radio.configuration?.settings.frequency == 868_650_000 && !bench.radio.canSend)
+        bench.finish()
+    }
+
+    /// Bluetooth that is off is needed to find a new radio, and to reconnect the one in use.
+    @Test func asksForBluetooth() async {
+        let bench = Bench()
+        let setup = RadioSetupModel(radio: bench.radio)
+        setup.form.frequency = "867.2"
+        setup.choose(Self.alba)
+        bench.answers = [.off(.transport(.bluetoothOff)), .on(Self.settings)]
+        setup.connect()
+        #expect(await until { setup.problem?.text == "Bluetooth is off. Turn it on to find nearby radios." })
+        bench.radio.bluetoothReturned()
+        #expect(await until { setup.follow(); return setup.finished == 1 })
+        bench.answers = [.off(.transport(.bluetoothOff))]
+        setup.connect()
+        #expect(await until { setup.problem?.text == "Bluetooth is off. Turn it on to reconnect." })
+        setup.cancel()
+        // A radio that was found and is out of reach has no address to check.
+        setup.choose(NearbyRadio(id: UUID(), name: "RNode 3A9F", rssi: -80))
+        bench.answers = [.off(.transport(.unreachable(nil)))]
+        setup.connect()
+        #expect(await until { setup.problem?.action == .reconnect })
+        bench.finish()
+    }
+
+    /// The return from the settings of the system starts one attempt, and only after the app was left
+    /// with the local network refused.
+    @Test func checksTheLocalNetworkOnce() async throws {
+        let bench = Bench()
+        let refusal = RadioStatus.off(.transport(.unreachable("-65570: PolicyDenied")))
+        bench.answers = [refusal, refusal, refusal]
+        let setup = RadioSetupModel(radio: bench.radio)
+        setup.form.frequency = "867.2"
+        setup.host = "alba.local"
+        #expect(setup.submitAddress())
+        setup.appLeft()
+        setup.connect()
+        #expect(await until { setup.problem?.action == .openLocalNetwork })
+        setup.appReturned()
+        #expect(!setup.isConnecting)
+        setup.appLeft()
+        setup.appReturned()
+        #expect(setup.isConnecting)
+        #expect(await until { setup.problem?.action == .openLocalNetwork })
+        setup.appReturned()
+        #expect(!setup.isConnecting)
+        #expect(await until { bench.asked.count == 2 })
+        bench.finish()
+    }
+
+    /// A removal leads back to Add radio, and forgets only the radio.
+    @Test func removesTheRadio() async {
+        let bench = Bench()
+        bench.answers = [.on(Self.settings)]
+        bench.radio.use(RadioConfiguration(way: .bluetooth(id: Self.alba.id, name: "RNode Alba"), settings: Self.settings))
+        #expect(await until { bench.radio.isReady })
+        let setup = RadioSetupModel(radio: bench.radio)
+        setup.remove()
+        #expect(bench.radio.configuration == nil && bench.radio.presentation == nil && bench.radio.state == .off)
+        #expect(setup.takeReturn() && !setup.takeReturn())
         bench.finish()
     }
 

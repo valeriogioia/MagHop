@@ -89,7 +89,7 @@ struct RadioBandTests {
         #expect(power(869_400_000) == 27 && power(915_000_000) == nil && power(0) == nil)
     }
 
-    /// What the screens are told: Listen only before the power, and why.
+    /// What the screens are told: Listen only before the power.
     @Test func givesAdvice() {
         /// The advice for a channel of 125 kHz.
         func advice(_ frequency: UInt32, _ power: UInt8) -> RadioAdvice? {
@@ -97,8 +97,8 @@ struct RadioBandTests {
         }
         #expect(advice(867_200_000, 14) == nil && advice(915_000_000, 30) == nil)
         #expect(advice(867_200_000, 20) == .highPower(limit: 14))
-        #expect(advice(868_650_000, 20) == .listenOnly(isAlarm: true))
-        #expect(advice(862_000_000, 14) == .listenOnly(isAlarm: false))
+        #expect(advice(868_650_000, 20) == .listenOnly)
+        #expect(advice(862_000_000, 14) == .listenOnly)
         #expect(advice(868_650_000, 20)?.isListenOnly == true && advice(867_200_000, 20)?.isListenOnly == false)
     }
 

@@ -55,6 +55,12 @@ struct RadioProblemTests {
         #endif
     }
 
+    /// Before a radio was found there is nothing to reconnect.
+    @Test func asksForBluetoothToSearch() {
+        let problem = RadioProblem(.transport(.bluetoothOff), isSearch: true)
+        #expect(problem.text == "Bluetooth is off. Turn it on to find nearby radios." && problem.action == nil)
+    }
+
     /// An address that never answered may be wrong.
     @Test func doubtsANewAddress() {
         let problem = RadioProblem(.transport(.unreachable(nil)), isNewAddress: true)

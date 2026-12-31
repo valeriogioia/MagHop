@@ -40,6 +40,14 @@ public struct RadioPresentation: Equatable, Sendable {
         }
     }
 
+    /// How a radio that is still to be connected will be reached: "Bluetooth LE", "Wi-Fi · Port 7633".
+    public static func detail(of way: RadioConfiguration.Way) -> String {
+        switch way {
+        case .bluetooth: "Bluetooth LE"
+        case .wifi(_, let port): "Wi-Fi · Port \(String(port))"
+        }
+    }
+
     /// Describes a radio in a state.
     public init(_ configuration: RadioConfiguration, state: RadioModel.State, problem: RadioProblem? = nil) {
         let way: String

@@ -19,7 +19,7 @@ struct RadioSetupView: View {
             case .method: RadioMethodStep(setup: setup)
             case .bluetooth: RadioNearbyStep(setup: setup)
             case .wifi: RadioAddressStep(setup: setup)
-            case .settings: RadioSettingsStep(form: setup.form)
+            case .settings: RadioSettingsStep(setup: setup)
             case .review: RadioReviewStep(setup: setup)
             }
         }
@@ -80,13 +80,17 @@ private struct RadioNearbyStep: View {
     let setup: RadioSetupModel
     @Environment(\.pushRoute) private var pushRoute
     @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The radios, or why there are none.
     var body: some View {
-        SettingsContactScreen(title: "Bluetooth LE", message: "Select a nearby RNode.") {
+        SettingsContactScreen(title: "Bluetooth LE", message: setup.nearby.isEmpty ? nil : "Select a nearby RNode.") {
             VStack(alignment: .leading, spacing: 12) {
                 RowGroup {
-                    if let problem = setup.searchProblem {
+                    if let problem = setup.searchProblem, problem.action == nil {
+                        // The search goes on by itself.
+                        line(problem.text) { waves }
+                    } else if let problem = setup.searchProblem {
                         RadioProblemNote(problem: problem, isTrying: false) { SystemSettingsLink.bluetooth.open() }
                     } else if setup.nearby.isEmpty {
                         searching
@@ -98,10 +102,8 @@ private struct RadioNearbyStep: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius, style: .continuous))
-                if setup.searchProblem == nil {
-                    RadioSetupNote(text: setup.nearby.isEmpty
-                        ? "Put the RNode in pairing mode and keep it near your device."
-                        : "If \(Self.system) asks, confirm pairing with this radio.")
+                if setup.searchProblem == nil, setup.nearby.isEmpty {
+                    RadioSetupNote(text: "Keep your radio on and nearby.")
                 }
             }
         }
@@ -114,24 +116,29 @@ private struct RadioNearbyStep: View {
         }
     }
 
-    /// The name of the system that asks.
-    private static var system: String {
-        #if os(macOS)
-        "macOS"
-        #else
-        MagHopDevice.isPhone ? "iOS" : "iPadOS"
-        #endif
+    /// The search, while no radio answered. Without motion the waves stand still in place of the wheel.
+    private var searching: some View {
+        line("Searching for radios…") {
+            if reduceMotion { waves } else { ProgressView().controlSize(.small) }
+        }
     }
 
-    /// The search, while no radio answered.
-    private var searching: some View {
+    /// The symbol of the radios.
+    private var waves: some View {
+        Image(systemName: "antenna.radiowaves.left.and.right")
+            .font(.system(size: settingsPane ? 15 : 18))
+            .foregroundStyle(MagHopThemedStyle.accent)
+    }
+
+    /// A row that only tells something.
+    private func line(_ text: String, @ViewBuilder symbol: () -> some View) -> some View {
         HStack(spacing: 14) {
-            ProgressView()
-                .controlSize(.small)
+            symbol()
                 .frame(width: settingsPane ? 20 : 26)
-            Text("Searching for radios…")
-                .font(settingsPane ? .system(size: 13) : .body)
-                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(settingsPane ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .magHopGroupRowInsets(minHeight: 60)
@@ -243,20 +250,42 @@ private struct RadioAddressStep: View {
     }
 }
 
+/// The radio that is being set up, over its settings: its name or address, and how it is reached.
+private struct RadioTargetRow: View {
+    let way: RadioConfiguration.Way
+
+    /// The row.
+    var body: some View {
+        RouteRow(
+            systemImage: RadioPresentation.symbol(isWiFi: isWiFi), title: RadioPresentation.name(of: way),
+            detail: RadioPresentation.detail(of: way), status: nil, tone: .neutral, opens: false
+        )
+    }
+
+    /// Whether the radio is reached over Wi-Fi.
+    private var isWiFi: Bool {
+        if case .wifi = way { true } else { false }
+    }
+}
+
 /// Radio settings before the first connection: those of the network the radio should join.
 private struct RadioSettingsStep: View {
-    let form: RadioSettingsModel
+    let setup: RadioSetupModel
     @Environment(\.pushRoute) private var pushRoute
     @Environment(\.magHopSettingsPane) private var settingsPane
 
-    /// The settings, and the way to the review.
+    /// The radio, its settings, and the way to the review.
     var body: some View {
-        SettingsContactScreen(title: "Radio settings", message: "Match the frequency and modem profile used by your mesh.") {
+        SettingsContactScreen(title: "Radio settings") {
             VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                RadioFields(form: form)
+                if let way = setup.way { RowGroup { RadioTargetRow(way: way) } }
+                RadioFields(form: setup.form)
                 let buttons = ScreenActions(primary: ScreenAction(
-                    title: "Review settings", isEnabled: form.settings != nil, isDefault: true
-                ) { pushRoute?(.radioSetup(.review)) })
+                    title: "Continue", isEnabled: setup.form.settings != nil, isDefault: true
+                ) {
+                    setup.reviewAgain()
+                    pushRoute?(.radioSetup(.review))
+                })
                 if settingsPane {
                     HStack { Spacer(minLength: 0); buttons }
                 } else {
@@ -267,8 +296,8 @@ private struct RadioSettingsStep: View {
     }
 }
 
-/// Review your radio: what the radio will be asked for, and Connect radio. If it does not come on, the
-/// reason stands under the radio with the one thing to do.
+/// Review your radio: what the radio will be asked for, and Connect. If it does not come on, the reason
+/// stands under the radio with the one thing to do.
 private struct RadioReviewStep: View {
     let setup: RadioSetupModel
     @Environment(\.pushRoute) private var pushRoute
@@ -281,7 +310,8 @@ private struct RadioReviewStep: View {
         SettingsContactScreen(title: "Review your radio") {
             if let configuration = setup.configuration {
                 VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                    list(configuration)
+                    target(configuration.way)
+                    list(configuration.settings)
                     actions
                 }
             }
@@ -299,33 +329,41 @@ private struct RadioReviewStep: View {
             if setup.addressProblem != nil { pushRoute?.leave { [.radioSetup(.review), .radioSetup(.settings)].contains($0) } }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { setup.radio.checkPermission() }
+            if phase == .active { setup.appReturned() } else { setup.appLeft() }
         }
     }
 
-    /// The radio with its way and its settings.
-    private func list(_ configuration: RadioConfiguration) -> some View {
-        let settings = configuration.settings
-        return RowGroup {
-            row("Radio", RadioPresentation.name(of: configuration.way))
-            switch configuration.way {
-            case .bluetooth:
-                row("Transport", "Bluetooth LE", isFirst: false)
-            case .wifi(let host, let port):
-                row("Transport", "Wi-Fi", isFirst: false)
-                row("Wi-Fi address", "\(host) · Port \(String(port))", isFirst: false)
-            }
+    /// The radio, and why it did not come on.
+    private func target(_ way: RadioConfiguration.Way) -> some View {
+        RowGroup {
+            RadioTargetRow(way: way)
             if let problem = setup.problem {
+                Divider()
                 RadioProblemNote(problem: problem, isTrying: false, offersConnection: false) { act(on: problem) }
             }
-            row("Frequency", "\(RadioSettingsModel.megahertz(settings.frequency)) MHz", isFirst: false)
-            if let note = setup.form.frequencyNote { RadioNote(note) }
-            row("Spreading factor", "SF\(settings.spreadingFactor)", isFirst: false)
-            row("Modem", "\(RadioSettingsModel.kilohertz(settings.bandwidth)) · 4/\(settings.codingRate)", isFirst: false)
-            row("TX power", "\(settings.txPower) dBm", isFirst: false)
-            if let note = setup.form.powerNote { RadioNote(note) }
         }
-        .clipShape(RoundedRectangle(cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+
+    /// The settings. A radio that may only receive has no power.
+    private func list(_ settings: RNodeSettings) -> some View {
+        RowGroup {
+            row("Frequency", "\(RadioSettingsModel.megahertz(settings.frequency)) MHz")
+            if let note = setup.form.frequencyNote { RadioNote(note) }
+            row("Bandwidth", RadioSettingsModel.kilohertz(settings.bandwidth), isFirst: false)
+            row("Spreading factor", "SF\(settings.spreadingFactor)", isFirst: false)
+            row("Coding rate", "4/\(settings.codingRate)", isFirst: false)
+            if setup.form.allowsPower {
+                row("TX power", "\(settings.txPower) dBm", isFirst: false)
+                if let note = setup.form.powerNote { RadioNote(note) }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+
+    /// The radius of the cards.
+    private var radius: CGFloat {
+        settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius
     }
 
     /// A line of the review.
@@ -333,38 +371,37 @@ private struct RadioReviewStep: View {
         if !isFirst { Divider().magHopGroupDividerInsets(leading: 16) }
         RadioFieldRow(title: title) {
             Text(value)
-                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
 
-    /// Connect radio, or the same attempt again after a failure that allows it, and the way back to the
-    /// settings.
+    /// Connect, or the same attempt again after a failure that allows it. Without a button while the user
+    /// has something else to do first: Back leads to the settings.
     @ViewBuilder private var actions: some View {
-        let edit = ScreenAction(title: "Edit configuration", isEnabled: !setup.isConnecting) { dismiss() }
-        let connect = ScreenAction(title: connectTitle, isEnabled: canConnect, isDefault: true, action: setup.connect)
-        let buttons = ScreenActions(primary: connect, secondary: edit)
-        if settingsPane {
-            HStack(spacing: 8) { Spacer(minLength: 0); buttons }
-        } else {
-            VStack(spacing: 8) { buttons }
+        if offersConnection {
+            let buttons = ScreenActions(primary: ScreenAction(
+                title: connectTitle, isEnabled: !setup.isConnecting, isDefault: true, action: setup.connect
+            ))
+            if settingsPane {
+                HStack { Spacer(minLength: 0); buttons }
+            } else {
+                buttons
+            }
         }
     }
 
-    /// Whether another attempt can help now: not before the user did what the reason asks for. Only
-    /// Bluetooth tells when that is done, not the permission for the local network.
-    private var canConnect: Bool {
-        guard !setup.isConnecting else { return false }
+    /// Whether another attempt can help now: not before the user did what the reason asks for. The return
+    /// to the app starts it after a permission.
+    private var offersConnection: Bool {
         guard let problem = setup.problem else { return true }
-        return problem.action?.connects == true || problem.action == .openLocalNetwork
+        return problem.action?.connects == true
     }
 
     /// The words on the button.
     private var connectTitle: LocalizedStringKey {
         if setup.isConnecting { return "Connecting…" }
-        guard let action = setup.problem?.action, action.connects else { return "Connect radio" }
-        return action.title
+        return setup.problem?.action?.title ?? "Connect"
     }
 
     /// Runs the action of a problem.

@@ -49,10 +49,13 @@ public struct RadioProblem: Equatable, Sendable {
     /// - Parameters:
     ///   - isNewAddress: Whether the radio is reached over Wi-Fi and never was before, so its address may
     ///     be wrong.
+    ///   - isSearch: Whether Bluetooth is needed to find a radio, and not to connect a known one again.
     ///   - systemSettings: What the settings of the system are called on this device.
-    init(_ failure: RadioFailure, isNewAddress: Bool = false, systemSettings: String = RadioProblem.systemSettings) {
+    init(_ failure: RadioFailure, isNewAddress: Bool = false, isSearch: Bool = false, systemSettings: String = RadioProblem.systemSettings) {
         var progress = "Connecting…"
         switch failure {
+        case .transport(.bluetoothOff) where isSearch:
+            (text, action) = ("Bluetooth is off. Turn it on to find nearby radios.", nil)
         case .transport(.bluetoothOff):
             (text, action) = ("Bluetooth is off. Turn it on to reconnect.", nil)
         case .transport(.notAllowed):
@@ -102,8 +105,14 @@ extension RadioModel {
     /// Why the radio on trial did not come on; nil while it is being connected.
     public var candidateProblem: RadioProblem? {
         guard let candidate, let failure = candidate.failure else { return nil }
-        if case .wifi = candidate.configuration.way { return RadioProblem(failure, isNewAddress: true) }
-        return RadioProblem(failure)
+        switch candidate.configuration.way {
+        case .wifi:
+            return RadioProblem(failure, isNewAddress: true)
+        case .bluetooth(let id, _):
+            // The radio in use may only have been asked for other settings.
+            if case .bluetooth(id, _)? = configuration?.way, isConfirmed { return RadioProblem(failure) }
+            return RadioProblem(failure, isSearch: true)
+        }
     }
 
     /// Whether the radio is reached over Wi-Fi and was never on at this address.

@@ -8,10 +8,9 @@ import RNSKit
 /// (design/radio/README.md, Frequency and power). None of it says that a setting is legal, and neither
 /// does its absence.
 public enum RadioAdvice: Equatable, Sendable {
-    /// The radio receives and never sends on this channel, whatever the message or the traffic.
-    /// `isAlarm` says whether the reason is a part of the band for alarms. If not, the channel is too
-    /// wide for its band or hangs over its end.
-    case listenOnly(isAlarm: Bool)
+    /// The radio receives and never sends on this channel, whatever the message or the traffic: it
+    /// reaches into a part of the band for alarms, is too wide for its band or hangs over its end.
+    case listenOnly
     /// The transmit power is above the European limit for this frequency, in dBm. It blocks nothing.
     case highPower(limit: Int)
 
@@ -19,7 +18,7 @@ public enum RadioAdvice: Equatable, Sendable {
     /// without sending the power does not matter.
     public init?(_ settings: RNodeSettings) {
         if RadioBand.dutyCycle(for: settings) == 0 {
-            self = .listenOnly(isAlarm: RadioBand.touchesAlarms(settings))
+            self = .listenOnly
         } else if let limit = RadioBand.power(for: settings), Int(settings.txPower) > limit {
             self = .highPower(limit: limit)
         } else {
@@ -29,7 +28,7 @@ public enum RadioAdvice: Equatable, Sendable {
 
     /// Whether the radio may only receive.
     public var isListenOnly: Bool {
-        if case .listenOnly = self { true } else { false }
+        self == .listenOnly
     }
 }
 

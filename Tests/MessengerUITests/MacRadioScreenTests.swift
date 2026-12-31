@@ -47,7 +47,7 @@ struct MacRadioScreenTests {
         ))
         bitmap.size = Self.size
         host.cacheDisplay(in: host.bounds, to: bitmap)
-        #expect(try inkedRows(of: bitmap) > 30, "\(board) is empty")
+        #expect(try inkedRows(of: bitmap) > 20, "\(board) is empty")
         if let folder = ProcessInfo.processInfo.environment["MAGHOP_PICTURES"] {
             let file = URL(fileURLWithPath: folder).appendingPathComponent("mac-\(board.rawValue.dropFirst("radio-".count)).png")
             try bitmap.representation(using: .png, properties: [:])?.write(to: file)

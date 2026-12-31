@@ -95,7 +95,14 @@ struct RadioRows: View {
                 )
             }
             .buttonStyle(.plain)
+            .accessibilityFocused($isRowSpoken)
+            .modifier(returnedFocus)
         }
+    }
+
+    /// Moves VoiceOver to the row after the setup or the details, or to Add radio after a removal.
+    private var returnedFocus: RadioReturnFocus {
+        RadioReturnFocus(setup: setup) { isRowSpoken = true }
     }
 
     /// The row of the chosen radio and what stands under it.
@@ -115,12 +122,7 @@ struct RadioRows: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { radio.checkPermission() }
             }
-            // From the setup or the details, once the way back is over: until then the row is covered.
-            .task(id: setup.returnsToRow) {
-                guard setup.returnsToRow else { return }
-                try? await Task.sleep(for: .milliseconds(700))
-                if !Task.isCancelled, setup.takeReturn() { isRowSpoken = true }
-            }
+            .modifier(returnedFocus)
         if let problem = presentation.problem {
             Divider()
             RadioProblemNote(problem: problem, isTrying: radio.state == .connecting) { act(on: problem) }
@@ -166,6 +168,22 @@ struct RadioRows: View {
     }
 }
 
+/// Runs an action once Connection is back on the screen from the setup or the details of the radio. Until
+/// the way back is over, the row is covered.
+private struct RadioReturnFocus: ViewModifier {
+    let setup: RadioSetupModel
+    let focus: () -> Void
+
+    /// The row, waiting.
+    func body(content: Content) -> some View {
+        content.task(id: setup.returnsToRow) {
+            guard setup.returnsToRow else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled, setup.takeReturn() { focus() }
+        }
+    }
+}
+
 /// What VoiceOver says about a radio once: that it is on, or why it is not.
 private struct RadioNews: Equatable {
     let isOn: Bool
@@ -175,7 +193,10 @@ private struct RadioNews: Equatable {
 extension RadioPresentation {
     /// The symbol of the way to the radio. The system has no Bluetooth symbol for apps, so such a radio
     /// shows its waves.
-    var symbol: String {
+    var symbol: String { Self.symbol(isWiFi: isWiFi) }
+
+    /// See `symbol`.
+    static func symbol(isWiFi: Bool) -> String {
         isWiFi ? "wifi" : "antenna.radiowaves.left.and.right"
     }
 
@@ -198,6 +219,8 @@ struct RadioNote<Action: View>: View {
         case neutral
         case information
         case warning
+        /// A value that cannot be used.
+        case wrong
     }
 
     let systemImage: String
@@ -239,7 +262,9 @@ struct RadioNote<Action: View>: View {
 
     /// The sentence, over as many lines as it needs.
     private var sentence: some View {
-        Text(text).fixedSize(horizontal: false, vertical: true)
+        Text(text)
+            .foregroundStyle(look == .wrong ? AnyShapeStyle(MagHopTone.badText) : AnyShapeStyle(.foreground))
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Whether the action stands beside the sentence: on iPad and Mac, with room for both.
@@ -253,6 +278,7 @@ struct RadioNote<Action: View>: View {
         case .neutral: AnyShapeStyle(.secondary)
         case .information: AnyShapeStyle(MagHopThemedStyle.accent)
         case .warning: AnyShapeStyle(MagHopTone.warningText)
+        case .wrong: AnyShapeStyle(MagHopTone.badText)
         }
     }
 
@@ -262,6 +288,7 @@ struct RadioNote<Action: View>: View {
         case .neutral: AnyShapeStyle(MagHopThemedStyle.mutedFill)
         case .information: AnyShapeStyle(MagHopThemedStyle.infoFill)
         case .warning: AnyShapeStyle(MagHopTone.warningFill)
+        case .wrong: AnyShapeStyle(MagHopTone.badFill)
         }
     }
 }
@@ -274,10 +301,12 @@ extension RadioNote where Action == EmptyView {
 
     /// Creates the guidance under a setting.
     init(_ note: RadioSettingsModel.Note) {
-        var text = AttributedString(note.title ?? "")
-        text.inlinePresentationIntent = .stronglyEmphasized
-        text += AttributedString(note.title == nil ? note.text : " " + note.text)
-        self.init(text: text, look: note == .highPower ? .warning : .information)
+        self.init(text: AttributedString(note.text), look: note == .highPower ? .warning : .information)
+    }
+
+    /// Creates the reason why a frequency cannot be used.
+    init(_ error: RadioSettingsModel.FrequencyError) {
+        self.init(text: AttributedString(error.text), look: .wrong)
     }
 }
 

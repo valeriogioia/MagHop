@@ -84,12 +84,12 @@ struct MacRemoveRadioSheet: View {
     /// The title, the message and the actions.
     var body: some View {
         MacSettingsPanel(title: "Remove radio?") {
-            MacSettingsPanelNote(text: "Remove \(name) from this device? Chats and contacts will stay here.")
+            MacSettingsPanelNote(text: RadioRemovalQuestion.message(name))
         } actions: {
             Button("Cancel", action: close)
                 .buttonStyle(.macPanel(.plain))
                 .keyboardShortcut(.cancelAction)
-            Button("Remove radio", role: .destructive) {
+            Button("Remove", role: .destructive) {
                 close()
                 remove()
             }

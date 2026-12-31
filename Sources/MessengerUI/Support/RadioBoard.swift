@@ -29,6 +29,11 @@ enum RadioBoard: String, CaseIterable, Sendable {
     case limit = "radio-limit"
     /// Radio settings with an alarm frequency typed, and with 20 dBm chosen.
     case listenOnly = "radio-listen-only"
+    /// Radio settings with a channel over the edge of its band.
+    case bandEdge = "radio-band-edge"
+    /// Radio settings with a frequency that is no number, and with one that the radio refused.
+    case invalidFrequency = "radio-invalid-frequency"
+    case unsupportedFrequency = "radio-unsupported-frequency"
     case powerWarning = "radio-power-warning"
     /// Radio settings after the radio took over 17 dBm instead of 20.
     case power = "radio-power"
@@ -50,11 +55,16 @@ enum RadioBoard: String, CaseIterable, Sendable {
     /// The address after an attempt that reached nothing.
     case noAnswer = "radio-wifi-error"
     case newSettings = "radio-new-settings"
+    /// The settings of a new Wi-Fi radio, filled in.
+    case setup = "radio-setup"
     case review = "radio-review"
     case reviewWiFi = "radio-review-wifi"
     case connecting = "radio-review-connecting"
     /// The review after the code was wrong.
     case reviewProblem = "radio-review-problem"
+    /// The review of a radio that may only receive, and one without access to the local network.
+    case reviewListening = "radio-review-listen-only"
+    case reviewDenied = "radio-wifi-denied"
     /// Radio settings of a radio that is away, and the question before it is removed.
     case awaySettings = "radio-away-settings"
     case remove = "radio-remove"
@@ -76,13 +86,14 @@ enum RadioBoard: String, CaseIterable, Sendable {
     /// The screens over Connection.
     var routes: [MainRoute] {
         switch self {
-        case .listenOnly, .powerWarning, .power, .refused, .wifiSettings, .awaySettings, .remove: [.radio]
+        case .listenOnly, .bandEdge, .invalidFrequency, .unsupportedFrequency, .powerWarning, .power, .refused, .wifiSettings, .awaySettings, .remove: [.radio]
         case .choose: steps(.method)
         case .searching, .nearby, .searchOff: steps(.method, .bluetooth)
         case .address, .wrongAddress, .noAnswer: steps(.method, .wifi)
         case .newSettings: steps(.method, .bluetooth, .settings)
-        case .review, .connecting, .reviewProblem: steps(.method, .bluetooth, .settings, .review)
-        case .reviewWiFi: steps(.method, .wifi, .settings, .review)
+        case .setup: steps(.method, .wifi, .settings)
+        case .review, .connecting, .reviewProblem, .reviewListening: steps(.method, .bluetooth, .settings, .review)
+        case .reviewWiFi, .reviewDenied: steps(.method, .wifi, .settings, .review)
         default: []
         }
     }
@@ -94,7 +105,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
     var isWithoutRadio: Bool {
         switch self {
         case .none, .choose, .searching, .nearby, .searchOff, .address, .wrongAddress, .noAnswer, .newSettings, .review,
-             .reviewWiFi, .connecting, .reviewProblem: true
+             .setup, .reviewWiFi, .connecting, .reviewProblem, .reviewListening, .reviewDenied: true
         default: false
         }
     }
@@ -111,11 +122,12 @@ enum RadioBoard: String, CaseIterable, Sendable {
         case .wrongAddress:
             (setup.host, setup.port) = ("alba local", "99999")
             _ = setup.submitAddress()
-        case .noAnswer, .reviewWiFi:
-            setup.host = "alba.local"
+        case .noAnswer, .setup, .reviewWiFi, .reviewDenied:
+            setup.host = "192.168.1.50"
             _ = setup.submitAddress()
-            if self == .noAnswer { setup.connect() }
-        case .newSettings, .review, .connecting, .reviewProblem:
+            if self == .noAnswer || self == .reviewDenied { setup.connect() }
+        case .newSettings, .review, .connecting, .reviewProblem, .reviewListening:
+            if self == .reviewListening { setup.form.frequency = "868.650" }
             setup.choose(Self.radios[0])
             if self == .connecting || self == .reviewProblem { setup.connect() }
         default: break
@@ -166,6 +178,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
         case .unresponsive: .session(.silent)
         case .unreachable, .noAnswer: .transport(.unreachable(nil))
         case .reviewProblem: .transport(.pairingFailed)
+        case .reviewDenied: .transport(.unreachable("-65570: PolicyDenied"))
         case .awaySettings: .session(.silent)
         default: nil
         }
@@ -181,6 +194,15 @@ enum RadioBoard: String, CaseIterable, Sendable {
         if self == .power { settings.frequency = 869_525_000 }
         Self.edit = switch self {
         case .listenOnly: { $0.frequency = "868.650" }
+        case .bandEdge: { $0.frequency = "434.790" }
+        case .invalidFrequency: { $0.frequency = "867..2" }
+        case .unsupportedFrequency: { form in
+            form.frequency = "915.000"
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                form.apply()
+            }
+        }
         case .powerWarning: { $0.txPower = 20 }
         case .power: { form in
             form.txPower = 20
@@ -206,6 +228,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
             if self == .connecting { return [] }
             if number == 0, let failure { return [.off(failure)] }
             if self == .refused, asked.spreadingFactor == 6 { return [.off(.session(.settingsRejected([.spreadingFactor])))] }
+            if self == .unsupportedFrequency, asked.frequency == 915_000_000 { return [.off(.session(.settingsRejected([.frequency])))] }
             var confirmed = asked
             confirmed.txPower = self == .power ? min(asked.txPower, 17) : asked.txPower
             var statuses = [RadioStatus.on(confirmed)]
