@@ -66,6 +66,15 @@ enum MagHopDevice {
         false
         #endif
     }
+
+    /// Whether the app runs on the Mac, whose panels have text of fixed sizes.
+    static var isMac: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
 }
 
 extension MagHopTheme {

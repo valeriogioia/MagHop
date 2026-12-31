@@ -20,11 +20,29 @@ struct PersonalStatusOwnerRow: View {
                 systemImage: "bubble.left",
                 title: "Personal status",
                 subtitle: status.hasText ? PersonalStatusText.isolate(status.text) : "Set a status",
-                showsChevron: true
+                showsChevron: true,
+                subtitleTint: status.hasText ? .primary : nil
             )
         }
         .buttonStyle(.plain)
         .accessibilityHint("Edit your personal status and who can see it")
+    }
+}
+
+/// Who can see the owner's status, in the profile on iPad and in Settings → Privacy on iPhone Duo. It
+/// opens the editor, whose Save applies a new choice.
+struct StatusPrivacyRow: View {
+    let model: MessengerModel
+    /// Opens the editor at Status privacy.
+    let edit: () -> Void
+
+    /// The symbol, the title, the audience, and the chevron.
+    var body: some View {
+        Button(action: edit) {
+            CardRow(systemImage: "bubble.left", title: "Status privacy", showsChevron: true, value: model.ownStatus.audience.title)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Who can see your personal status")
     }
 }
 
@@ -153,7 +171,7 @@ struct PersonalStatusEditor: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
                 }
-                note(draft.hintText)
+                if !isDuo { note(draft.hintText) }
                 if let delay = draft.delayNote {
                     note(delay)
                 }
@@ -167,6 +185,8 @@ struct PersonalStatusEditor: View {
                         }
                     }
                 }
+                // The board of iPhone Duo has it at the end.
+                if isDuo { note(draft.hintText) }
             }
             .startsBelowFold()
         } footer: {
@@ -290,7 +310,8 @@ enum PersonalStatusPage: Identifiable {
 #if os(iOS)
 extension View {
     /// Presents the Personal status editor: over the whole display on iPhone, where it splits at the
-    /// fold of a Duo by itself (`DuoFoldingPage`), and as a sheet on iPad.
+    /// fold of a Duo by itself (`DuoFoldingPage`), and as a sheet on iPad, where the panes of Settings
+    /// show a `PersonalStatusPanel` and a narrow window the editor of iPhone.
     func personalStatusEditor(
         _ page: Binding<PersonalStatusPage?>, @ViewBuilder editor: @escaping (PersonalStatusPage) -> some View
     ) -> some View {
@@ -308,16 +329,15 @@ extension View {
 }
 #endif
 
-#if os(macOS)
-/// Personal status on the Mac (`status-edit`, `status-privacy` and `status-clear` boards,
-/// design/shared/status-wide.js): the note with Clear, who can see it, the note about an old public
+/// Personal status on the Mac and in the Settings panes of iPad (`status-edit`, `status-privacy` and
+/// `status-clear` boards, design/shared/status-wide.js): the note with Clear, who can see it, the note about an old public
 /// status, Available, Busy, Away and Back later, and Cancel and Save. It edits the same draft as the
 /// iPhone editor and saves it with `MessengerModel.saveStatusDraft(_:)`.
 ///
 /// Status privacy takes the place of the editor in the panel. Done puts the choice in the draft and
 /// Cancel leaves it, so nothing is shared before Save. Profile → Sharing opens it first; its Cancel
-/// closes the panel. Return saves, Esc cancels.
-struct MacPersonalStatusEditor: View {
+/// closes the panel. Return saves, Esc cancels. On iPad the text follows the text size.
+struct PersonalStatusPanel: View {
     let model: MessengerModel
     /// Closes the editor, after Save or Cancel.
     let close: () -> Void
@@ -329,6 +349,7 @@ struct MacPersonalStatusEditor: View {
     /// Whether Cancel in Status privacy closes the panel: it came straight from the profile.
     @ViewState private var isFromProfile: Bool
     @FocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Creates the editor on the saved status, or on `text` for screenshots; `choosesAudience` opens
     /// Status privacy first.
@@ -346,11 +367,15 @@ struct MacPersonalStatusEditor: View {
 
     /// The editor or Status privacy.
     var body: some View {
-        if let choice {
-            privacy(choice)
-        } else {
-            editor
+        Group {
+            if let choice {
+                privacy(choice)
+            } else {
+                editor
+            }
         }
+        // A tap beside the panel never drops a changed draft.
+        .interactiveDismissDisabled(draft.hasChanges || choice.map { $0 != draft.audience } == true)
     }
 
     /// The title with Clear, the field, the audience, the notes, the suggestions and the actions.
@@ -366,7 +391,7 @@ struct MacPersonalStatusEditor: View {
                 .accessibilityHint(draft.fieldDescription)
             if let limitLine = measure.correctionText ?? measure.counterText {
                 Text(limitLine)
-                    .font(.system(size: 12, weight: measure.fits ? .regular : .semibold))
+                    .font((MagHopDevice.isMac ? Font.system(size: 12) : .subheadline).weight(measure.fits ? .regular : .semibold))
                     .monospacedDigit()
                     .foregroundStyle(measure.fits ? AnyShapeStyle(.secondary) : AnyShapeStyle(MagHopStyle.error))
                     .fixedSize(horizontal: false, vertical: true)
@@ -380,11 +405,11 @@ struct MacPersonalStatusEditor: View {
                     .padding(.top, 10)
                 MacSettingsPanelNote(text: delay)
             }
-            HStack(spacing: 5) {
+            StatusSuggestionFlow(spacing: MagHopDevice.isMac ? 5 : 6) {
                 ForEach(MessengerModel.statusSuggestions, id: \.self) { suggestion in
                     Button(suggestion) {
                         draft.applySuggestion(suggestion)
-                        focused = true
+                        returnToText()
                     }
                     .buttonStyle(.macPanel(.chip))
                     .accessibilityHint("Replaces your draft")
@@ -394,7 +419,7 @@ struct MacPersonalStatusEditor: View {
         } accessory: {
             Button("Clear") {
                 draft.clear()
-                focused = true
+                returnToText()
             }
             .buttonStyle(.macPanel(.link))
             .disabled(draft.text.isEmpty)
@@ -409,7 +434,7 @@ struct MacPersonalStatusEditor: View {
                 .disabled(!draft.canSave)
                 .accessibilityHint(draft.saveDescription)
         }
-        .onAppear { focused = true }
+        .onAppear(perform: returnToText)
         .onChange(of: measure.fits) { fitted, fits in
             // Announce the crossing once; the correction stays readable on demand.
             if fitted, !fits, let announcement = measure.limitAnnouncement {
@@ -418,24 +443,39 @@ struct MacPersonalStatusEditor: View {
         }
     }
 
-    /// "Who can see it" with the audience of the draft, which opens Status privacy.
+    /// Puts the cursor in the text on the Mac. On iPad that is left to a tap: the keyboard would cover
+    /// a part of the window.
+    private func returnToText() {
+        #if os(macOS)
+        focused = true
+        #endif
+    }
+
+    /// "Who can see it" with the audience of the draft, which opens Status privacy. Large text on iPad
+    /// has the audience below.
     private var audienceRow: some View {
-        Button {
+        let isLarge = typeSize.isAccessibilitySize && !MagHopDevice.isMac
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return Button {
+            focused = false
             choice = draft.audience
         } label: {
-            HStack(spacing: 8) {
+            layout {
                 Text("Who can see it")
                     .foregroundStyle(Color.primary)
-                Spacer(minLength: 8)
-                Image(systemName: draft.audience.symbol(.panel))
-                Text(draft.audience.title)
-                    .fontWeight(.semibold)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                if !isLarge { Spacer(minLength: 8) }
+                HStack(spacing: 8) {
+                    Image(systemName: draft.audience.symbol(.panel))
+                    Text(draft.audience.title)
+                        .fontWeight(.semibold)
+                    Image(systemName: "chevron.right")
+                        .font(MagHopDevice.isMac ? .system(size: 11, weight: .semibold) : .footnote.weight(.semibold))
+                }
             }
-            .font(.system(size: 13))
+            .font(MagHopDevice.isMac ? .system(size: 13) : .callout)
             .foregroundStyle(MagHopThemedStyle.accent)
-            .frame(minHeight: 28)
+            .frame(maxWidth: .infinity, minHeight: MagHopDevice.isMac ? 28 : MagHopStyle.minimumTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -492,7 +532,6 @@ struct MacPersonalStatusEditor: View {
         }
     }
 }
-#endif
 
 /// Status privacy (`mvp-personal-status-*`, third screen): "Who can see my status?" with Everyone,
 /// My Contacts, Everyone I chat with and Nobody. A choice goes to the editor's draft and applies only
@@ -561,7 +600,7 @@ extension StatusAudience {
         case editor
         /// The choices of the Status privacy screen.
         case choices
-        /// The Mac panel and Profile → Sharing.
+        /// The panel of the Mac and iPad, and Profile → Sharing.
         case panel
     }
 
@@ -588,7 +627,7 @@ struct StatusAudienceRow: View {
     enum Style {
         /// The screen of iPhone and iPad, with a checkmark.
         case screen
-        /// The Mac panel, with a radio button.
+        /// The panel of the Mac and iPad, with a radio button.
         case panel
     }
 
@@ -602,9 +641,11 @@ struct StatusAudienceRow: View {
     /// The whole row as one target. Large text has the symbol above it and the whole line.
     var body: some View {
         let isPanel = style == .panel
-        let isLarge = typeSize.isAccessibilitySize && !isPanel
+        // The text of the Mac has fixed sizes.
+        let isMacPanel = isPanel && MagHopDevice.isMac
+        let isLarge = typeSize.isAccessibilitySize && !isMacPanel
         let symbol = Image(systemName: audience.symbol(isPanel ? .panel : .choices))
-            .font(.system(size: isPanel ? 16 : isLarge ? 24 : 18))
+            .font(.system(size: isLarge ? 24 : isPanel ? 16 : 18))
             .foregroundStyle(MagHopThemedStyle.accent)
         Button(action: select) {
             HStack(alignment: isPanel ? .center : .top, spacing: 12) {
@@ -616,24 +657,24 @@ struct StatusAudienceRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     if isLarge { symbol }
                     Text(audience.title)
-                        .font(isPanel ? .system(size: 13, weight: .semibold) : .body.weight(.semibold))
+                        .font(isMacPanel ? .system(size: 13, weight: .semibold) : isPanel ? .callout.weight(.semibold) : .body.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text(audience.explanation)
-                        .font(isPanel ? .system(size: 12) : .subheadline)
+                        .font(isMacPanel ? .system(size: 12) : .subheadline)
                         .foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Image(systemName: isPanel ? (isSelected ? "largecircle.fill.circle" : "circle") : "checkmark")
-                    .font(isPanel ? .system(size: 17) : isLarge ? .system(size: 24, weight: .semibold) : .body.weight(.semibold))
+                    .font(isLarge ? .system(size: 24, weight: .semibold) : isPanel ? .system(size: isMacPanel ? 17 : 20) : .body.weight(.semibold))
                     .foregroundStyle(isPanel && !isSelected ? AnyShapeStyle(.secondary) : AnyShapeStyle(MagHopThemedStyle.accent))
                     .opacity(isPanel || isSelected ? 1 : 0)
                     .padding(.top, isPanel ? 0 : 2)
             }
             .padding(.horizontal, isPanel ? 13 : 16)
-            .padding(.vertical, isPanel ? 9 : 12)
-            .frame(maxWidth: .infinity, minHeight: isPanel ? 0 : MagHopStyle.minimumTarget, alignment: .leading)
+            .padding(.vertical, isMacPanel ? 9 : isPanel ? 14 : 12)
+            .frame(maxWidth: .infinity, minHeight: isMacPanel ? 0 : MagHopStyle.minimumTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

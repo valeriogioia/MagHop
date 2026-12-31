@@ -9,7 +9,8 @@
   continue, and you can change or clear it in **Edit profile**. If you already use MagHop, your status and
   who can see it stay as they are. An imported or restored identity starts without a status.
 - **Edit profile** says who can see your status. The editor shows it next to the text, and a new choice
-  applies only when you save, now also in the Settings window on the Mac. When you change or clear a public
+  applies only when you save, now also in the Settings window on the Mac. On iPad it opens in a small panel
+  over **Settings**, where the profile has **Status privacy** as well. When you change or clear a public
   status, it tells you how long the old one may stay visible.
 - When the first server does not answer, or local network access is off, the setup now has **Open chats**
   too. Before, you had to close the app and open it again to get to your chats. MagHop goes on trying to

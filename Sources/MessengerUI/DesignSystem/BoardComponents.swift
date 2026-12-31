@@ -124,6 +124,8 @@ struct CardRow: View {
     var valueImage: String?
     /// The title color; nil for the primary text color, the accent for an action row.
     var titleTint: Color?
+    /// The subtitle's color; nil for the secondary one. What the person wrote has the primary one.
+    var subtitleTint: Color?
     /// Whether the symbol stays in a Mac Settings pane that drops row symbols, as Show my code
     /// does on the Profile board.
     var keepsSymbolInSettingsPane = false
@@ -181,9 +183,10 @@ struct CardRow: View {
                         .foregroundStyle(MagHopThemedStyle.accent)
                         .accessibilityHidden(true)
                 }
+                // A value with a symbol is a choice, which the board has in the color of text.
                 Text(value)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: valueImage == nil ? .regular : .medium))
+                    .foregroundStyle(valueImage == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .multilineTextAlignment(.trailing)
             }
             if showsChevron {
@@ -218,7 +221,7 @@ struct CardRow: View {
                 if let subtitle {
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(subtitleTint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

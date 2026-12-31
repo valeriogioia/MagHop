@@ -104,15 +104,7 @@ struct PrivacySettingsView: View {
                 #if os(iOS)
                 if isDuo {
                     // The board of iPhone Duo; the others have it in the profile alone.
-                    Button {
-                        statusPage = .audience
-                    } label: {
-                        CardRow(
-                            systemImage: "bubble.left", title: "Status privacy", showsChevron: true, value: model.ownStatus.audience.title
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Who can see your personal status")
+                    StatusPrivacyRow(model: model) { statusPage = .audience }
                     .personalStatusEditor($statusPage) { page in
                         PersonalStatusEditor(model: model, choosesAudience: page == .audience) { statusPage = nil }
                     }

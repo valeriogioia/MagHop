@@ -112,11 +112,14 @@ extension ButtonStyle where Self == MacPanelButtonStyle {
     }
 }
 
-#if os(macOS)
 /// A Mac panel (`.pref-panel` in design/macos/prefs.css, the `deleteIdentity`,
 /// `chat-backup-confirm` and Profile panels of design/macos/prefs.js): a 404 pt sheet on the
 /// group surface with 21 pt insets, the 18 pt bold title, the content, and the actions on the
 /// trailing edge 20 pt below it.
+///
+/// On iPad (`.ws-panel` in design/shared/status-wide.css) it is 512 pt wide with 24 pt insets, its
+/// text follows the text size, and the content scrolls between the title and the actions when the
+/// panel is higher than the window or the space over the keyboard. `padPanelSheet()` sizes its sheet.
 struct MacSettingsPanel<Content: View, Accessory: View, Actions: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
@@ -124,31 +127,109 @@ struct MacSettingsPanel<Content: View, Accessory: View, Actions: View>: View {
     @ViewBuilder let accessory: () -> Accessory
     @ViewBuilder let actions: () -> Actions
 
+    #if os(iOS)
+    /// The height of the content, which it takes while there is room.
+    @ViewState private var contentHeight: CGFloat?
+    @ViewState private var headingHeight: CGFloat = 0
+    @ViewState private var actionsHeight: CGFloat = 0
+    #endif
+
     /// The title, the content and the actions.
     var body: some View {
+        #if os(macOS)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(.system(size: 18, weight: .bold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                if Accessory.self != EmptyView.self {
-                    Spacer(minLength: 0)
-                    accessory()
-                }
-            }
+            heading(font: .system(size: 18, weight: .bold))
             content()
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                actions()
-            }
-            .padding(.top, 20)
+            actionRow
+                .padding(.top, 20)
         }
         .padding(21)
         .frame(width: 404)
         .background(MagHopSurface.group.ignoresSafeArea())
+        #else
+        VStack(alignment: .leading, spacing: 0) {
+            heading(font: .title3.weight(.bold))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headingHeight = $0 }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    content()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: contentHeight)
+            actionRow
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { actionsHeight = $0 }
+                .padding(.top, 14)
+        }
+        .padding(24)
+        .background(alignment: .top) {
+            // The height without scrolling, however high the sheet is now.
+            Color.clear.preference(key: PadPanelHeight.self, value: contentHeight.map { $0 + headingHeight + actionsHeight + 62 })
+        }
+        #endif
+    }
+
+    /// The title with the action on its line.
+    private func heading(font: Font) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .font(font)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if Accessory.self != EmptyView.self {
+                Spacer(minLength: 0)
+                accessory()
+            }
+        }
+    }
+
+    /// The actions on the trailing edge.
+    private var actionRow: some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            actions()
+        }
     }
 }
+
+#if os(iOS)
+/// The height of a `MacSettingsPanel` on iPad without scrolling; nil before it was measured.
+private struct PadPanelHeight: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+
+    /// Keeps the height of the panel that is on screen.
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        value = nextValue() ?? value
+    }
+}
+
+/// Sizes a sheet to the `MacSettingsPanel` in it, also when another panel takes its place.
+private struct PadPanelSheet: ViewModifier {
+    @ViewState private var height: CGFloat?
+
+    /// The panel in a sheet of 512 pt, on the surface of the panel.
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(PadPanelHeight.self) { height = $0 }
+            .frame(idealWidth: 512, maxWidth: .infinity, idealHeight: height)
+            .presentationSizing(.fitted)
+            // The size of a fitted sheet stays as it opened; a detent follows the panel, up to the
+            // height of the window.
+            .presentationDetents(height.map { [.height($0)] } ?? [.large])
+            .presentationDragIndicator(.hidden)
+            .presentationBackground(MagHopSurface.group)
+    }
+}
+
+extension View {
+    /// Shows a `MacSettingsPanel` in a sheet of its size on iPad.
+    func padPanelSheet() -> some View {
+        modifier(PadPanelSheet())
+    }
+}
+#endif
 
 extension MacSettingsPanel where Accessory == EmptyView {
     /// Creates a panel with the title alone on its line.
@@ -158,14 +239,14 @@ extension MacSettingsPanel where Accessory == EmptyView {
 }
 
 /// A paragraph of a Mac panel (`.pref-panel .pref-note`): 13 pt secondary text, 10 pt below
-/// what comes before it.
+/// what comes before it; 16 pt that follow the text size on iPad.
 struct MacSettingsPanelNote: View {
     let text: String
 
     /// The paragraph.
     var body: some View {
         Text(text)
-            .font(.system(size: 13))
+            .font(MagHopDevice.isMac ? .system(size: 13) : .callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 10)
@@ -174,22 +255,23 @@ struct MacSettingsPanelNote: View {
 
 extension View {
     /// The one-line field of a Mac panel (`.pref-panel .pref-text`): 15 pt text on the window
-    /// background in a 9 pt rounded rectangle with a hairline, red while the entry is invalid.
+    /// background in a 9 pt rounded rectangle with a hairline, red while the entry is invalid. On
+    /// iPad the text follows the text size.
     func macSettingsPanelTextField(isInvalid: Bool) -> some View {
-        macSettingsTextField(size: 15, fill: MagHopSurface.background, isInvalid: isInvalid)
+        macSettingsTextField(font: MagHopDevice.isMac ? .system(size: 15) : .title3, fill: MagHopSurface.background, isInvalid: isInvalid)
     }
 
     /// The one-line field of a Mac Settings pane (`.net-field input` in
     /// design/macos/network.css): the panel field at 14 pt on the group surface, which stands
     /// out from the pane.
     func macSettingsPaneTextField(isInvalid: Bool) -> some View {
-        macSettingsTextField(size: 14, fill: MagHopSurface.field, isInvalid: isInvalid)
+        macSettingsTextField(font: .system(size: 14), fill: MagHopSurface.field, isInvalid: isInvalid)
     }
 
     /// A plain field in a 9 pt rounded rectangle with a hairline.
-    private func macSettingsTextField(size: CGFloat, fill: MagHopThemedStyle, isInvalid: Bool) -> some View {
+    private func macSettingsTextField(font: Font, fill: MagHopThemedStyle, isInvalid: Bool) -> some View {
         textFieldStyle(.plain)
-            .font(.system(size: size))
+            .font(font)
             .labelsHidden()
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -200,4 +282,3 @@ extension View {
             }
     }
 }
-#endif

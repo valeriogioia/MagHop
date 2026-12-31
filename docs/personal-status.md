@@ -19,7 +19,7 @@ design boards (`mvp-personal-status`, `mvp-status-limits`, `mvp-status-contacts`
 | Save (text and audience together) | `model.saveStatusDraft(draft)`, false when over the limit; `draft.hasChanges` for the Save state |
 | Cancel | Drop the draft. Nothing changes in the model. |
 | Status privacy: Everyone, My Contacts, Everyone I chat with, Nobody | `draft.audience`, `StatusAudience.choices` with `title` and `explanation` (the board's strings). A choice only changes the draft; no other control changes the saved audience |
-| Who can read the draft, beside the text | `draft.audience.summary`, or `wideSummary` on the Mac and iPhone Duo |
+| Who can read the draft, beside the text | `draft.audience.summary`, or `wideSummary` in the panel of the Mac and iPad and on iPhone Duo |
 | "Your old status may stay visible…" | `draft.delayNote`: only while Save would change, clear or restrict a public status. VoiceOver reads it with the field (`draft.fieldDescription`) and with Save (`draft.saveDescription`) |
 | Footer of My profile | `model.ownStatus.profileFooter` |
 | Clear from elsewhere | `model.clearOwnStatus()` |

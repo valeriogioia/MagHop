@@ -91,6 +91,9 @@ struct MyProfileView: View {
     /// The VoiceOver focus, returned to the photo action after a sheet, a cancel, or a removal.
     @AccessibilityFocusState private var focusesPhotoAction: Bool
     @Environment(\.magHopSettingsPane) private var settingsPane
+    #if os(iOS)
+    @Environment(\.isPadSettingsPane) private var isPadPane
+    #endif
 
     /// A photo in Crop Photo.
     struct CropSession: Identifiable {
@@ -106,6 +109,16 @@ struct MyProfileView: View {
             top: MagHopStyle.settingsPaneTop, leading: MagHopStyle.settingsLeadingInset, bottom: 24,
             trailing: MagHopStyle.settingsTrailingInset
         )
+    }
+
+    /// Whether the status is edited in a panel, as on the boards of iPad: Settings shows its panes. A
+    /// narrow iPad window has the editor of iPhone, and so has iPhone Duo.
+    private var showsPanel: Bool {
+        #if os(iOS)
+        isPadPane && !MagHopDevice.isPhone
+        #else
+        false
+        #endif
     }
 
     /// The avatar, its action, and the two sections.
@@ -152,6 +165,10 @@ struct MyProfileView: View {
                 .startsBelowFold()
                 section("Privacy") {
                     RowGroup {
+                        if showsPanel {
+                            StatusPrivacyRow(model: model) { statusPage = .audience }
+                            Divider().magHopGroupDividerInsets(leading: 56)
+                        }
                         ProfilePhotoAudienceRow(model: model)
                     }
                 }
@@ -194,7 +211,16 @@ struct MyProfileView: View {
             cropView(session)
                 .standsAboveMeasuredFold()
         }
-        .personalStatusEditor($statusPage) { statusEditor($0) }
+        .personalStatusEditor($statusPage) { page in
+            if showsPanel {
+                PersonalStatusPanel(model: model, text: screenshotStatusText, choosesAudience: page == .audience) {
+                    statusPage = nil
+                }
+                .padPanelSheet()
+            } else {
+                statusEditor(page)
+            }
+        }
         #else
         .sheet(item: $cropping) { session in
             cropView(session)
@@ -202,7 +228,7 @@ struct MyProfileView: View {
         .sheet(item: $statusPage) { page in
             if settingsPane {
                 // The Mac panel titled as on the board, not the iPhone editor.
-                MacPersonalStatusEditor(model: model, text: screenshotStatusText, choosesAudience: page == .audience) {
+                PersonalStatusPanel(model: model, text: screenshotStatusText, choosesAudience: page == .audience) {
                     statusPage = nil
                 }
             } else {
