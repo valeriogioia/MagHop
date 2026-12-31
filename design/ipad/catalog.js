@@ -11,7 +11,7 @@
   compact:['Compact chat','Return to Chats with the back button. Open the thread again and keep your draft, reply and reading position.'],
   list:['Compact list','In a narrow window the list and selected conversation share a single navigation stack.'],
   contact:['Contact details','Read the full personal status under the name. The lock identifies a private note. The green dot requires a live link.'],
-  'contact-public':['Public status','The globe identifies a public note. Show network activity independently and keep the announcement time out of the bio.'],
+  'contact-public':['Public status','When the same note arrives publicly and privately, show it once with a globe and Public. Keep network activity separate.'],
   'shared-photos':['Shared media','Open Shared in chat from contact details. Filter photos and videos by month, view the full frame and return to the original message.'],
   'shared-files':['Shared files','Play supported audio beneath its file row. Select a filename for details, TXT or PDF preview, and Show in chat.'],
   'shared-voice':['Shared voice notes','Listen inline, seek or change speed. Open the timestamp for details and the source message.'],
@@ -30,7 +30,6 @@
   audio:['Audio and files','Select a filename for File details. Keep Play separate. The file menu offers Save to Files and Share… with no transcription.']
  });
  source.Settings.appLock[1]='Set the local PIN before offering Face ID or Touch ID on eligible hardware. Only sample actions are available.';
- source.Settings.profile[1]='Open Settings from the gear or press ⌘,. Review the public name and photo before sharing.';
  source.Settings.deviceBackups=['Device backups','The device backup preference is independent of the encrypted identity export. Review what each backup includes.'];
  source.Settings.excludeChats=['Exclude chats','Confirm before disabling future inclusion. Cancel preserves the previous choice.'];
  window.PadScenes={Messages:{...layouts,...messages},'First run':source['First run'],Network:source.Network,Settings:source.Settings};

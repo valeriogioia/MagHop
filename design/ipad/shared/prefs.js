@@ -9,7 +9,6 @@
   const esc = text=>M.esc(String(text)).replaceAll('"','&quot;');
   const options = {
     showPhoto:['My Contacts','Everyone','Nobody'],
-    showStatus:['My Contacts','Everyone I chat with','Nobody'],
     preview:['Name and message','Name only','No preview'],
     language:['Automatic','English','French','German','Italian','Spanish'],
     delay:['Immediately','1 minute','5 minutes','15 minutes']
@@ -30,8 +29,8 @@
     deleteIdentity:['Identity','identity']
   };
   const p = {
-    showPhoto:0,showStatus:0,preview:0,language:0,delay:0,auto:false,
-    receipts:true,skip:false,status:'Available',lock:false,touch:false,
+    showPhoto:0,preview:0,language:0,delay:0,auto:false,
+    receipts:true,skip:false,lock:false,touch:false,
     blocked:[{name:'Robin Blake',address:'ec68a039e4944abc83681099a583d96f'}],page:'',panel:'',unblock:0
   };
   const button = (text,action,style='')=>`<button class="pref-btn ${style}" data-act="prefs:${action}">${text}</button>`;
@@ -52,9 +51,9 @@
 
   function profile(){
     return hero(M.avatar(M.state.name,64),esc(M.state.name),button(M.state.photo?'Edit Photo…':'Add Photo…','photo'))+
-      group(row('Public name',esc(M.state.name),'prefs:name'),row('Personal status',esc(p.status||'None'),'prefs:status'))+
-      note('People on the network can see your public name. Your status is shared privately.')+
-      title('Sharing')+group(select('Profile photo','showPhoto'),select('Personal status','showStatus'))+
+      group(row('Public name',esc(M.state.name),'prefs:name'),row('Personal status','<bdi dir="auto">'+esc(WideStatus.text||'Set a status')+'</bdi>','prefs:status'))+
+      note(WideStatus.footer())+
+      title('Sharing')+group(row('Status privacy',WideStatus.audience(),'prefs:statusPrivacy'),select('Profile photo','showPhoto'))+
       note(photoPolicy())+group(row(`${icon('qr')} Show my code`,'','screen:card'));
   }
   // Draw both previews in the active color scheme. Never include real chat content.
@@ -141,7 +140,7 @@
   }
   const pages={profile,appearance,voice,notifications,privacy,identity,appLock,blocked,card,backup,deleteIdentity:identity};
   const titles={
-    name:'Public name',status:'Personal status',photo:'Profile photo',crop:'Crop Photo',remove:'Remove photo?',
+    name:'Public name',photo:'Profile photo',crop:'Crop Photo',remove:'Remove photo?',
     consent:'Transcribe new voice notes?',unblock:'Unblock contact?',share:'Share contact card',forgot:'Forgot PIN?',
     erase:'Erase local data?',erased:'Local data erased',
     create:'Create PIN',confirm:'Confirm PIN',verify:'Enter your PIN',enroll:'Use Face ID?',turnOff:'Turn off App Lock?',
@@ -152,11 +151,9 @@
   const masked = n=>`<div aria-label="${n} digits entered" class="pref-dots">${'•'.repeat(n)}</div>`;
   function contents(id){
     switch(id){
-    case 'name':case 'status':{
-      const status=id==='status';
-      return `<input class="pref-text" type="text" autocomplete="off" dir="auto" aria-label="${titles[id]}" value="${esc(status?p.status:M.state.name)}">`+
-        (status?`<div class="pref-suggestions">${['Available','Busy','Away','Back later','Clear'].map((t,i)=>button(t,'suggest:'+i)).join('')}</div>`:
-          note('This is the name you announce on the network.'))+
+    case 'name':{
+      return `<input class="pref-text" type="text" autocomplete="off" dir="auto" aria-label="${titles[id]}" value="${esc(M.state.name)}">`+
+          note('This is the name you announce on the network.')+
         '<div class="pref-limit" role="status"></div>'+actions('Save','save');
     }
     case 'photo':
@@ -195,6 +192,7 @@
     }
   }
   function panel(id){
+    if(id==='status')return WideStatus.panel();
     return `<div class="pref-cover"><section class="pref-panel" role="alertdialog" aria-modal="true" aria-labelledby="pref-panel-title"><h3 id="pref-panel-title">${titles[id]}</h3>${contents(id)}</section></div>`;
   }
   function locked(){
@@ -203,11 +201,13 @@
       ${button('Forgot PIN?','forgot','pref-link')}</div>${p.panel?panel(p.panel):''}</section>`;
   }
   function html(page){
+    if(WideStatus.profile(page))page='profile';
     if(page!==p.page){
       p.panel = page==='deleteIdentity'?'delete':page==='instant-erase'?'erase':'';
       p.page=page;
     }
     if(page==='locked'||page==='instant-erase')return locked();
+    if(page==='profile'&&(WideStatus.active||p.panel==='status'))p.panel=WideStatus.active?'status':'';
     const [heading,parent]=sub[page]||[nav[page][0],page];
     const list=Object.entries(nav).map(([id,[label,symbol,tone]])=>
       `<button data-act="screen:${id}" ${id===parent?'aria-current="page"':''} aria-label="${label}" title="${label}">
@@ -236,6 +236,7 @@
     }
   }
   function dismiss(){
+    if(WideStatus.dismiss())return true;
     if(!p.panel||!document.querySelector('.pref-panel'))return false;
     const was=p.panel;
     p.panel='';
@@ -267,6 +268,7 @@
     show(next);
   }
   function click(action,button){
+    if(WideStatus.click(action))return;
     const [id,key]=action.split(':');
     switch(id){
     case 'theme':return M.appearance(key,M.state.scheme);
@@ -293,14 +295,8 @@
     case 'save':{
       const input=document.querySelector('.pref-text');
       if(!input||!validate(input))return;
-      if(p.panel==='name')M.state.name=input.value.trim();
-      else p.status=input.value.trim();
+      M.state.name=input.value.trim();
       return show();
-    }
-    case 'suggest':{
-      const input=document.querySelector('.pref-text');
-      input.value=['Available','Busy','Away','Back later',''][Number(key)];
-      validate(input);return input.focus();
     }
     case 'usePhoto':case 'clearPhoto':
       M.state.photo=id==='usePhoto';
@@ -325,24 +321,9 @@
     default:if(titles[id])show(id);
     }
   }
-  // Match the status byte boundary without cutting combined emoji.
   function validate(input){
-    const status=p.panel==='status';
-    const text=input.value.trim();
-    const bytes=new TextEncoder().encode(text).length;
     const save=document.querySelector('.pref-panel [data-act="prefs:save"]');
-    let warning='';
-    if(status&&bytes>50){
-      const parts=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text),part=>part.segment);
-      let cut=0,length=bytes;
-      while(length>50){
-        length-=new TextEncoder().encode(parts.pop()).length;
-        cut++;
-      }
-      warning=`Remove ${cut} character${cut!==1?'s':''}`;
-    }
-    save.disabled=status?bytes>50:!text;
-    document.querySelector('.pref-limit').textContent=warning||(status&&bytes>=40?`${bytes} of 50 bytes`:'');
+    save.disabled=!input.value.trim();
     return !save.disabled;
   }
   document.addEventListener('change',e=>{
@@ -359,7 +340,7 @@
   });
   document.addEventListener('keydown',e=>{
     if(e.key==='Tab'&&document.querySelector('.pref-panel')){
-      const fields=[...document.querySelectorAll('.pref-panel :is(button,input,select):not(:disabled)')];
+      const fields=[...document.querySelectorAll('.pref-panel :is(button,input,select,textarea):not(:disabled, input[type=radio]:not(:checked))')];
       const first=fields[0],last=fields.at(-1);
       if(!fields.includes(document.activeElement)||document.activeElement===(e.shiftKey?first:last)){
         e.preventDefault();e.stopPropagation();(e.shiftKey?last:first)?.focus();

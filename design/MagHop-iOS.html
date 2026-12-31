@@ -728,11 +728,23 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 .mv .seg button {min-height:44px;font:inherit;font-size:.9em}
 .signal-still{display:block;width:100%;height:auto}
 .mv .mv-brand{width:72px;height:72px;display:grid;align-items:center;margin:0 0 18px}
+.mv .mv-brand .lk-art{width:100%;margin:0}
 /* RM-063. Use a separate line for user-authored text so addresses and last-heard times stay legible. */
 .mv .ps-input{padding:12px 14px 5px}
 .mv .ps-input textarea{min-height:62px;padding:1px 0 6px;background:transparent;border:0;font:500 1.13em/1.32 var(--rt-font);letter-spacing:-.02em}
-.mv .ps-input:focus-within{border-color:var(--link)}
-.mv .ps-input:has([aria-invalid=true]){border-color:var(--danger)}
+.mv .ps-compose{margin-top:18px}
+.mv .ps-compose:focus-within{border-color:var(--link)}
+.mv .ps-compose:has([aria-invalid=true]){border-color:var(--danger)}
+.mv .ps-compose .mv-row{border-top:1px solid var(--line);background:var(--rt-surface)}
+.mv .ps-compose .mv-row small{font-size:.87em;line-height:1.32}
+.mv .ps-choice-icon{color:var(--link);display:inline-flex;align-self:flex-start;margin-top:1px}
+.mv .ps-choice-icon .glyph{width:1.2em;height:1.2em}
+.mv .ps-compose [data-mv=psAudience]>.glyph{width:1.24em;height:1.24em}
+.mv .ps-entry .mv-field{margin:22px 0 10px}
+.mv .ps-entry .mv-hint{margin-inline:4px;text-wrap:pretty}
+.mv.ax .ps-entry .mv-title{font-size:1.39em}
+.mv.ax .ps-entry .mv-hint{margin-top:.45em}
+.mv.ax .ps-entry .lk-options{padding-bottom:18px}
 .ps-meter{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;font-size:.84em;color:var(--sub)}
 .ps-meter button{padding-inline:6px;margin-inline-end:-6px}
 .mv .ps-meter button:disabled{visibility:hidden}
@@ -3733,7 +3745,7 @@ window.addEventListener('storage',e=>{
 const mvpBoards = [
   ['mvp-start','First launch',[
     ['launch','Launch','Three dots form a network. Compare the bubble with the MagHop name beneath it or centered on its own.','Cold launch|Start with three still dots at the center of the iOS launch screen. Animate once in the app for up to 980 ms. Open the destination as soon as it’s ready. Skip the motion on resume and with Reduce Motion.','name'],
-    ['name','Public name','Choose the name peers will see with your LXMF destination.','Continue|Enable for a nonblank trimmed name. Keep the name when returning from server selection. Rename in Settings. Restore from backup opens an encrypted file. Import identity takes a raw key. Both are available before creating an identity.','serverChoice,rFile,ikSource'],
+    ['name','Public name','Before the first announce, disclose the name and starter status together. Only new identities start with Everyone.','Continue|Enable for a nonblank trimmed name. Preserve the draft on Back. Restore and Import remain available without entering a name and never receive the starter status.','serverChoice,psNameLarge,rFile,ikSource,psProfile'],
     ['serverChoice','Choose a server','Start with Prometheus One selected. Connect uses 1.maghop.app:4242 and opens Connection without a local network prompt. Select Custom server to continue to the address form.','Selection|Use one radio group. VoiceOver reads the name, description and selection. Back keeps the choice and draft. Save only after an explicit Connect. Upgrades and existing server lists stay unchanged.','online,server,unreachable'],
     ['server','Custom server','Enter the server address and check the port. Name (optional) helps identify the server on this device.','Custom setup|Only the port starts filled, with 4242. Use node.example as a placeholder only. Connect requires a valid host, port 1–65535 and a name of at most 64 characters after trimming. Blank names are valid. Keep the same-network hint inline. Connect starts the connection directly. iOS handles any permission alert.','online,denied,unreachable,serverChoice']]],
   ['mvp-appearance','Appearance',[
@@ -3954,7 +3966,7 @@ mvpBoards.push(
   ["rPicker","Files","Use the system document picker. This preview contains a sample backup.","Selection|Filter for .reticulumbackup and validate the contents. A cancelled picker returns to Choose a backup.","rPass,rFile"],
   ["rPass","Backup password","Show the selected filename and one secure field. Allow paste and password managers.","Prototype|Enter the sample password “trail lantern” to unlock the example. Values stay in the field and clear on exit.","rConfirm,rAuth,rFile"],
   ["rConfirm","Confirm identity","After unlocking, show the derived address suffix and the authenticated backup creation date in local time.","Install|Only Restore identity installs the key and blocked destinations together. Read older backups with an empty list. If another identity exists, stop. A save failure keeps the confirmation and permits retry. Returning to the password step requires entering the password again.","rName,rPass"],
-  ["rName","Choose a name after restore","Choose a public name for the restored address, then choose a server.","Navigation|The identity and any blocks are installed. Announce the count only when positive. Omit Restore here. The name belongs to the device profile.","serverChoice"]
+  ["rName","Choose a name after restore","Only the name is public here. Do not generate a status for a restored identity.","Navigation|Preserve existing preferences. Without a saved audience, start with My Contacts for the first note. Announce the restored block count only when positive.","serverChoice,psEmpty"]
  ]],
  ["mvp-restore-errors","Restore errors",[
   ["rWrong","Wrong file","Explain which file to choose and keep the picker available.","Recovery|Validate the file contents even if the extension matches. Choosing the wrong file never changes the identity.","rPicker,rFile"],
@@ -4397,7 +4409,7 @@ const lkBoards=[
   ["ikPaste","Paste key","Read the clipboard only through an explicit Paste action. Use a protected, masked control.","Input|Accept 128 hexadecimal digits or standard Base64 decoding to 64 bytes. A public address cannot import an identity. The browser supplies a simulated key.","ikPasted,ikBroken"],
   ["ikPasted","Key entered","Use a fixed mask. Keep private bytes out of labels, logs, state restoration, previews and analytics.","Review|Clear the temporary entry on cancellation or completion. Never alter the original file or clipboard without permission.","ikReview,ikBroken"],
   ["ikReview","Verify address","Derive the full LXMF delivery destination locally. Ask the owner to compare it with the address in the source app.","Trust|A structurally valid but different key can yield another address. Do not save, connect or announce before explicit confirmation.","ikName,ikFailed"],
-  ["ikName","Imported","The identity is installed. Choose a public name before connecting.","Scope|A bare key imports no block list. Never carry the previous identity’s list over. Do not show the import or restore options again at this step.","serverChoice,ikSource"]]],
+  ["ikName","Imported","Choose a public name before connecting. Imported identities get no starter status.","Scope|A bare key imports no block list. Never carry the previous identity’s list or status over. Use My Contacts for a first note only when there is no preference.","serverChoice,ikSource,psEmpty"]]],
  ["mvp-import-replace","Replace identity",[
   ["ikSettings","Identity settings","Offer Import identity after Back up identity and before Delete identity. Keep encrypted restore in initial setup.","Protection|If App Lock is on, require the current PIN before opening replacement. The standalone example has a PIN.","ikVerify,ikSource,bkStart"],
   ["ikVerify","Verify PIN","Verify the current app PIN before handling the replacement.","Authorization|Use 246810 in the preview. Unlocking with Face ID alone does not authorize replacement.","ikSource,lkWait"],
@@ -4457,13 +4469,19 @@ const rlBoards=[
 ];
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-offline-send'),0,...rlBoards);
 const rlFrames=new Set(rlBoards.flatMap(b=>b[2].map(r=>r[0])));
-// RM-063. Status is private profile data, independent of photo access and link state.
+// MH-030. Public announcements and private status updates are independent of photo sharing.
 const psBoards=[
  ['mvp-personal-status','Personal status',[
-  ['psProfile','My profile','Open Personal status from Settings → Edit profile. Show the saved text under the row title.','Separate audiences|The photo setting below applies only to the photo. The status has its own audience. Neither goes into public announcements.','psEdit,ppPrivacy'],
-  ['psEdit','Edit status','Type a short note or choose a suggestion. Clear empties the draft. Save commits the text and audience together.','Delivery|Send only the final version to eligible MagHop destinations. Coalesce rapid saves and recheck access on each attempt. No chat row, unread count or notification.','psAudience,psNear,psClear'],
-  ['psAudience','Status audience','My Contacts is the default. Everyone I chat with also includes people you have replied to or messaged first.','Private exchange|Check the current identity and exact destination. Receiving an unsolicited message alone never qualifies someone. Photo visibility does not change.','psLocal,psEdit'],
-  ['psClear','Clear status','Clear updates the field immediately. Save an empty status to remove it. Cancel leaves the previous status intact.','Removal|Deliver a removal to previous recipients. A cached copy can remain until the receiving app gets the update.','psProfile,psPrivate']]],
+  ['psProfile','My profile','A newly created identity starts with “Hello! I’m using MagHop” and Everyone. Open Personal status to edit both.','Separate audiences|Keep existing users’ text and audience. Profile photos still default to My Contacts and never appear in announcements.','psEdit,psContacts,psEmpty,ppPrivacy'],
+  ['psEdit','Edit status','Keep the audience and its meaning beside the field. Save commits both edits. Cancel discards both.','Public updates|Everyone shares unencrypted text in the next announce, within 15 minutes. Coalesce edits. A status never generates a chat, unread count or notification.','psAudience,psNear,psClear'],
+  ['psAudience','Status privacy','Everyone comes first. The next two choices use private, end-to-end encrypted updates between MagHop users. Nobody keeps the note on this device.','Privacy|A change takes effect on Save. Narrowing a public audience removes the old text with the next announce. Never change photo visibility here.','psLocal,psEdit,psChats'],
+  ['psClear','Clear status','Clear empties the draft. Save removes the status and keeps the selected audience for the next note. Cancel leaves everything intact.','Removal|Remove public text with the next announce, within 15 minutes. A missed update can leave the old text visible for up to 24 hours in MagHop or longer elsewhere. Withdraw private copies separately.','psEmpty,psProfile,psPrivate']]],
+ ['mvp-status-setup','Status at setup and in My profile',[
+  ['psNameLarge','Large text at setup','One wrapping note discloses the initial public status before Continue. Keep Restore and Import available.','Dynamic Type|Allow vertical scrolling. VoiceOver reads the note with the display name field. Keep the starter text out of restored and imported identities.','name,rName,ikName,psProfile'],
+  ['psContacts','My Contacts','Existing users retain their saved status and audience. Show only the people who can see this status in the footer.','Private updates|Match saved destinations. Changes to the photo audience never edit the status audience.','psEdit,psChats'],
+  ['psChats','Everyone I chat with','Share privately with people you have messaged first or replied to.','Eligibility|Receiving a message, seeing an announcement or learning a path alone never qualifies someone.','psEdit,psNobody'],
+  ['psNobody','Nobody','Keep the note on this device. The owner still sees it in My profile.','Local only|Do not distribute this text. A previous public note may remain visible until the next announcement arrives or expires.','psLocal,psEmpty'],
+  ['psEmpty','No status','After clearing, importing or restoring, the row invites the owner to set a status.','No automatic greeting|Do not replace an empty note with the starter text, including after relaunch or an upgrade.','psEdit,psProfile,rName,ikName']]],
  ['mvp-status-limits','Status length and visibility',[
   ['psNear','Near the limit','Reveal the exact UTF-8 count at 40 of 50 bytes. Emoji can take several bytes.','Input|Replace line breaks and tabs with spaces before counting. Keep a composed emoji intact and wait for text composition to finish.','psOver,psLarge'],
   ['psOver','Too long','Keep all pasted text. Disable Save above 50 bytes and show the exact number of trailing characters to remove.','Accessible feedback|Count whole grapheme clusters. Announce the first limit crossing once. Keep Clear and Cancel available.','psNear,psEdit'],
@@ -4473,9 +4491,9 @@ const psBoards=[
   ['psNew','New chat','Show the note below the name. Keep the address and network activity together on a separate line. Omit status timestamps.','Conversation|Keep Chats previews and chat header reachability unchanged. A status never means that a peer is connected.','psFind,psPrivate,psPublic,chats'],
   ['psFind','Find by name','Add contact shows the same status in its name results. Search only names and addresses.','No status|Omit the line for missing, expired, revoked or unsupported data. Never infer a reason or display a compatibility badge.','psPublic,psNew'],
   ['psPrivate','Private status','Center the full status directly under the name, above Shared in chat. Keep the lock and Shared privately on the secondary line. Omit the receipt time.','Revocation|Remove the note from all views as soon as the removal arrives. Do not send an alert, leave a placeholder or revive an older copy.','psPublic,psNew'],
-  ['psPublic','Public status','Show the full text under the name. Use the globe and Public below it. Keep announcement time out of the status and its VoiceOver label.','Age limit|Hide the note at 24 hours, or sooner on a valid announcement clearing it. Only a fresh announcement can renew it.','psPrivate,psFind']]]
+  ['psPublic','Public status','If the same text arrives both privately and publicly, show it once with a globe and Public. Keep announcement time out of VoiceOver and the interface.','Age limit|Hide a public copy at 24 hours or on an earlier valid clear. Only a fresh announcement can renew it. Keep the source out of Active peers rows.','psPrivate,psFind,apServer']]]
 ];
-const psFrames=new Set(psBoards.flatMap(b=>b[2].map(entry=>entry[0])));
+const psFrames=new Set(psBoards.flatMap(b=>b[2].map(entry=>entry[0])).filter(id=>id!=='psNameLarge'));
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-profile-photo'),0,...psBoards);
 // RM-062. The opening count and the live count have independent lifetimes.
 const urBoards=[
@@ -10146,34 +10164,54 @@ Object.assign(symbols,{
  ppCrop:'<path d="M7 3v14h14M3 7h14v14"/>',
  ppArrow:'<path d="M12 20V4m-7 7 7-7 7 7"/>'
 });
-// RM-063. Keep the saved status separate from both the photo audience and the editor draft.
+// Only a newly created identity receives the public starter. Never reseed on launch.
+const psGreeting='Hello! I’m using MagHop';
+const psSetupCopy='Your name and status “'+psGreeting+'” are public on the network. Change both in Settings.';
+const psNameCopy='Your name is public on the network. Change it in Settings.';
+const psEntryMark=()=>'<div class="mv-brand">'+lkArt()+'</div>';
+const psDelay='Your old status may stay visible for up to 24 hours in MagHop and longer in other apps.';
+/** Disclose only the fields that the new or recovered identity will announce. */
+function psNameField(name,starter,large=false){
+ return '<div class="ps-entry">'+mvTitle('Choose your name')+
+  mvField('Display name','name',name,'Your name','autocomplete="off" dir="auto"')+
+  mvHint(starter?psSetupCopy:psNameCopy)+(large?lkSetupChoices():'')+'</div>';
+}
 const psOptions={
- contacts:['My Contacts','People you’ve saved as contacts.'],
- chats:['Everyone I chat with','People you’ve messaged first or replied to, even if they aren’t saved.'],
- nobody:['Nobody','Only you, on this device.']
+ everyone:['Everyone','Anyone on the network, including servers and people without MagHop. Your status isn’t encrypted.','Anyone on the network can read this, including servers.','Anyone on the network can read your status.'],
+ contacts:['My Contacts','People you’ve saved as contacts.','Shared privately with your saved contacts.','Only your contacts can see your status.'],
+ chats:['Everyone I chat with','People you’ve messaged first or replied to, even if they aren’t saved.','Shared privately with people you chat with.','Your status is shared privately with people you chat with.'],
+ nobody:['Nobody','Only you, on this device.','Your status stays on this device.','Your status stays on this device.']
 };
+const psProfiles=['psProfile','psContacts','psChats','psNobody','psEmpty'];
+const psFresh=()=>({text:psGreeting,scope:'everyone'});
+const psEmpty=()=>({text:'',scope:'contacts'});
 const psPresets=['Available','Busy','Away','Back later'];
 const psLimit=50;
-let psSaved={text:'',scope:'contacts'},psDraft,psInside=false,psFromEditor=false;
+let psSaved=psEmpty(),psDraft,psInside=false,psFromEditor=false;
 const psHidden=new Set();
 /** Status is one line of inert text. Isolate its direction from names, addresses and metadata. */
 const psClean=value=>value.replace(/\r\n|[\r\n\t\u2028\u2029]/g,' ').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'');
 const psText=value=>'<bdi class="ps-note" dir="auto">'+h(psClean(value))+'</bdi>';
 /** A board always displays fixed examples regardless of what the owner has edited. */
 function psExample(f){
+ if(f==='psProfile')return psFresh();
+ if(f==='psEmpty')return psEmpty();
  const samples={psClear:'',psNear:'Taking the ridge trail. Back by 6 🏔️',psOver:'Taking the river trail. Back at the cabin by 7 🏔️',
-  psLocal:'Back Monday',psLarge:'في الجبال 🏔️'};
- return {text:samples[f]??'On a hike 🏔️',scope:f==='psLocal'?'nobody':'contacts'};
+  psEdit:'On vacation until the 10th',psLocal:'Back Monday',psNobody:'Back Monday',psLarge:'في الجبال 🏔️'};
+ const scope={psNear:'contacts',psOver:'contacts',psContacts:'contacts',psChats:'chats',psNobody:'nobody',psLocal:'nobody'}[f]||'everyone';
+ return {text:samples[f]??'On a hike 🏔️',scope};
 }
+/** Preserve an existing audience in the private length examples. */
+const psSavedExample=f=>psExample(psProfiles.includes(f)?f:['psNear','psOver'].includes(f)?'psContacts':'psProfile');
 /** Board selection loads an example. Navigation inside the phone preserves the draft. */
 function psPrepare(f,remember){
  if(!psFrames.has(f))return;
  if(!psInside&&(remember||!psDraft)){
   psFromEditor=false;
   if(!['psNew','psFind','psPrivate','psPublic'].includes(f)){
-   psSaved=psExample('psProfile');
+   psSaved=psSavedExample(f);
    psDraft=psExample(f);
-   if(f==='psProfile')ppLocal.photo=ppImage();
+   if(psProfiles.includes(f))ppLocal.photo=ppImage();
   }
   if(f==='psFind'||f==='psNew')mvState.query=f==='psFind'?'Ali':'';
  }
@@ -10184,7 +10222,7 @@ function psVisit(f,remember=true){
  psInside=true;
  try{visit(mid(f),remember)}finally{psInside=false}
 }
-/** The public profile row shows a private note to its owner only. */
+/** The owner can always see the current local value, including a Nobody status. */
 function psOwnerRow(value){
  return '<button type="button" class="mv-row ps-row" data-mv="psOpen">'+icon('chatLine')+
   '<span class="mv-txt"><strong>Personal status</strong>'+(value?psText(value):'<small>Set a status</small>')+
@@ -10196,30 +10234,32 @@ function psLength(value){
  const excess=bytes>psLimit?mvRemovalCount(value,psLimit):0;
  return {bytes,count:bytes>=40?bytes+' of 50 bytes':'',error:excess?'Remove '+excess+' character'+(excess===1?'':'s')+'.':''};
 }
+/** Warn only when a previously public note would change or be withdrawn. */
+const psDelayed=(draft,prior)=>prior.scope==='everyone'&&!!prior.text&&(draft.scope!=='everyone'||draft.text!==prior.text);
 /** The owner reviews both the note and its audience before a single Save. */
 function psEditor(draft,prior){
  const meter=psLength(draft.text);
  const presets=psPresets.map(label=>'<button type="button" data-mv="psPreset" aria-pressed="'+(label===draft.text)+'">'+label+'</button>').join('');
- const clear=!!prior&&!draft.text.trim();
+ const clear=!!prior.text&&!draft.text.trim();
+ const [label,,summary]=psOptions[draft.scope];
  return mvTitle('Personal status')+
-  '<p class="ps-lede">Share a short note with people on MagHop.</p>'+
-  '<div class="mv-card ps-input"><textarea rows="2" data-ps-input aria-label="Personal status" dir="auto" placeholder="What’s on your mind?" aria-invalid="'+!!meter.error+'">'+h(draft.text)+'</textarea>'+
+  '<div class="mv-card ps-compose"><div class="ps-input"><textarea rows="2" data-ps-input aria-label="Personal status" dir="auto" placeholder="What’s on your mind?" aria-invalid="'+!!meter.error+'">'+h(draft.text)+'</textarea>'+
   '<div class="ps-meter'+(meter.error?' bad':'')+'"><strong>'+meter.count+'</strong><button class="mv-textbtn" type="button" data-mv="psClear"'+(draft.text?'':' disabled')+'>Clear</button></div></div>'+
+  mvRow(label,summary,draft.scope==='everyone'?'globe':'lock',mvAct('psAudience')+' aria-label="Status privacy, '+label+'. '+summary+'"')+'</div>'+
   '<p class="mv-hint ps-error">'+meter.error+'</p>'+
-  '<p class="mv-hint" data-ps-hint>'+(clear?'Save to remove your status for everyone.':'Up to 50 bytes. Emoji can use several bytes.')+'</p>'+
-  mvSection('Suggestions','<div class="ps-presets">'+presets+'</div>')+
-  mvSection('Privacy',mvCard(mvRow('Who can see my status?',psOptions[draft.scope][0],'lock',mvAct('psAudience'))))+
-  mvHint(draft.scope==='nobody'?'Your note stays on this device. Previous recipients may see the old note until they receive the removal.':
-   'Updates arrive when people connect or check their relay. Your status stays out of public announcements.')+
-  mvHint('People using other apps can’t see your status.');
+  '<p class="mv-hint" data-ps-hint>'+(clear?'Save to clear your status.':'Up to 50 bytes. Emoji can use several bytes.')+'</p>'+
+  '<p class="mv-hint" data-ps-delay'+(psDelayed(draft,prior)?'':' hidden')+'>'+psDelay+'</p>'+
+  mvSection('Suggestions','<div class="ps-presets">'+presets+'</div>');
 }
 /** The audience never changes profile photo visibility. */
 function psAudience(scope){
- const rows=Object.entries(psOptions).map(([id,[label,note]])=>'<button type="button" data-mv="psChoose" data-scope="'+id+'" class="mv-row pp-option" role="radio" aria-checked="'+(id===scope)+'">'+mvText(label,note)+icon('tick')+'</button>').join('');
- return mvTitle('Status privacy','Only people using MagHop can receive your status.')+
+ const glyph={everyone:'globe',contacts:'identityCard',chats:'chatLine',nobody:'lock'};
+ const rows=Object.entries(psOptions).map(([id,[label,note]])=>'<button type="button" data-mv="psChoose" data-scope="'+id+'" class="mv-row pp-option" role="radio" aria-checked="'+(id===scope)+'">'+
+   '<span class="ps-choice-icon" aria-hidden="true">'+icon(glyph[id])+'</span>'+mvText(label,note)+icon('tick')+'</button>').join('');
+ return mvTitle('Status privacy')+
  mvSection('Who can see my status?','<div role="radiogroup" aria-label="Who can see my status?">'+mvCard(rows)+'</div>')+
- mvHint('This choice applies when you save your status. Your profile photo has its own setting.')+
- mvHint('People you exclude may still see a saved status until their device receives the removal.');
+ mvHint('My Contacts and Everyone I chat with use end-to-end encryption in MagHop.')+
+ mvHint('Your choice applies when you save your status. Your photo has its own setting.');
 }
 /** Only the matching source can supply a status. A new message never refreshes an announcement. */
 function psPeers(){
@@ -10266,10 +10306,10 @@ function psHeader(peer,snapshot){
 }
 /** Share the profile, contact and navigation components with the existing screens. */
 function psScreen(f,snapshot){
- const saved=snapshot?psExample('psProfile'):psSaved;
+ const saved=snapshot?psSavedExample(f):psSaved;
  const draft=snapshot?psExample(f):psDraft||saved;
  let nav=mvNavButton('back','Back',mvAct('psBack')),body='',foot='';
- if(f==='psProfile')body=ppProfileBody(idProfile('idCard',snapshot),snapshot?ppExample('ppPhoto'):ppLocal,saved.text);
+ if(psProfiles.includes(f))body=ppProfileBody(idProfile('idCard',snapshot),snapshot?ppExample('ppPhoto'):ppLocal,saved);
  else if(f==='psAudience')body=psAudience(draft.scope);
  else if(f==='psNew'||f==='psFind'){
   const find=f==='psFind',q=snapshot?(find?'Ali':''):mvState.query;
@@ -10282,7 +10322,7 @@ function psScreen(f,snapshot){
   body=mvContact(peer,false,rhObservation(peer.heard,{hops:peer.hops}),snapshot);
  }else{
   nav='<button type="button" class="ps-cancel" data-mv="psCancel">Cancel</button>';
-  body=psEditor(draft,saved.text);
+  body=psEditor(draft,saved);
   foot=mvButton('Save',mvAct('psSave'),false,!!psLength(draft.text).error);
  }
  return '<div class="phone mv pp-phone ps-phone'+(f==='psLarge'?' ax':'')+'"><div class="mv-status" aria-hidden="true"><span>9:41</span>'+mvSvgStatus+'</div><div class="mv-nav">'+nav+'</div><div class="mv-body">'+body+'</div>'+
@@ -10304,7 +10344,11 @@ function psUpdate(field){
  one('.ps-meter strong').textContent=meter.count;
  one('.ps-meter').classList.toggle('bad',!!meter.error);
  one('.ps-error').textContent=meter.error;
- one('[data-ps-hint]').textContent=psSaved.text&&!clean.trim()?'Save to remove your status for everyone.':'Up to 50 bytes. Emoji can use several bytes.';
+ one('[data-ps-hint]').textContent=psSaved.text&&!clean.trim()?'Save to clear your status.':'Up to 50 bytes. Emoji can use several bytes.';
+ const delay=one('[data-ps-delay]');
+ delay.hidden=!psDelayed(psDraft,psSaved);
+ if(delay.hidden)one('[data-mv=psSave]').removeAttribute('aria-describedby');
+ else one('[data-mv=psSave]').setAttribute('aria-describedby',delay.id);
  one('[data-mv=psClear]').disabled=!clean;
  one('[data-mv=psSave]').disabled=!!meter.error;
  for(const preset of phone.querySelectorAll('[data-mv=psPreset]'))preset.setAttribute('aria-pressed',String(preset.textContent===clean));
@@ -10331,7 +10375,7 @@ function psAction(act,b){
   psDraft.scope=b.dataset.scope;
   if(psFromEditor)back('psEdit');else psVisit('psEdit',false);
   psFromEditor=false;break;
- case 'psBack':back(active===mid('psAudience')?'psEdit':active===mid('psFind')?'add':active===mid('psProfile')?'settings':'chats');break;
+ case 'psBack':back(active===mid('psAudience')?'psEdit':active===mid('psFind')?'add':psProfiles.includes(active.slice(4))?'settings':'chats');break;
  case 'psCancel':case 'psSave':{
   if(act==='psSave'){
    psUpdate(field);
@@ -10339,7 +10383,7 @@ function psAction(act,b){
    psSaved={...psDraft,text:psDraft.text.trim()?psDraft.text:''};
   }
   psDraft={...psSaved};
-  if(['psProfile','ppProfile','ppPhoto','ppReplaced','ppRemoved'].includes(historyIds.at(-1)?.slice(4)))back('psProfile');
+  if([...psProfiles,'ppProfile','ppPhoto','ppReplaced','ppRemoved'].includes(historyIds.at(-1)?.slice(4)))back('psProfile');
   else psVisit('psProfile',false);
   if(act==='psSave')mvSay(psSaved.text?'Status saved.':'Status cleared.');
   break;
@@ -10352,7 +10396,11 @@ function psAfter(f,demo){
  if(field){
   const hint=$('#mock [data-ps-hint]'),count=$('#mock .ps-meter strong'),error=$('#mock .ps-error');
   hint.id='ps-hint';count.id='ps-count';error.id='ps-error';
-  field.setAttribute('aria-describedby','ps-hint ps-count ps-error');
+  $('#mock [data-mv=psAudience] .mv-txt').id='ps-audience';
+  field.setAttribute('aria-describedby','ps-audience ps-hint ps-count ps-error');
+  const delay=$('#mock [data-ps-delay]');
+  delay.id='ps-delay';
+  if(!delay.hidden)$('#mock [data-mv=psSave]').setAttribute('aria-describedby',delay.id);
  }
  if(!['psPublic','psPrivate'].includes(f))return;
  const address=mvState.recipient.addr;
@@ -10434,14 +10482,13 @@ function ppAudience(scope){
   (scope==='nobody'?mvHint('People may still see a saved photo until their device receives the update.'):'')+'</div>';
 }
 /** Keep public naming and optional private photo sharing visually separate. */
-function ppProfileBody(p,state,status=psSaved.text){
+function ppProfileBody(p,state,status=psSaved){
  const photo=state.photo;
  return mvTitle('My profile')+'<div class="pp-profile"><button class="pp-edit" type="button" data-mv="'+(photo?'ppEdit':'ppPick')+'"><span class="pp-mount">'+ppOwner(p,photo)+'<i aria-hidden="true">'+icon(photo?'compose':'ppPlus')+'</i></span>'+
   (photo?'Edit Photo':'Add Photo')+'</button></div>'+
-  mvSection('Profile',mvCard(mvRow('Display name',p.name||'Not set','identityCard',mvGo('edit'))+psOwnerRow(status)+mvRow('My contact card','','qr',mvAct('ppCard'))))+
-  mvSection('Privacy',mvCard(ppAudienceRow(state.scope)))+
-  mvHint(state.scope==='nobody'?'Only you can see your photo on this device. Your public name is still shared.':
-   'Your display name is public. Your photo is shared privately and stays out of public announcements.');
+  mvSection('Profile',mvCard(mvRow('Display name',p.name||'Not set','identityCard',mvGo('edit'))+psOwnerRow(status.text)+mvRow('My contact card','','qr',mvAct('ppCard'))))+
+  mvHint('Your name is public. '+(status.text?psOptions[status.scope][3]:'You haven’t set a status.'))+
+  mvSection('Privacy',mvCard(ppAudienceRow(state.scope)));
 }
 /** Use a system-style action sheet for editing the existing image. */
 function ppMenu(){
@@ -10487,7 +10534,7 @@ function ppScreen(f,snapshot){
   foot='<button type="button" class="mv-main id-share-button" data-mv="idShare">'+icon('cardShare')+'Share</button>';
   if(f==='ppShare')overlay=idSheet(p,true);
  }else{
-  body=ppProfileBody(p,state,snapshot?'':psSaved.text);
+  body=ppProfileBody(p,state,snapshot?psEmpty():psSaved);
   if(f==='ppEdit')overlay=ppMenu();
   if(f==='ppRemove')overlay=ppConfirm();
  }
@@ -11219,9 +11266,8 @@ function lkScreen(f,snapshot){
   foot=lkCTA('Select new key','source')+lkCTA('Cancel','leave',true);break;
  case 'ikName':{
   const name=snapshot?'':mvState.name||'';
-  nav='';body='<div class="mv-brand">'+inlineBubble(true)+'</div>'+mvStateLabel('good','Identity imported')+
-   mvTitle('Choose your name','People on the network see this name with your address. You can change it later in Settings.')+
-   mvField('Display name','name',name,'Your name','autocomplete="off" dir="auto"');
+  nav='';body=psEntryMark()+mvStateLabel('good','Identity imported')+
+   psNameField(name,false);
   foot=mvButton('Continue',mvGo('serverChoice'),false,!name.trim());break;
  }
  }
@@ -12594,7 +12640,6 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
  const candidate=snapshot?mvPeers[1]:s.candidate;
  const addr=snapshot?'':s.addr;
  const server=snapshot||!s.server?serverExample:s.server;
- const brand=()=>'<div class="mv-brand">'+inlineBubble(true)+'</div>';
  if(isThread){
   nav=rhHeader(peer,facts);
   if(hit)body=csThread(hit);
@@ -12708,9 +12753,11 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   const prompt='<div class="ctx-local-alert"><section class="id-alert" role="alertdialog" aria-modal="true" aria-label="Notification permission"><h3>“MagHop” Would Like to Send You Notifications</h3><p>Notifications may include alerts, sounds and icon badges.</p><div class="id-alert-actions">'+mvButton('Don’t Allow',mvAct('nDeny'),true)+mvButton('Allow',mvAct('nAllow'),true)+'</div></section></div>';
   return sheet.slice(0,-6)+prompt+'</div>';
  }
- case 'rName':case 'name':{
+ case 'rName':case 'name':case 'psNameLarge':{
   back=false;const name=snapshot?'':s.name??'';
-  body=brand()+(screen==='rName'&&(snapshot||brRestoreCount)?mvCallout('proved','Identity restored with 1 blocked contact.'):'')+mvTitle('Choose your name','People on the network see this name with your address. You can change it later in Settings.')+mvField('Display name','name',name,'Your name','autocomplete="off" dir="auto"');
+  const restored=screen==='rName',ax=screen==='psNameLarge';
+  body=(ax?'':psEntryMark())+(restored&&(snapshot||brRestoreCount)?mvCallout('proved','Identity restored with 1 blocked contact.'):'')+
+    psNameField(name,!restored,ax);
   foot=mvButton('Continue',mvGo('serverChoice'),false,!name.trim())+(screen==='name'?lkSetupChoices():'');break;
  }
  case 'serverChoice':{
@@ -12853,7 +12900,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   foot=mvButton('Save',mvAct('saveName'),false,!value.trim());break;
  }
  }
- const large=phonePeers.large(frame)||screen.startsWith('large')||frame==='csLarge'||frame==='rhLarge'||frame==='vpLarge';
+ const large=phonePeers.large(frame)||screen.startsWith('large')||frame==='csLarge'||frame==='rhLarge'||frame==='vpLarge'||frame==='psNameLarge';
  const sample=contextSample?ctxSample(screen,snapshot):null;
  let contextOverlay=screen==='idConfirmDelete'?idDeleteDialog(snapshot):screen==='idShare'?idSheet(idProfile(screen,snapshot)):result;
  if(screen==='cbConfirm')contextOverlay=cbSheet();
@@ -12942,6 +12989,11 @@ function mvAfterDraw(){
  mvShowDraftEnd($('#mock'));
  const demo=$('#details .routes');
  const stage=active.slice(4);
+ if(['name','psNameLarge','ikName','rName'].includes(stage)){
+  const notice=$('#mock .ps-entry .mv-hint');
+  notice.id='ps-disclosure';
+  $('#mock .ps-entry input').setAttribute('aria-describedby',notice.id);
+ }
  if(stage==='thread'){
   const thread=$('#mock .mv-thread');
   thread.scrollTop=thread.scrollHeight;
@@ -13031,7 +13083,11 @@ function mvPrep(id,from,remember=true){
  const searchStage=id.slice(4);
  // Entering the custom form directly also gives Back a matching selection.
  if(searchStage==='server')mvState.serverChoice='custom';
- if(['name','ikName','rName'].includes(searchStage)&&from!==mid('serverChoice'))mvState.serverChoice='prometheus';
+ if(['name','psNameLarge','ikName','rName'].includes(searchStage)&&from!==mid('serverChoice'))mvState.serverChoice='prometheus';
+ if(searchStage==='serverChoice'&&remember&&['name','psNameLarge','ikName','rName'].includes(from?.slice(4))){
+  psSaved=['name','psNameLarge'].includes(from.slice(4))?psFresh():psEmpty();
+  psDraft=null;
+ }
  if(remember||!Object.hasOwn(shViews,searchStage))shOrigin=null;
  if(Object.hasOwn(csFrames,searchStage)&&(remember||!csReturn)){
   mvState.inboxQuery=csFrames[searchStage];mvState.filter='All';
@@ -13672,7 +13728,7 @@ const libraryBoardTags={
  receipts:'receipts delivery messages','receipt-info':'receipts delivery message-info',
  'receipt-privacy':'receipts privacy','receipt-access':'receipts accessibility',
  'chat-backups':'settings privacy backup chats icloud device',
- 'personal-status':'status profile privacy','status-limits':'status profile limits','status-contacts':'status contacts',
+ 'personal-status':'status profile privacy everyone public MH-030','status-setup':'status profile onboarding privacy public MH-030','status-limits':'status profile limits','status-contacts':'status contacts',
  'profile-photo':'profile photo','profile-edit':'profile photo edit','profile-privacy':'profile photo privacy',
  'profile-contacts':'profile photo contacts','profile-cache':'profile photo offline',
  'profile-card':'profile photo identity share',
@@ -13704,8 +13760,8 @@ const libraryTagGroups={
  video:viPhone.ids.join(' '),trim:'viTrim viLimit viPrivateTrim',compression:'viDraft viPrivateDraft viPending viPreparing viLater viFailed viTooLarge viPrepareFailed viDetailsFailed viRelayDecision',captions:'viSubtitles viPlayer',
  shared:'contact rhDetail dpContact ppDetail',links:'shLinks shLink',gallery:'shPhotos shPhoto',missing:'shMissing maFileMissing maFileListMissing maFileListGone',
  animation:'launch',status:'ppProfile ppPhoto',settings:'psProfile psEdit psAudience settings apSettings ppSettings bkSettings ikSettings drSettings idManage lkPrivacy acPrivacy ppPrivacy',attachments:'urTray viAttach viMixed viDraft viInfo',accessibility:'urLarge psLarge npLarge viLarge viSubtitles',
- privacy:'lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy',
- identity:'name edit ikLarge ikLargeReplace',profile:'name edit rName ikName',
+ privacy:'lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy psAudience psNameLarge name',
+ identity:'name edit ikLarge ikLargeReplace',profile:'name edit rName ikName psNameLarge',
  server:'serverChoice server unreachable denied alPause',connection:'serverChoice server',permission:'server denied cameraOff lkPermit lkDenied maMic maDenied maCamera maPhotosPermission acMic acDenied',
  error:'maFileFailed maFileMissing denied unreachable retry badQR cameraOff idDeleteError bkError bkMismatch lkWrong lkMismatch chFailed svHold alProblems alTimeout maVFailed maVLost maTallLost maLost maRejected maTooLarge maUnsupported maInterrupted maExpired drFailed failedDeleteError rlInvalid',
  chats:'ppChats ppOffline ppWaiting ppReceived ppRevoked rhList rhSelected rlInbox anHold',

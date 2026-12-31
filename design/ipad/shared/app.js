@@ -458,6 +458,7 @@ function render(initialScene){
  }else if(layer&&field!=='sceneQuery')$('.scrim input:not(#ap-search,#directory-search,[type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
  WidePeers.mount();
  WideContacts.mount();
+ WideStatus.sync();
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
  if(log)latestShortcut=JumpLatest.wide({desktop:false});
 }
@@ -471,6 +472,7 @@ function selectChat(p,m=null){
  if(!m&&!presentation)$('#draft')?.focus({preventScroll:true});
 }
 function go(id,fixture=false){
+ WideStatus.prepare(id,fixture);
  ChatLibrarySheet.close();
  if(!fixture&&id==='connection'&&(!isNet()||s.screen.startsWith('relay')))id=network.connectionPage();
  if(!ids.includes(id))id='chat';

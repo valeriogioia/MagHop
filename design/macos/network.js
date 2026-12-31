@@ -1,7 +1,7 @@
 /* Desktop design fixtures only. No real identities, servers or system dialogs. */
 (() => {
   const N = {
-    page:'', sub:'', name:'', serverChoice:'prometheus', host:'', port:'4242', serverName:'', pending:null, chosen:'',
+    page:'', sub:'', name:'', serverChoice:'prometheus', host:'', port:'4242', serverName:'', pending:null, nameStep:'onboarding',
     servers:[
       {label:'North station',host:'relay.north.example',port:'4242',peers:4,status:'Connected'},
       {label:'Community hub',host:'hub.community.example',port:'4242',peers:4,status:'Waiting to retry'}
@@ -72,14 +72,15 @@
       '<span class="net-server-tick" aria-hidden="true">'+i('check',15)+'</span></label>';
   }
   function onboarding(page){
-    if(page==='onboarding')return intro('','Choose your name','People on Reticulum will see this name. You can change it later in Settings.',
-      (N.chosen?note(N.chosen):'')+input('name','Public name',N.name,'Your name','maxlength="64"')+feedback+'<div class="net-continue">'+action('name','Continue')+'</div>'+
-      (N.chosen?'':'<div class="net-options">'+b('screen:restore',i('download',15)+'Restore from backup')+b('screen:import',i('key',15)+'Import identity')+'</div>'));
+    const step=WideStatus.nameStep(page);
+    if(step)return intro('','Choose your name','<span class="ws-disclosure">'+step.note+'</span>',
+      (step.title?note(step.title):'')+input('name','Public name',N.name,'Your name','maxlength="64"')+feedback+'<div class="net-continue">'+action('name','Continue')+'</div>'+
+      (step.title?'':'<div class="net-options">'+b('screen:restore',i('download',15)+'Restore from backup')+b('screen:import',i('key',15)+'Import identity')+'</div>'));
     if(page==='server-choice')return intro('globe','Choose a server','<span id="net-server-hint">If you’re not sure, use Prometheus One.</span>',
       '<div class="net-server-options" role="radiogroup" aria-label="Choose a server" aria-describedby="net-server-hint">'+
       serverOption('prometheus',prometheus.label,endpoint(prometheus))+
       serverOption('custom','Custom server','Use your own address and port.')+'</div>'+
-      pair('chooseServer',choiceAction(),'screen:onboarding'));
+      pair('chooseServer',choiceAction(),'screen:'+N.nameStep));
     if(page==='setup')return intro('server','Connect to a server','Enter the address of a Reticulum server you trust. Ask your community for one or use your own.',hostFields()+pair('setup','Connect','screen:server-choice'));
     if(page==='lan'){
       const server=N.pending||lanExample;
@@ -372,7 +373,8 @@
       if(page!=='import')M.state.replaceIdentity=false;
       if(page==='diagnostics'){N.anon=true;N.copy=false}
       // Back keeps the choice and any typed custom address for this setup flow only.
-      const setupSteps=['onboarding','server-choice','setup','lan'];
+      const setupSteps=['onboarding','onboarding-restored','onboarding-imported','server-choice','setup','lan'];
+      if(WideStatus.nameStep(page))N.nameStep=page;
       if(setupSteps.includes(page)&&!setupSteps.includes(last)){
         N.serverChoice='prometheus';N.host='';N.port='4242';N.serverName='';
       }
@@ -507,6 +509,7 @@
     switch(a){
       case 'name':
         if(!N.name.trim()){err('Enter a public name to continue.','name');return}
+        WideStatus.setup(N.nameStep);
         M.state.name=N.name.trim();M.go('server-choice');return;
       case 'chooseServer':
         if(N.serverChoice==='custom')M.go('setup');else join(prometheus);
@@ -519,9 +522,10 @@
       }
       case 'join':join(N.pending||lanExample);return;
       case 'back':show('');return;
-      case 'accept':
-        N.chosen=N.page==='import'?'Identity imported.':'Identity restored with 3 blocked contacts.';
-        N.name='';discard();M.go('onboarding');return;
+      case 'accept':{
+        const id=N.page==='import'?'onboarding-imported':'onboarding-restored';
+        N.name='';discard();M.go(id);return;
+      }
       case 'backup':case 'cancelReplace':discard();M.go(a==='backup'?'backup':'identity');return;
       case 'overview':if(N.page==='retry')M.go('connection');else show('');return;
       case 'radioSettings':show('radio');return;

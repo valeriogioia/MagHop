@@ -1,0 +1,64 @@
+/* MH-030. One local editor on compact displays, a second reading pane on the inner display. */
+#duo-screen[data-profile] :is(#duo-thread,#duo-list),#duo-status[hidden],#duo-status [hidden]{display:none}
+#duo-status{position:absolute;inset:0 var(--safe-right) 0 0;background:var(--bg);display:grid;grid-template-columns:100%;grid-template-rows:100%;line-height:1.32;letter-spacing:-.3px;overflow-wrap:anywhere}
+[data-theme=glass] #duo-status{background:linear-gradient(142deg,var(--soft),var(--bg) 67%)}
+[data-pose=Open] #duo-status{grid-template-columns:1fr 1fr}
+[data-pose=Book] #duo-status{grid-template-columns:455.5px 371.5px;column-gap:40px}
+#duo-screen:is([data-pose=Upright],[data-pose=Seated]) #duo-status{inset-inline:0;top:var(--safe-top)}
+[data-pose=Seated] #duo-status{grid-template-rows:373.5px 421.5px;row-gap:40px}
+#duo-status .dn-pane+.dn-pane{padding-top:30px}
+#duo-status:is([data-page=profile],[data-page=setup]) .dn-pane+.dn-pane{align-content:center}
+#duo-status .dn-pane{padding-top:12px}
+#duo-status .dn-pane .dn-inner{min-width:0}
+#duo-status h1,#duo-status h2{color:var(--ink);font-size:1.941em;line-height:1.08;letter-spacing:-.045em;font-weight:var(--heavy);margin:10px 0 22px;outline:none}
+#duo-status h2{font-size:1.58em;letter-spacing:-.035em;margin-top:45px}
+#duo-status h3,#duo-status label{display:block;font-size:.925em;margin:19px 4px 8px;font-weight:var(--weight)}
+#duo-status :is(button,a){min-height:44px}
+#duo-status :is(a,button):focus-visible{outline-offset:-3px;border-radius:12px}
+#duo-status .ps-note,#ps-correction{font-size:.886em;margin:10px 5px 0;color:var(--muted);line-height:1.35;letter-spacing:-.15px}
+#ps-correction:empty{display:none}
+#duo-status #ps-correction{color:var(--danger);font-weight:550}
+#duo-status .ps-note+.ps-group{margin-top:24px}
+#duo-status header,.ps-tools,.ps-audience,.ps-audience span,.ps-row,.ps-presets>div{display:flex;align-items:center;gap:8px}
+#duo-status header,.ps-tools,.ps-audience{justify-content:space-between}
+#duo-status header{position:sticky;top:-12px;background:var(--bg);z-index:1}
+[data-theme=glass] #duo-status header{background:color-mix(in srgb,var(--soft) 55%,var(--bg));border-radius:24px;padding-left:13px}
+.ps-group,#ps-name{overflow:hidden;border:1px solid var(--divider);border-radius:21px;background:var(--surface);width:100%}
+.ps-row{min-height:60px;line-height:1.24;gap:12px;font-weight:560;width:100%;padding:14px;text-align:left}
+.ps-row+.ps-row,.ps-audience{border-top:1px solid var(--divider)}
+.ps-row svg,.ps-audience{color:var(--accent)}
+.ps-row small{color:var(--muted);display:block;font-size:.89em;font-weight:400;line-height:1.32;margin-top:3px}
+.ps-row span{min-width:0;flex:1}
+.ps-row[aria-pressed=false] svg:last-child{visibility:hidden}
+.ps-choices .ps-row{align-items:flex-start}
+.ps-choices svg{margin-top:1px}
+.ps-avatar{display:flex;justify-content:center;margin:25px auto}
+#duo-status .ps-save{padding:10px 22px;background:var(--primary);color:var(--on-primary);border-radius:27px;font-weight:var(--weight)}
+.ps-entry textarea{display:block;width:100%;padding:14px 14px 0;border:none;background:none;line-height:1.35;resize:none;min-height:66px}
+.ps-entry textarea:focus-visible,#ps-name:focus-visible{outline-offset:-3px}
+.ps-tools{margin:0 15px;font-size:.91em;color:var(--muted)}
+.ps-audience{font-weight:600;width:100%;padding:13px 15px;text-align:left}
+#duo-status #ps-who{color:var(--ink)}
+.ps-presets>div{flex-wrap:wrap}
+.ps-presets button{border:1px solid var(--divider);font-size:.92em;line-height:1.2;padding:8px 14px;background:var(--surface);color:var(--accent);border-radius:24px;font-weight:540}
+.ps-presets button[aria-pressed=true]{color:white;background:var(--chosen)}
+#ps-name{padding:15px 16px}
+.ps-mark{width:72px;margin:26px 0;border-radius:19px}
+#duo-status[data-page=setup] .dn-inner{display:flex;flex-direction:column;min-height:100%}
+.ps-actions{margin-top:auto;display:grid;gap:6px}
+.ps-actions a{display:flex;justify-content:center;align-items:center;text-align:center;text-decoration:none;font-weight:550}
+#duo-status[data-page=setup] .dn-pane+.dn-pane .dn-inner{justify-content:center}
+#duo-status[data-page=setup] .dn-pane+.dn-pane .ps-actions{margin-top:0}
+#duo-status.ps-large{font-size:34px}
+#duo-status.ps-large h1{font-size:1.26em}
+#duo-status.ps-large .ps-mark{display:none}
+#duo-status.ps-large label{margin-top:3px}
+#duo-status.ps-large .ps-note{font-size:.79em}
+#duo-settings .ds-account button{display:flex;align-items:center;gap:14px;min-width:44px}
+#duo-settings .ds-account button:first-child{flex:1}
+#duo-settings .ds-account button:last-child{justify-content:center}
+#duo-settings .ds-account button:last-child svg{margin:0}
+[data-pose=Seated] #duo-status .dn-pane+.dn-pane{padding-top:14px}
+[data-pose=Seated] #duo-status[data-page=privacy] .dn-pane:first-child{align-content:end}
+[data-pose=Seated] #duo-status h1{font-size:1.5em;margin-block:6px 12px}
+[data-pose=Seated] #duo-status .ps-mark{width:54px;margin-block:6px 10px}

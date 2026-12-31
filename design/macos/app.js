@@ -469,6 +469,7 @@ function render(){
  }else if(layer&&field!=='sceneQuery')$('.scrim input:not(#ap-search,#directory-search,[type=checkbox],[type=range],[type=radio]:not(:checked)),.scrim [autofocus]')?.focus({preventScroll:true});
  WidePeers.mount();
  WideContacts.mount();
+ WideStatus.sync();
  if(jump){const n=$('[data-index="'+current.messages.indexOf(jump)+'"]');n?.scrollIntoView({block:'center'});n?.classList.add('focus-msg');jump=null}
  latestControl=JumpLatest.wide({desktop:true});
 }
@@ -500,6 +501,7 @@ function returnToPeerSearch(){
  field.setSelectionRange(origin.start,origin.end);
 }
 function go(id,fixture=false){
+ WideStatus.prepare(id,fixture);
  if(!fixture&&id==='connection')id=network.connectionPage(isNet());
  ChatLibrarySheet.close();
  if(!ids.includes(id))id='chat';

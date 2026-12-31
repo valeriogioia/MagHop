@@ -50,6 +50,7 @@
     book:'M2 4q6-1 10 2 4-3 10-2v15q-6-1-10 2-4-3-10-2zM12 6v15',
     keyboard:'M2 3h20v13H2zM6 7h.2M10 7h.2M14 7h.2M18 7h.2M7 12h10M9 19l3 2 3-2',
     chat:'M4 5h16v12H9l-5 4ZM8 10h8',
+    globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2C6 6 6 18 12 22C18 18 18 6 12 2Z',
     open:'M2 5h20v14H2zM11 5v14',
     seated:'M5 3h14v11H5zM5 14l-3 6h20l-3-6M10 17h4'
   };
@@ -122,12 +123,15 @@
     if(view().video&&!Duo.video.isDraft())state.contact='maya';
     Duo.video.setup(id);
     const {width,height,pose,title,note,list,split}=view();
-    const options=inPose(pose).filter(item=>!item.instant&&!item.radio&&!item.peer&&!item.directory&&!item.video&&!item.id.startsWith('jump-'));
+    const options=inPose(pose).filter(item=>!item.status&&!item.instant&&!item.radio&&!item.peer&&!item.directory&&!item.video&&!item.id.startsWith('jump-'));
     $('#duo-views').innerHTML=options.length<2?'':options.map(item=>
       `<button data-view="${item.id}" aria-pressed="${item.id===id}">${item.title}</button>`).join('');
     $('#duo-views').insertAdjacentHTML('beforeend',
       '<select aria-label="Notification examples"><option value="">Alerts</option>'+duoViews.filter(item=>item.instant).map(item=>
       '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.title+'</option>').join('')+'</select>');
+    $('#duo-views').insertAdjacentHTML('beforeend',
+      '<select aria-label="Personal status examples"><option value="">Status</option>'+duoViews.filter(item=>item.status||item.id==='contacts-cover-public').map(item=>
+      '<option value="'+item.id+'"'+(id===item.id?' selected':'')+'>'+item.pose+' · '+item.title+'</option>').join('')+'</select>');
     const routes=inPose(pose).filter(item=>item.radio);
     $('#duo-views').insertAdjacentHTML('beforeend',routes.length===1
       ? '<button data-view="'+routes[0].id+'" aria-pressed="'+(id===routes[0].id)+'">Connection</button>'
@@ -162,7 +166,8 @@
     const directory=Duo.directory.enter(id,keepDirectory);
     const settings=Duo.settings.enter(id);
     const alerts=Duo.instant.enter(id);
-    if(Duo.peers.enter(id,keepPeers)||directory||settings||alerts)return;
+    const status=Duo.status.enter(id);
+    if(Duo.peers.enter(id,keepPeers)||directory||settings||alerts||status)return;
     Duo.updateList();
     Duo.updateThread();
     Duo.video.enter();
@@ -197,6 +202,7 @@
       if(pose){
         if(pose===view().pose)return;
         if(Duo.instant.visible())return Duo.instant.fold(pose);
+        if(Duo.status.visible())return Duo.status.fold(pose);
         if(Duo.directory.visible())return Duo.directory.fold(pose);
         if(Duo.peers.visible())return Duo.peers.fold(pose);
         const choices=inPose(pose);

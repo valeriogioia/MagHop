@@ -68,7 +68,8 @@
     settings.innerHTML=`
       <div class="ds-top"><div class="ds-scroll">
         <header><h1 tabindex="-1">Settings</h1><button data-option="done">Done</button></header>
-        <button data-option="qr" class="ds-account">${person}<span><b>Alex Morgan</b><small>Show my code</small></span>${icon('qr',28)}</button>
+        <div class="ds-account"><button data-option="profile">${person}<span><b>Alex Morgan</b><small>Edit profile</small></span></button>
+          <button data-option="qr" aria-label="Show my code">${icon('qr',28)}</button></div>
         <div class="ds-group">
           <button data-option="notifications">${icon('bell')}Notifications${icon('right',17)}</button>
           <button data-option="privacy">${icon('lock')}Privacy${icon('right',17)}</button>
@@ -122,13 +123,15 @@
         D.action('privacy');
         sheet.querySelector('[role=switch]').focus();
         return;
-      case 'privacy':return present('Privacy','<p>'+MediaPrivacy.section+'</p>'+
+      case 'profile':return D.status.begin();
+      case 'status-privacy':return D.status.begin(true);
+      case 'privacy':return present('Privacy',choice('status-privacy','Status privacy','chat')+'<p>'+MediaPrivacy.section+'</p>'+
         '<button role="switch" aria-checked="'+MediaPrivacy.enabled+'" aria-describedby="d-media-note" data-option="mediaDetails">'+MediaPrivacy.label+
         '<span class="duo-picked">'+(MediaPrivacy.enabled?'On':'Off')+'</span></button><p id="d-media-note">'+MediaPrivacy.note(true)+'</p>');
       case 'notifications':return D.instant.begin();
       case 'settings':
         if(D.view().pose==='Seated')return D.show('seated-settings');
-        return present('Settings',choice('notifications','Notifications','bell')+choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
+        return present('Settings',choice('profile','Edit profile','user')+choice('notifications','Notifications','bell')+choice('privacy','Privacy','lock')+choice('qr','Show my code','qr')+choice('connection','Connection','network')+
         '<p>Theme</p>'+choice('theme:pop','Pop',null,state.theme==='pop')+choice('theme:glass','Glass',null,state.theme==='glass')+
         '<p>Appearance</p>'+choice('mode:light','Light',null,state.scheme==='light')+choice('mode:dark','Dark',null,state.scheme==='dark'));
       case 'qr':return present('My contact card',`<strong>Alex Morgan</strong>${qr}

@@ -90,6 +90,22 @@ const duoViews = [
   ['peer-focus', 'Open', 'Focused row', 'Use the arrow keys to move between rows. Return, Space or Shift+F10 opens the actions.', 'open'],
   ['peer-seated', 'Seated', 'Peer actions', 'Keep the selected identity and its actions above the fold. The source list stays below.', 'seated-chats'],
   ['video-download', 'Cover', 'Download', 'Only the attachment size is known while it downloads.', 'chat'],
+  ['status-setup','Cover','Choose your name','Only a new identity starts with the public greeting. Continue previews My profile after setup.','chats'],
+  ['status-restored','Cover','Restored identity','An imported or restored identity gets no starting status. Continue previews My profile after setup.','chats'],
+  ['status-large','Cover','Large text','The setup disclosure wraps. Scroll the form and reach Continue without leaving the safe column.','chats'],
+  ['status-profile','Cover','My profile','Open Personal status. Save a new audience to see the profile footer change.','chats'],
+  ['status-private','Cover','My Contacts','Only contacts see the note. Profile photo sharing stays separate.','chats'],
+  ['status-chats','Cover','Everyone I chat with','Only people you messaged first or replied to can receive this private note.','chats'],
+  ['status-nobody','Cover','Nobody','Your note stays on this device. Changing the audience leaves the photo setting alone.','chats'],
+  ['status-empty','Cover','No status','The empty state takes priority over the last saved audience.','chats'],
+  ['status-editor','Cover','Personal status','Review who can read the draft next to the text. Save commits the note and its audience together.','chats'],
+  ['status-privacy','Cover','Status privacy','Select an audience to return to the editor. Save applies the choice only to your status.','chats'],
+  ['status-clear','Cover','Clear status','Save removes your status. Cancel restores the original note and its audience.','chats'],
+  ['contacts-cover-public','Cover','Public status','The public and private copies match. Show the note once with a globe and Public.','chats'],
+  ['status-open','Open','Edit public status','Check the audience alongside the draft. Changing the note leaves the saved profile intact until Save.','open'],
+  ['status-book','Book','Status privacy','Keep the editor on the left of the fold and choose an audience on the right.','book'],
+  ['status-upright','Upright','Private status','An existing user keeps their text and audience. The profile photo has its own setting.','upright'],
+  ['status-seated','Seated','Personal status','Edit the note and review its audience above the fold. Suggestions stay below it.','seated-chats'],
   ...['Cover','Open','Seated'].flatMap(pose=>duoPeerSearch.map(([state,title,note])=>[
     'peer-search-'+pose.toLowerCase()+'-'+state,pose,title,note,
     pose==='Cover'?'chats':pose==='Open'?'open':'seated-chats'
@@ -97,7 +113,7 @@ const duoViews = [
 ].map(([id, pose, title, note, layout = id]) => {
   const split = pose === 'Open' || pose === 'Book';
   const [width, height] = split ? [951, 669] : pose === 'Cover' ? [466, 678] : [669, 951];
-  return {id, layout, instant:id.startsWith('instant'), radio:id==='connection-radio'||id.startsWith('radio-'), directory:id.startsWith('contacts-'), peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || layout==='seated-chats', width, height};
+  return {id, layout, status:id.startsWith('status-'), instant:id.startsWith('instant'), radio:id==='connection-radio'||id.startsWith('radio-'), directory:id.startsWith('contacts-'), peer:id.startsWith('peer-'), video:id.startsWith("video-"), pose, title, note, split, list: layout === 'chats' || title === 'Chats' || layout==='seated-chats', width, height};
 });
 
 // A transfer fraction and a finished-message count are independent.
