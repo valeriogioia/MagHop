@@ -120,6 +120,7 @@ struct ChatView: View {
     @ViewState private var scrollRequest: ScrollRequest?
     /// Whether Jump to latest message shows.
     @ViewState private var jump = JumpToLatest()
+    @Environment(\.jumpToLatestChanged) private var jumpChanged
     /// Counts the taps on Jump to latest message.
     @ViewState private var latestRequests = 0
     /// Keeps a message, or the end, in its place after a jump to it; replaced by each further jump.
@@ -338,8 +339,15 @@ struct ChatView: View {
                 visibleRows.leavesEnd()
                 reading.arrive()
             } moved: { viewport in
+                let isPushed = visibleRows.viewport.map { viewport.pushesEndAway(after: $0) } ?? false
                 visibleRows.viewport = viewport
-                updateJump()
+                if isPushed {
+                    // Once the message is handled too, which starts the way to the end. Before, the
+                    // button showed for a moment with every message.
+                    Task { @MainActor in updateJump() }
+                } else {
+                    updateJump()
+                }
             })
             .readingViewport(followedReading, hasLatest: lowerMessage == nil) {
                 holdPosition(proxy)
@@ -1726,6 +1734,7 @@ struct ChatView: View {
     /// Leaves the conversation where it is after a jump, and stops measuring its message.
     private func endReveal() {
         revealTask?.cancel()
+        jump.isOnWayToEnd = false
         // Only when set: a change renders the conversation again.
         if revealTarget != nil {
             revealTarget = nil
@@ -1829,7 +1838,9 @@ struct ChatView: View {
     /// is applied, nor while a new width is laid out.
     private func updateJump() {
         guard isPositioned, !reading.isHeld else { return }
+        let wasShown = jump.isShown
         jump.update(visibleRows.viewport)
+        if jump.isShown != wasShown { jumpChanged?(jump.isShown) }
     }
 
     /// Jump to latest message: goes to the end, below the receipts and the transfer cards. The
@@ -1866,11 +1877,14 @@ struct ChatView: View {
     /// while the reader types.
     private func settleAtEnd(_ proxy: ScrollViewProxy, after delay: UInt64, glides: Bool = false, arrived: @escaping () -> Void = {}) {
         endReveal()
+        jump.isOnWayToEnd = true
         revealTask = Task { @MainActor in
             #if os(macOS)
             let monitor = MacScrollStop(atKeys: glides) {
                 revealTask?.cancel()
                 visibleRows.leavesEnd()
+                jump.isOnWayToEnd = false
+                updateJump()
             }
             defer { monitor.end() }
             if glides {
@@ -1902,6 +1916,9 @@ struct ChatView: View {
                 }
                 if index == 0 { arrived() }
             }
+            // Not there after all, or a message arrived that nobody followed.
+            jump.isOnWayToEnd = false
+            updateJump()
         }
     }
 
@@ -2054,13 +2071,17 @@ struct ChatView: View {
             reading.open(at: opening)
             anchors.record(opening, for: destination)
         }
+        jump.isOnWayToEnd = opensAtEnd
         for delay: UInt64 in [0, 50_000_000, 150_000_000] {
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: delay)
             } else {
                 await Task.yield()
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                jump.isOnWayToEnd = false
+                return
+            }
             if opensAtEnd {
                 visibleRows.startsToEnd()
             }

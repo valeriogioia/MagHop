@@ -39,6 +39,8 @@
 - iPad: a chat keeps its place when the window becomes wider or narrower and the list of chats comes or
   goes. Before, reading older messages in a narrow window, the chat jumped to its end when the window
   became wider. When the width changed just as a chat opened, it could also land near its beginning.
+- **Jump to latest message** no longer flashes when a chat opens, or when a message arrives or you send
+  one at the end of a chat.
 
 ## 1.1.0 - 2026-12-31
 
