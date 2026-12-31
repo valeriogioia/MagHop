@@ -69,7 +69,7 @@ struct RadioPortTests {
     /// A radio that is on, and its port with the event `ready` already read.
     private func open(budget: RadioBudget = RadioBudget(), clock: ManualClock) async -> (RadioPort, FakeLine, AsyncStream<RadioPort.Event>) {
         let line = FakeLine(clock: clock)
-        let port = RadioPort(line: line, budget: budget, runsTimer: false, now: { clock.now() })
+        let port = RadioPort(line: line, store: RadioStore(record: .init(budget: budget)), runsTimer: false, now: { clock.now() })
         let stream = port.start()
         var events = stream.makeAsyncIterator()
         line.say(.session(.ready(Self.settings)))
@@ -82,7 +82,7 @@ struct RadioPortTests {
     /// room, and an urgent one passes those that still wait here.
     @Test func handsOverInTurn() async throws {
         let clock = ManualClock()
-        let off = RadioPort(line: FakeLine(clock: clock), runsTimer: false, now: { clock.now() })
+        let off = RadioPort(line: FakeLine(clock: clock), store: RadioStore(), runsTimer: false, now: { clock.now() })
         #expect(off.add(Data(count: 100), for: .text) == false)
         let (port, line, stream) = await open(clock: clock)
         var events = stream.makeAsyncIterator()
@@ -98,7 +98,7 @@ struct RadioPortTests {
         }
         #expect(line.sent.map(\.first) == [1, 3, 2])
         let airtime = try #require(Self.settings.airtime(ofPacket: 100))
-        #expect(abs(port.budget.used(at: clock.now()) - 3 * airtime) < 0.001)
+        #expect(abs(port.store.record.budget.used(at: clock.now()) - 3 * airtime) < 0.001)
     }
 
     /// With the budget used up a text waits, the time is told once, and it goes by itself then.
@@ -129,7 +129,7 @@ struct RadioPortTests {
         line.state.withLock { $0.error = .airtimeLimit }
         port.add(Data(count: 200), for: .text)
         #expect(await events.next() == .waiting(until: nil))
-        #expect(port.budget.used(at: clock.now()) == 0)
+        #expect(port.store.record.budget.used(at: clock.now()) == 0)
     }
 
     /// A packet that is taken back does not go, and one the radio cannot carry is reported.
@@ -161,5 +161,30 @@ struct RadioPortTests {
         line.say(.closed(nil))
         #expect(await events.next() == .closed(.session(.restarted)))
         #expect(await events.next() == nil)
+    }
+
+    /// The airtime outlives the app, and a file that cannot be read never gives a fresh hour.
+    @Test func keepsTheAirtimeInItsFile() async throws {
+        let clock = ManualClock()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("radio-\(UUID().uuidString)/airtime.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let store = RadioStore(file: file, at: clock.now())
+        #expect(store.record == RadioStore.Record())
+        let line = FakeLine(clock: clock)
+        let port = RadioPort(line: line, store: store, runsTimer: false, now: { clock.now() })
+        var events = port.start().makeAsyncIterator()
+        line.say(.session(.ready(Self.settings)))
+        #expect(await events.next() == .ready(Self.settings))
+        port.add(Data(count: 200), for: .text)
+        let used = store.record.budget.used(at: clock.now())
+        #expect(used > 0)
+        #expect(RadioStore(file: file, at: clock.now()).record.budget.used(at: clock.now()) == used)
+
+        try Data("no record".utf8).write(to: file)
+        for _ in 0 ..< 2 {
+            let damaged = RadioStore(file: file, at: clock.now()).record.budget
+            #expect(damaged.decision(for: .confirmation(.stranger), airtime: 0.1, limit: RadioBudget.wideLimit, at: clock.now()) != .now)
+            #expect(damaged.used(at: clock.now().addingTimeInterval(3601)) == 0)
+        }
     }
 }

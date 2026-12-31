@@ -50,6 +50,8 @@ final class RadioPort: @unchecked Sendable {
     enum Event: Equatable, Sendable {
         /// The radio is on with these settings.
         case ready(RNodeSettings)
+        /// The radio took over a lower transmit power than asked for.
+        case powerReduced(RNodeSession.PowerReduction)
         /// A packet arrived by radio.
         case heard(Data, RNodeSession.Reception)
         /// The radio took a packet, which will have left it at this time.
@@ -61,24 +63,19 @@ final class RadioPort: @unchecked Sendable {
         /// The packets go on.
         case resumed
         /// The connection ended. The packets that waited are dropped without a word.
-        case closed(Failure?)
-    }
-
-    /// Why the radio is gone.
-    enum Failure: Equatable, Sendable {
-        case session(RNodeSession.Failure)
-        case transport(RadioTransportFailure)
+        case closed(RadioFailure?)
     }
 
     /// Seconds between two looks while nobody knows when the packets may go.
     static let lookInterval: TimeInterval = 15
 
     private let line: any RadioLine
+    /// Holds the airtime of the last hour, and more that outlives the app.
+    let store: RadioStore
     private let now: @Sendable () -> Date
     private let runsTimer: Bool
     private let queue = DispatchQueue(label: "MessengerCore.RadioPort")
     // Queue-confined state.
-    private var currentBudget: RadioBudget
     private var waiting = RadioQueue()
     private var continuation: AsyncStream<Event>.Continuation?
     private var timer: DispatchWorkItem?
@@ -89,17 +86,14 @@ final class RadioPort: @unchecked Sendable {
     /// Creates a port to a radio that is not connected yet.
     ///
     /// - Parameters:
-    ///   - budget: The airtime used before, as it was saved.
+    ///   - store: Holds the airtime used before, and keeps what this radio uses.
     ///   - runsTimer: False for tests, which call `pump()` themselves.
-    init(line: any RadioLine, budget: RadioBudget = RadioBudget(), runsTimer: Bool = true, now: @escaping @Sendable () -> Date = { Date() }) {
+    init(line: any RadioLine, store: RadioStore, runsTimer: Bool = true, now: @escaping @Sendable () -> Date = { Date() }) {
         self.line = line
-        currentBudget = budget
+        self.store = store
         self.runsTimer = runsTimer
         self.now = now
     }
-
-    /// The airtime of the last hour, to be saved.
-    var budget: RadioBudget { queue.sync { currentBudget } }
 
     /// Connects and sets the radio. Call once.
     func start() -> AsyncStream<Event> {
@@ -159,7 +153,7 @@ final class RadioPort: @unchecked Sendable {
         let limit = RadioBudget.limit(for: reading.settings)
         while true {
             let time = now()
-            switch waiting.next(budget: currentBudget, limit: limit, radio: line.reading?.report ?? reading.report, at: time) {
+            switch waiting.next(budget: store.record.budget, limit: limit, radio: line.reading?.report ?? reading.report, at: time) {
             case .empty:
                 tell(nil)
                 return
@@ -172,7 +166,7 @@ final class RadioPort: @unchecked Sendable {
             case .send(let item):
                 do throws(RNodeSession.SendError) {
                     let leavesAt = try line.send(item.packet)
-                    currentBudget.record(item.use, airtime: item.airtime, at: time)
+                    store.update { $0.budget.record(item.use, airtime: item.airtime, at: time) }
                     waiting.remove(item.id)
                     tell(nil)
                     continuation?.yield(.handedOver(item.id, leavesAt: leavesAt))
@@ -206,13 +200,15 @@ final class RadioPort: @unchecked Sendable {
             continuation?.yield(.heard(packet, reception))
         case .session(.failed(let failure)):
             self.failure = failure
-        case .session(.detected), .session(.powerReduced), .session(.warning):
+        case .session(.powerReduced(let reduction)):
+            continuation?.yield(.powerReduced(reduction))
+        case .session(.detected), .session(.warning):
             break
         case .closed(let reason):
             timer?.cancel()
             timer = nil
             waiting = RadioQueue()
-            continuation?.yield(.closed(failure.map(Failure.session) ?? reason.map(Failure.transport)))
+            continuation?.yield(.closed(failure.map(RadioFailure.session) ?? reason.map(RadioFailure.transport)))
             continuation?.finish()
             continuation = nil
         }

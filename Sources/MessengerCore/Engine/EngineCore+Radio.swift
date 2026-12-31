@@ -29,29 +29,15 @@ struct EngineRadio {
         var nextAt: Date
     }
 
-    /// What the radio keeps when it is off, or the app closed.
-    struct Record: Codable, Equatable, Sendable {
-        var budget = RadioBudget()
-        /// When the radio last carried our announce.
-        var announcedAt: Date?
-        /// When it last carried our answer to a path request.
-        var answeredAt: Date?
-        /// See `EngineRadio.latestEmission`.
-        var latestEmission: Date?
-    }
-
     let port: RadioPort
+    /// Tells the app about the radio.
+    let status: AsyncStream<RadioStatus>.Continuation
     /// Tells this radio from an earlier one, whose last events may still come.
     let number: Int
     /// The settings the radio confirmed; nil while it is not on.
     var settings: RNodeSettings?
     /// The paths heard by radio, apart from those of the servers.
     var router: InterfaceRouter
-    var announcedAt: Date?
-    var answeredAt: Date?
-    /// The latest emission time that only the radio carried. A node that hears us both ways goes by
-    /// the latest one, so the servers need a newer announce when they are back.
-    var latestEmission: Date?
     /// Since when no server is connected, or nil while one is.
     var withoutServerSince: Date?
     /// Whether the user asked for an announce.
@@ -115,41 +101,30 @@ extension EngineCore {
     /// Uses a radio from now on, in place of an earlier one.
     ///
     /// - Parameters:
-    ///   - port: A port that was not started yet, with the budget of `record`.
-    ///   - record: What was saved the last time, or nil for a new radio.
-    func useRadio(_ port: RadioPort, record: EngineRadio.Record? = nil) {
+    ///   - line: A connection that was not started yet.
+    ///   - store: The airtime used before, and where it is kept.
+    /// - Returns: What the app should know, until the radio is gone.
+    func useRadio(_ line: any RadioLine, store: RadioStore) -> AsyncStream<RadioStatus> {
         stopRadio()
         radioCount += 1
         let number = radioCount
+        let port = RadioPort(line: line, store: store, now: now)
+        let (stream, status) = AsyncStream<RadioStatus>.makeStream()
         var router = InterfaceRouter(configuration: .messenger, localTransportID: transportID)
         router.addInterface(Self.radioInterface)
-        radio = EngineRadio(
-            port: port, number: number, router: router, announcedAt: record?.announcedAt, answeredAt: record?.answeredAt,
-            latestEmission: record?.latestEmission
-        )
+        radio = EngineRadio(port: port, status: status, number: number, router: router)
         let events = port.start()
         Task { [weak self] in
             for await event in events { await self?.takeRadio(event, number: number) }
         }
+        return stream
     }
 
-    /// Stops using the radio, and returns what to save.
-    @discardableResult
-    func stopRadio() -> EngineRadio.Record? {
-        guard let current = radio else { return nil }
-        let record = radioRecord
+    /// Stops using the radio and turns it off.
+    func stopRadio() {
+        guard let current = radio else { return }
         current.port.stop()
-        leaveRadio()
-        return record
-    }
-
-    /// What to save, so that a restart neither forgets airtime nor announces again.
-    var radioRecord: EngineRadio.Record? {
-        radio.map {
-            EngineRadio.Record(
-                budget: $0.port.budget, announcedAt: $0.announcedAt, answeredAt: $0.answeredAt, latestEmission: $0.latestEmission
-            )
-        }
+        leaveRadio(nil)
     }
 
     /// Whether the radio can carry something.
@@ -161,9 +136,12 @@ extension EngineCore {
         switch event {
         case .ready(let settings):
             radio?.settings = settings
+            radio?.status.yield(.on(settings))
             _ = radio?.router.interfaceConnected(Self.radioInterface)
             log("RADIO on: \(settings.frequency) Hz, \(settings.bandwidth) Hz wide, SF\(settings.spreadingFactor), CR 4/\(settings.codingRate)")
             tickRadio(at: now())
+        case .powerReduced(let reduction):
+            radio?.status.yield(.powerReduced(reduction))
         case .heard(let packet, _):
             guard running else { return }
             receiveByRadio(packet)
@@ -172,19 +150,24 @@ extension EngineCore {
         case .dropped(let copy):
             radioDropped(copy)
         case .waiting(let until):
+            radio?.status.yield(.waitingForAirtime(until: until))
             log("RADIO at its airtime limit" + (until.map { ", next packet at \(clock.string(from: $0))" } ?? ""))
         case .resumed:
+            radio?.status.yield(.resumed)
             log("RADIO goes on")
         case .closed(let failure):
             log("RADIO off" + (failure.map { ": \($0)" } ?? ""))
-            leaveRadio()
+            leaveRadio(failure)
         }
     }
 
     /// Forgets the radio, and gives its texts back to the servers.
-    private func leaveRadio() {
-        guard let texts = radio?.texts.keys else { return }
+    private func leaveRadio(_ failure: RadioFailure?) {
+        guard let current = radio else { return }
+        let texts = current.texts.keys
         radio = nil
+        current.status.yield(.off(failure))
+        current.status.finish()
         for id in texts {
             switch outbound[id]?.phase {
             case .sending, .awaitingProof, .waitingForPath: outbound[id]?.phase = .queued
@@ -241,6 +224,13 @@ extension EngineCore {
     func advanceByRadio(_ id: UUID) {
         guard let message = outbound[id] else { return }
         var text = radio?.texts[id] ?? EngineRadio.Text()
+        // One that is left from before the engine stopped.
+        if let copy = text.waiting {
+            radio?.port.remove(copy)
+            radio?.copies[copy] = nil
+            radio?.forget(copy: copy)
+            text.waiting = nil
+        }
         text.isWithServers = false
         radio?.texts[id] = text
         guard let peer = peers.entry(for: message.destination) else {
@@ -568,15 +558,15 @@ extension EngineCore {
     /// Answers a path request for us, at most once in `radioAnswerInterval`.
     private func answerByRadio(_ packet: Packet, at time: Date) {
         guard let request = PathRequest(data: packet.data), request.destinationHash == ownDestination,
-              isRadioDue(radio?.answeredAt, after: Self.radioAnswerInterval, at: time) else { return }
-        if sendRadioAnnounce(at: time, isAnswer: true) { radio?.answeredAt = time }
+              isRadioDue(radio?.port.store.record.answeredAt, after: Self.radioAnswerInterval, at: time) else { return }
+        if sendRadioAnnounce(at: time, isAnswer: true) { radio?.port.store.update { $0.answeredAt = time } }
     }
 
     /// Announces us when it is due: with a new radio, then every six hours, or when the user asks.
     private func announceByRadio(at time: Date) {
         let interval = radio?.announceWanted == true ? Self.radioWantedAnnounceInterval : Self.radioAnnounceInterval
-        guard isRadioDue(radio?.announcedAt, after: interval, at: time), sendRadioAnnounce(at: time, isAnswer: false) else { return }
-        radio?.announcedAt = time
+        guard isRadioDue(radio?.port.store.record.announcedAt, after: interval, at: time), sendRadioAnnounce(at: time, isAnswer: false) else { return }
+        radio?.port.store.update { $0.announcedAt = time }
         radio?.announceWanted = false
     }
 
@@ -587,7 +577,7 @@ extension EngineCore {
 
     /// Whether the radio told a later emission time than our latest announce on the servers.
     var radioOutrunsAnnounce: Bool {
-        guard let latest = radio?.latestEmission else { return false }
+        guard let latest = radio?.port.store.record.latestEmission else { return false }
         return latest > (latestAnnounceEmission ?? .distantPast)
     }
 
@@ -604,7 +594,7 @@ extension EngineCore {
             identity: identity, displayName: displayName.isEmpty ? nil : displayName, stamp: stamp, linkCost: configuration.linkCost,
             emitted: emitted, pathResponse: isAnswer
         ), port.add(prepared.packet, for: .background, delay: .random(in: RadioQueue.backgroundSpread)) else { return false }
-        if known == nil { radio?.latestEmission = emitted }
+        if known == nil { radio?.port.store.update { $0.latestEmission = emitted } }
         log("ANNOUNCE by radio\(isAnswer ? ", an answer to a path request" : ""), \(prepared.packet.count) B")
         return true
     }

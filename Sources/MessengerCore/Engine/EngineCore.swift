@@ -738,6 +738,7 @@ actor EngineCore {
 
     /// Stops everything for good, when the engine is released.
     func shutdown() {
+        stopRadio()
         endTransport()
         running = false
         runNumber += 1
@@ -762,6 +763,7 @@ actor EngineCore {
     /// announce rate limit. Returns false when no server is connected (nothing is queued).
     @discardableResult
     func announceNow() -> Bool {
+        radio?.announceWanted = true
         guard isConnected else {
             log("ANNOUNCE requested while not connected: it will be sent after the next connect")
             return false

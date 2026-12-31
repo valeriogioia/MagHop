@@ -97,6 +97,13 @@ struct RadioBudget: Codable, Equatable, Sendable {
     /// Creates a budget of which nothing is used.
     init() {}
 
+    /// A budget with nothing left for an hour, whatever the band.
+    static func usedUp(at now: Date) -> RadioBudget {
+        var budget = RadioBudget()
+        budget.record(.background, airtime: wideLimit * period, at: now)
+        return budget
+    }
+
     /// The share of time a radio with these settings may transmit. The whole channel must lie
     /// inside the band of 10 %, not only its center.
     static func limit(for settings: RNodeSettings) -> Double {

@@ -41,8 +41,8 @@ struct EngineRadioTests {
                 await engine.core.start(servers: [], displayName: "Radio", knownPeers: [])
             }
             let line = FakeLine(clock: clock)
-            let record = EngineRadio.Record(budget: budget, announcedAt: isNew ? nil : clock.now())
-            await engine.core.useRadio(RadioPort(line: line, budget: budget, now: clock.now), record: record)
+            let store = RadioStore(record: .init(budget: budget, announcedAt: isNew ? nil : clock.now()))
+            _ = await engine.core.useRadio(line, store: store)
             line.say(.session(.ready(EngineRadioTests.settings)))
             #expect(await eventuallyAsync { await engine.core.isRadioReady })
             return Harness(engine: engine, node: node, events: events, clock: clock, line: line)
@@ -231,7 +231,7 @@ struct EngineRadioTests {
         await harness.send(UUID())
         await harness.pass(60)
         #expect(harness.texts == 0)
-        #expect(await harness.engine.core.radioRecord?.budget.used(at: harness.clock.now()) == 34.1)
+        #expect(await harness.engine.core.radio?.port.store.record.budget.used(at: harness.clock.now()) == 34.1)
         await harness.finish()
     }
 
