@@ -3,7 +3,7 @@
 [Sending attachments over radio · MH-012](radio-send/index.html?screen=draft) shows the estimated radio time beside the attachment size on all four devices. Try [30 seconds](radio-send/index.html?screen=quick), [a longer transfer](radio-send/index.html?screen=warning), [no saved TCP server](radio-send/index.html?screen=radio-only) or [an unavailable estimate](radio-send/index.html?screen=unknown).
 [Radio transfer notes and boards](radio-send/README.md) cover the decision on Send, route checks and 24-hour retry window for the update after 1.0.0.
 
-[Add a radio over Wi-Fi · MH-012](radio/index.html) covers the Bluetooth LE and Wi-Fi choices in Connection on iPhone, iPad, Mac and iPhone Duo.
+[Add a radio · MH-012](radio/index.html?screen=choose) covers Bluetooth LE and Wi-Fi in Connection on iPhone, iPad, Mac and iPhone Duo. Try [manual settings](radio/index.html?screen=setup), [review](radio/index.html?screen=review) and [removal](radio/index.html?screen=remove).
 [Transmit power adjusted](radio/index.html?screen=power) shows the confirmed power and a short explanation when the radio accepts a lower value. See [confirmation rules and examples](radio/README.md#confirmed-transmit-power).
 [Radio setup notes and boards](radio/README.md) define the bridge address, port, retry and route counts for the update after 1.0.0.
 
@@ -1160,10 +1160,14 @@ Drag the list down at its top in [Chats](MagHop-iOS.html?screen=mvp-chats#librar
 
 **Radio problems after 1.1.0.** Put the [specific explanation and action](radio/README.md#radio-problems) under the affected radio. Keep working routes available. Use **Disconnected** with **Reconnect** alone only for an unknown cause. Use the antenna symbol (`antenna.radiowaves.left.and.right`) for a generic radio or Bluetooth LE radio and name the transport in text. For a [Wi-Fi radio](radio/index.html?screen=connected), use the Wi-Fi symbol and the host as its title. Keep the port in the endpoint details.
 
-- **Bluetooth** · [Off](radio/index.html?screen=bt-off) · [Access denied](radio/index.html?screen=bt-denied) · [Pairing failed](radio/index.html?screen=pairing) · [Pairing forgotten](radio/index.html?screen=forgotten)
+- **Bluetooth** · [Off during discovery](radio/index.html?screen=bt-first-off) · [Off when reconnecting](radio/index.html?screen=bt-off) · [Access denied](radio/index.html?screen=bt-denied) · [Pairing failed](radio/index.html?screen=pairing) · [Pairing forgotten](radio/index.html?screen=forgotten)
 - **Device** · [Incompatible device](radio/index.html?screen=not-rnode) · [Old firmware](radio/index.html?screen=firmware) · [Settings rejected](radio/index.html?screen=rejected) · [No confirmation](radio/index.html?screen=unconfirmed) · [Hardware error](radio/index.html?screen=hardware) · [Stopped responding](radio/index.html?screen=unresponsive)
 
-**Configured servers.** MH-012 also supports a [radio setup with no saved servers](radio-send/index.html?screen=radio-only). Count saved TCP servers separately from connected ones. A disconnected server still makes **Wait for server** available in a radio warning. An [RNode bridge over Wi-Fi](radio/README.md) never counts as a server.
+**Configured servers.** First setup requires a saved TCP server. The last saved server cannot be removed. All servers may disconnect, leaving the radio as the only working route. A disconnected server still makes **Wait for server** available. An [RNode bridge over Wi-Fi](radio/README.md) never counts as a server. Starting with [no saved server](radio-send/index.html?screen=radio-only) is deferred.
+
+**[Add radio](radio/README.md#adding-and-removing-a-radio).** Choose the method in Connection. [Bluetooth LE](radio/index.html?screen=search) shows **Searching for radios…**. If Bluetooth is off during first discovery, show **Bluetooth is off. Turn it on to find nearby radios.** Reserve the reconnect instruction for a previously connected device. On [Wi-Fi](radio/index.html?screen=wifi), **Continue** validates the endpoint. If [local access was denied](radio/index.html?screen=wifi-denied), preserve the fields and offer **Open Settings**.
+
+Both methods lead to [Radio settings](radio/index.html?screen=setup) and [Review your radio](radio/index.html?screen=review). **Connect** starts the attempt after review. Keep the previous route until success. [Remove radio…](radio/index.html?screen=remove) asks for confirmation with **Cancel** focused. **Remove** forgets only the radio configuration on this device. Keep Bluetooth pairing, chats, contacts and saved servers.
 
 **Radio send limit.** When the radio has used its available airtime, keep the RNode **Connected**. It can still receive, and TCP routes remain available. Show **Radio send limit reached. Sending resumes automatically at 10:15.** in [Connection](radio/index.html?screen=limit) and **Radio limit reached · Next try at 10:15** beneath each affected [message](radio-send/index.html?screen=limit). Use the engine’s next eligible local time and include the day across midnight. This time describes the next attempt. Delivery may take longer.
 
@@ -1181,10 +1185,10 @@ Review Duo in [Open](MagHop-iPhone-Duo.html?screen=radio-open), [Book](MagHop-iP
 
 | Connection | Behavior |
 | --- | --- |
-| [Both connected](MagHop-iOS.html?screen=mvp-rnBoth#library) | Show **RNode Alba** with **Bluetooth LE · SF9** and **Connected**. Tap the radio to open [Radio settings](MagHop-iOS.html?screen=settings#library). Use the actual [spreading factor](#lora-profiles). |
-| [No radio configured](MagHop-iOS.html?screen=mvp-rnAdd#library) | After first server setup, keep the initial TCP summary. From Chats, tap **Connected** to see the saved server count and **Add radio**. Ask for Bluetooth access only during [setup](MagHop-iOS.html?screen=bt#library). Return to Connection with TCP sessions intact. |
+| [Both connected](MagHop-iOS.html?screen=mvp-rnBoth#library) | Show **RNode Alba** with **Bluetooth LE · SF9** and **Connected**. Tap the radio to open [Radio settings](radio/index.html?screen=setup). Show the [confirmed spreading factor](#lora-profiles). |
+| [No radio configured](MagHop-iOS.html?screen=mvp-rnAdd#library) | After first server setup, keep the initial TCP summary. From Chats, tap **Connected** to see the saved server count and **Add radio**. Ask for Bluetooth access only after choosing [Bluetooth LE](radio/index.html?screen=search). Return to Connection with TCP sessions intact. |
 | [Radio disconnected](MagHop-iOS.html?screen=mvp-rnDown#library) | Keep **Connected** while a TCP server works. If the cause is unknown, **Reconnect** retries just the radio. Show **Connecting** during the attempt. If the cause becomes known, show the matching [recovery action](radio/README.md#radio-problems). Preserve TCP retry timers. |
-| [Radio only](MagHop-iOS.html?screen=mvp-rnOnly#library) | Keep **Connected** while the RNode is ready, even with zero peers. Choose a saved server under **TCP servers** and select **Connect**. Leave the radio connected. |
+| [Radio only](MagHop-iOS.html?screen=mvp-rnOnly#library) | Keep **Connected** while the RNode can send, even with zero peers. With only a receive-only radio, show **Listen only** and disable **Announce now**. Choose a saved server under **TCP servers** and select **Connect**. Leave the radio connected. |
 
 **Status.** Count the RNode once the radio interface is ready. Pairing alone is insufficient. Use the existing [connection states](#server-status-and-management) when no route works. **Offline delivery** follows the selected relay and its own availability. A ready interface gives no guarantee that a relay or contact can be reached.
 
@@ -1771,14 +1775,17 @@ These boards reuse the earlier screens in the HTML library. Use the current boar
 
 #### LoRa profiles
 
-For the radio concept, use the **Radio setup** and **Manual controls** boards above in [Pop](mockups/earlier/pop/) and [Glass](mockups/earlier/glass/). Show the name and spreading factor in the **LoRa profile** menu, its selected value and the **Profile** row in **Review your radio**.
+**First release.** Use the [manual settings](radio/index.html?screen=setup) for **Frequency**, **Bandwidth**, **Spreading factor**, **Coding rate** and **TX power**. Offer supported values directly. Show the selected values in [Review your radio](radio/index.html?screen=review) and the confirmed spreading factor in Connection.
 
-**[Frequency and power after 1.1.0](radio/README.md#frequency-and-power).** Show the engine’s result beside the affected field before **Apply**. Recheck it after profile changes and manual edits.
+**[Frequency and power after 1.1.0](radio/README.md#frequency-and-power).** Show guidance under the affected field. Recheck the channel when frequency or bandwidth changes.
 
-- [**Listen only**](radio/index.html?screen=listen-only) goes below **Frequency** when the engine identifies an alarm band. Keep **Apply** available for a valid setup. The radio can receive, but MagHop must prevent every transmission over this radio, including automatic traffic. Other routes remain available.
+- [Missing or invalid number](radio/index.html?screen=invalid-frequency) shows **Enter a frequency in MHz, for example 867.200.** A [frequency the radio cannot use](radio/index.html?screen=unsupported-frequency) shows **This radio doesn’t support that frequency. Choose another.** Preserve the editable text and disable **Continue** or **Apply** until corrected.
+- A [restricted alarm band](radio/index.html?screen=listen-only) and a [channel crossing the band edge](radio/index.html?screen=band-edge) are separate conditions. Both allow reception. Show **Listen only. MagHop won’t transmit on this frequency.** Disable **TX power** and keep its value. Leave **Apply** available for a valid change. Block all transmissions on the affected radio, including automatic traffic. Other routes remain available.
 - [**Power warning**](radio/index.html?screen=power-warning) goes below **TX power** when the engine flags high power for the frequency. Ask the user to check local rules and antenna gain. This warning alone never blocks **Apply** or sending. Neither the warning nor its absence confirms legal compliance.
 
-Review shows the requested settings before connection. After a successful adjustment, [Radio settings](radio/index.html?screen=power) shows the power the radio confirmed. Apply the same [power feedback](radio/README.md#confirmed-transmit-power) to manual edits and profile changes.
+Review shows the requested settings before connection. After a successful adjustment, [Radio settings](radio/index.html?screen=power) shows the power the radio confirmed. Apply the same [power feedback](radio/README.md#confirmed-transmit-power) to manual edits.
+
+**Future presets.** The earlier **Radio setup** and **Manual controls** studies in [Pop](mockups/earlier/pop/) and [Glass](mockups/earlier/glass/) illustrate a possible **LoRa profile** menu. The following names and default belong only to that study. Show the name and spreading factor together in the menu, selected value and review.
 
 | Short | Medium | Long |
 | --- | --- | --- |

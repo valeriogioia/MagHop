@@ -52,10 +52,8 @@
 :is([data-device=mac],[data-device=ipad]) .setup .radio-issue>div{display:flex;align-items:center;gap:16px}
 :is([data-device=mac],[data-device=ipad]) .setup .radio-issue .link{flex:none;max-width:45%;margin:0 -4px 0 auto;padding:0 12px;border-radius:20px;background:var(--surface);border:1px solid var(--divider)}
 [data-device=mac] .setup .radio-issue{padding-block:9px}
-.setup .screen-body:has(#tx)>h1{margin-bottom:18px}
-.setup .screen-body>a.link{min-height:var(--size)}
+.setup .screen-body:has(#tx,.review,.spinner,[role=status].line)>h1{margin-bottom:18px}
 .setup [data-act="apply"]{margin-bottom:14px}
-.setup .screen-body>a.link+[data-act="choose"]{margin-inline:auto}
 #issue{color:var(--danger);font-size:.93em;margin-left:6px}
 .setup .announce{position:absolute;bottom:15px;align-self:center;background:var(--ink);color:var(--bg);font-size:.9em;padding:8px 18px;border-radius:20px;pointer-events:none;animation:radio-status 3s forwards}
 .setup .announce:empty{display:none}
@@ -91,3 +89,42 @@
 [data-device=mac] .setup .line .state:not(.good){color:var(--warn)}
 [data-device=mac] .setup .mh-field{border-radius:10px}
 [data-device=mac] .setup .subpage{width:486px}
+
+/* The settings stay editable while a field is invalid. */
+#preview .modem [hidden]{display:none}
+.setup .modem label{min-height:48px;padding-block:6px;flex-wrap:wrap}
+.setup .modem :is(select,input){font-variant-numeric:tabular-nums}
+.setup .modem .unit{color:var(--muted);font-weight:430;margin-left:-10px}
+.setup .modem .invalid,.setup .modem .invalid svg,.setup #frequency[aria-invalid=true]{color:var(--danger)}
+.setup .modem .invalid{background:color-mix(in srgb,var(--danger) 8%,transparent)}
+.setup .modem label:has([aria-invalid=true]){box-shadow:inset 0 0 0 1.5px var(--danger);border-radius:calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0}
+.setup .modem label:has([aria-invalid=true]):focus-within{box-shadow:inset 0 0 0 2.5px var(--danger)}
+.setup .review .line{min-height:48px}
+.setup .review b{font-weight:430;text-align:right;font-variant-numeric:tabular-nums}
+.setup .review .power-note+.line{border-top:1px solid var(--divider)}
+.setup .radio-actions{display:flex;flex-direction:column;align-items:center}
+.setup .radio-actions .link{min-height:var(--size);padding:4px 12px}
+#preview .radio-actions [data-act=remove],.confirm [data-act=forget]{color:var(--danger)}
+.setup .spinner{border:2px solid var(--soft);border-top-color:var(--accent);border-right-color:var(--accent);border-radius:50%;width:19px;height:19px;flex:none}
+@media (prefers-reduced-motion:no-preference){
+  .setup .spinner{animation:search-spin .85s linear infinite}
+}
+@keyframes search-spin{to{transform:rotate(1turn)}}
+[data-device=mac] .setup .modem label,[data-device=mac] .setup .review .line{min-height:38px;padding-block:4px}
+:is([data-device=mac],[data-device=ipad]) .setup .radio-actions{flex-direction:row;justify-content:space-between;flex-wrap:wrap}
+[data-device=duo] .setup .modem label{min-height:44px;padding-block:4px}
+[data-device=duo] .setup .modem .primary{margin-top:12px}
+[data-device=duo] .setup .radio-actions{font-size:.92em;flex-direction:row;justify-content:space-between;flex-wrap:wrap}
+[data-device=duo] .setup .radio-actions .link{padding-inline:3px}
+#preview .backdrop{position:absolute;inset:0 var(--rail) 0 0;display:grid;place-items:center;background:#08091363;backdrop-filter:blur(2px)}
+.confirm{max-width:min(295px,92%);max-height:90%;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:21px;text-align:center;box-shadow:var(--shadow)}
+#preview .confirm h2{font-size:1.04em;margin:19px 16px 6px}
+.confirm p{font-size:.875em;line-height:1.38;margin:0 18px;overflow-wrap:anywhere}
+.confirm>div{display:flex;flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--line)}
+.confirm button{flex:1 1 43%;min-height:48px;color:var(--accent);padding:8px;outline-offset:-4px}
+.confirm [data-act=cancel]{font-weight:680}
+.confirm button+button{border-inline-start:1px solid var(--line)}
+[data-device=mac] .confirm{max-width:318px;border-radius:16px}
+[data-device=mac] .confirm div{border:0;gap:8px;margin:18px 16px 16px}
+[data-device=mac] .confirm button{min-height:32px;border-radius:9px;border:1px solid var(--line);background:var(--muted-fill)}
+[data-device=mac] .confirm [data-act=cancel]{color:var(--ink)}

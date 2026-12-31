@@ -157,14 +157,16 @@ Keep the normal main window. Center setup on the window background without a car
 
 ### TCP servers and a Bluetooth radio
 
+For the first release, use [manual Radio settings](../radio/index.html?device=mac&screen=setup) for **Bandwidth**, **Spreading factor** and **Coding rate**, then [Review your radio](../radio/index.html?device=mac&screen=review). Named [LoRa presets](../README.md#lora-profiles) in earlier examples are for a future release. Keep at least one saved server even when the radio is the only active route. If that radio can only receive, show [Listen only](../radio/README.md#frequency-and-power) instead of Connected.
+
 Open **Connection** from the Chats status or Settings. Keep the existing desktop sheet, server details and reorder gestures. Place **Radio** under the TCP list, outside its drag targets. The [TCP-only board](../MagHop-macOS.html?screen=connection) remains available for comparison. [Network boards](Boards.html#network) include all four states in Pop and Glass, Light and Dark.
 
 | Screen | Behavior |
 | --- | --- |
-| [TCP and radio](../MagHop-macOS.html?screen=connection-radio) | Keep the count under **Connected** specific to TCP. Open **RNode Alba** to change the [LoRa profile](../README.md#lora-profiles) or disconnect the radio. Show **Bluetooth LE · SF9** with the effective spreading factor. |
-| [Add radio](../MagHop-macOS.html?screen=radio-add) | Start here after first server setup. Only request Bluetooth access after the user chooses **Add radio**. Select a nearby RNode and choose **Connect**. Cancel or Escape returns to Connection. |
+| [TCP and radio](../MagHop-macOS.html?screen=connection-radio) | Keep the count under **Connected** specific to TCP. Open **RNode Alba** to edit the radio settings or disconnect the radio. Show **Bluetooth LE · SF9** with the effective spreading factor. |
+| [Add radio](../MagHop-macOS.html?screen=radio-add) | Start here after first server setup. Request Bluetooth access only after the user chooses Bluetooth LE. Select a nearby RNode, review the settings and choose **Connect**. Cancel or Escape returns to Connection. |
 | [Radio disconnected](../MagHop-macOS.html?screen=radio-down) | **Reconnect** targets the radio alone. Disable it during **Connecting**. If the cause is known, use the [radio explanation and action](../radio/README.md#radio-problems). Otherwise, restore **Reconnect**. Preserve ongoing TCP sessions, retry times and the search query. |
-| [Radio only](../MagHop-macOS.html?screen=radio-only) | Keep **Connected** while the RNode is ready. Select a TCP server and choose **Connect**, or use **Connect servers**. **Disconnect servers** also acts on TCP alone. |
+| [Radio only](../MagHop-macOS.html?screen=radio-only) | Keep **Connected** while the RNode can send. Select a TCP server and choose **Connect**, or use **Connect servers**. **Disconnect servers** also acts on TCP alone. |
 
 Bluetooth LE connects the Mac to an external RNode. LoRa carries radio traffic. Count a usable interface only after initialization. A radio with zero peers still qualifies. If neither route works, show the existing disconnected or retry state. Keep Offline delivery independent. A working interface alone says nothing about reachability of a contact or relay.
 
