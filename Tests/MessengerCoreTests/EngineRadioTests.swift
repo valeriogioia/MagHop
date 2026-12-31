@@ -595,6 +595,30 @@ struct EngineRadioTests {
         await harness.finish()
     }
 
+    /// The automatic traffic of a radio that only listens, also beside a server: no copy, no search, no
+    /// answer to a path request, and nothing that waits for airtime.
+    @Test(arguments: [true, false]) func answersNothingAmongAlarms(server: Bool) async throws {
+        var settings = Self.settings
+        settings.frequency = 868_650_000
+        let harness = try await Harness.start(server: server, isNew: true, settings: settings)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        await harness.send(UUID())
+        await harness.pass(20)
+        // A contact that is heard again draws a copy from any other radio.
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        let ours = await harness.engine.core.ownDestination
+        let tag = Data(repeating: 7, count: 16)
+        let stamp = try await PathRequest.generateStamp(destinationHash: ours, tag: tag).stamp
+        harness.hear(try #require(PathRequest.packet(destinationHash: ours, transportID: Data(repeating: 9, count: 16), tag: tag, stamp: stamp)))
+        await harness.pass(30)
+        let radio = try #require(await harness.engine.core.radio)
+        #expect(harness.line.sent.isEmpty)
+        #expect(radio.texts.isEmpty && radio.searches.isEmpty && radio.announcements.isEmpty && radio.waitingConfirmations.isEmpty)
+        #expect(!radio.port.add(Data(count: 20), for: .confirmation(.stranger)))
+        await harness.finish()
+    }
+
     /// At 0.1 % of an hour with slow settings no announce and no confirmation ever fits. They are dropped at
     /// once and hold up nothing. A text that is too long waits for a server; a short one goes.
     @Test func dropsWhatNeverFits() async throws {

@@ -613,6 +613,7 @@ extension EngineCore {
     /// relay has them: somebody in reach of the radio only would not look there. The three copies and
     /// their waits are those of every text by radio, and end with a confirmation.
     private func sendBesideServers(at time: Date) {
+        guard radio?.maySend == true else { return }
         let texts = unconfirmedTexts
         let earlier = radio?.unconfirmedSince ?? [:]
         radio?.unconfirmedSince = Dictionary(texts.map { ($0.id, min(earlier[$0.id] ?? time, time)) }, uniquingKeysWith: min)
@@ -805,7 +806,8 @@ extension EngineCore {
             let waiting = radio?.waitingConfirmations.values.count { $0 == message.hash } ?? 0
             isConfirmed = (radio?.confirmations[message.hash] ?? 0) + waiting < Self.radioConfirmations
         }
-        if isConfirmed, let proof = PacketProof.packet(provingPacketHash: opened.packetHash, identity: identity) {
+        // A radio that only listens confirms nothing, whatever the size and the airtime.
+        if isConfirmed, radio?.maySend == true, let proof = PacketProof.packet(provingPacketHash: opened.packetHash, identity: identity) {
             let id = UUID()
             if radio?.port.add(proof, for: .confirmation(sender), id: id) == true {
                 if let hash { radio?.waitingConfirmations[id] = hash }
@@ -909,6 +911,7 @@ extension EngineCore {
 
     /// Asks for the path to somebody a text waits for, unless the last request is still recent.
     private func searchByRadio(_ destination: Data) {
+        guard radio?.maySend == true else { return }
         let time = now()
         var search = radio?.searches[destination] ?? EngineRadio.Search(nextAt: time)
         guard time >= search.nextAt else { return }
@@ -925,7 +928,7 @@ extension EngineCore {
 
     /// Hands a path request to the radio once its stamp is ready.
     private func sendRadioPathRequest(_ destination: Data, tag: Data, stamp: Data, number: Int?) {
-        guard running, let radio, radio.number == number, radio.searches[destination] != nil,
+        guard running, let radio, radio.maySend, radio.number == number, radio.searches[destination] != nil,
               let packet = PathRequest.packet(destinationHash: destination, transportID: transportID, tag: tag, stamp: stamp)
         else { return }
         guard radio.port.add(packet, for: .pathRequest) else {
@@ -937,7 +940,7 @@ extension EngineCore {
 
     /// Answers a path request for us, at most once in `radioAnswerInterval`.
     private func answerByRadio(_ packet: Packet, at time: Date) {
-        guard let request = PathRequest(data: packet.data), request.destinationHash == ownDestination,
+        guard radio?.maySend == true, let request = PathRequest(data: packet.data), request.destinationHash == ownDestination,
               isRadioDue(radio?.port.store.record.answeredAt, after: Self.radioAnswerInterval, at: time) else { return }
         sendRadioAnnounce(at: time, isAnswer: true)
     }
