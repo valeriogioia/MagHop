@@ -78,10 +78,8 @@ struct RadioBudget: Codable, Equatable, Sendable {
 
     /// The time the budget is for.
     static let period: TimeInterval = 3600
-    /// The limit in the band from 869.4 to 869.65 MHz.
+    /// The highest limit of all bands (`RadioBand`).
     static let wideLimit = 0.1
-    /// The limit everywhere else, also for a frequency we know nothing about.
-    static let defaultLimit = 0.01
     /// The part of the budget for confirmations to one contact.
     static let contactShare = 0.2
     /// The part for confirmations to everybody who is no contact, together.
@@ -105,15 +103,6 @@ struct RadioBudget: Codable, Equatable, Sendable {
         return budget
     }
 
-    /// The share of time a radio with these settings may transmit. The whole channel must lie
-    /// inside the band of 10 %, not only its center.
-    static func limit(for settings: RNodeSettings) -> Double {
-        let center = UInt64(settings.frequency) * 2
-        let width = UInt64(settings.bandwidth)
-        guard center >= width else { return defaultLimit }
-        return center - width >= 2 * 869_400_000 && center + width <= 2 * 869_650_000 ? wideLimit : defaultLimit
-    }
-
     /// Seconds of airtime counted in the last hour.
     func used(at now: Date) -> TimeInterval {
         sum(at: now) { _ in true }
@@ -121,7 +110,7 @@ struct RadioBudget: Codable, Equatable, Sendable {
 
     /// Says whether a packet of `airtime` seconds may go now.
     ///
-    /// - Parameter limit: See `limit(for:)`.
+    /// - Parameter limit: The share of the hour, see `RadioBand.dutyCycle(for:)`.
     func decision(for use: Use, airtime: TimeInterval, limit: Double, radio: RadioReport = RadioReport(), at now: Date) -> Decision {
         let budget = limit * Self.period
         // These have no time that we know: they depend on the radio and on others.
@@ -141,7 +130,7 @@ struct RadioBudget: Codable, Equatable, Sendable {
 
     /// Whether a packet of `airtime` seconds can go for this use at all, with nothing used yet.
     static func fits(_ airtime: TimeInterval, for use: Use, limit: Double) -> Bool {
-        rules(for: use).allSatisfy { airtime <= $0.part * limit * period }
+        rules(for: use).allSatisfy { airtime <= $0.part * limit * period } && limit > 0
     }
 
     /// Counts a packet that was handed to the radio.

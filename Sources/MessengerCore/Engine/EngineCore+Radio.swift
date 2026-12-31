@@ -76,6 +76,10 @@ struct EngineRadio {
     var router: InterfaceRouter
     /// Since when no server is connected, or nil while one is.
     var withoutServerSince: Date?
+    /// Whether the radio may send at all on its channel (`RadioBand`). If not, it only listens.
+    var maySend = true
+    /// Whether our announce is longer than the airtime limit ever allows with these settings.
+    var isAnnounceTooLong = false
     /// Whether the user asked for an announce.
     var announceWanted = false
     var texts: [UUID: Text] = [:]
@@ -118,6 +122,7 @@ struct EngineRadio {
         router.addInterface(EngineCore.radioInterface)
         patience = [:]
         searches = [:]
+        isAnnounceTooLong = false
         for id in texts.keys { texts[id]?.isTooLong = false }
     }
 
@@ -245,6 +250,12 @@ extension EngineCore {
             radio?.status.yield(.on(settings))
             _ = radio?.router.interfaceConnected(Self.radioInterface)
             log("RADIO on: \(settings.frequency) Hz, \(settings.bandwidth) Hz wide, SF\(settings.spreadingFactor), CR 4/\(settings.codingRate)")
+            let share = RadioBand.dutyCycle(for: settings)
+            radio?.maySend = share > 0
+            log(share > 0 ? "RADIO airtime limit \(share * 100) % of an hour" : "RADIO only listens: its channel reaches into a part of the band for alarms, or out of the band")
+            if let power = RadioBand.power(for: settings), Int(settings.txPower) > power {
+                log("RADIO power \(settings.txPower) dBm is above the European limit of \(power) dBm for this frequency")
+            }
             tickRadio(at: now())
         case .powerReduced(let reduction):
             radio?.status.yield(.powerReduced(reduction))
@@ -292,7 +303,7 @@ extension EngineCore {
     /// Profile photos and statuses always wait for a server. A reaction or a receipt goes once, and
     /// only to somebody whose key is known: nobody is looked for because of it.
     func goesByRadio(_ message: OutboundMessage) -> Bool {
-        guard let radio, radio.settings != nil, fitsOnePacket(message) else { return false }
+        guard let radio, radio.settings != nil, radio.maySend, fitsOnePacket(message) else { return false }
         let text = radioText(message.id)
         guard !text.isExhausted, !text.isTooLong else { return false }
         switch message.radioUse {
@@ -305,6 +316,13 @@ extension EngineCore {
         }
         return message.stage == .direct && router.path(to: message.destination, at: now()) == nil
             && radio.router.path(to: message.destination, at: now()) != nil
+    }
+
+    /// Whether a message can only go by a server although the radio is on: it is no text of one packet,
+    /// it is too long for the airtime limit, or the radio may not send on its channel.
+    func needsServer(_ message: OutboundMessage) -> Bool {
+        guard let radio, radio.settings != nil else { return false }
+        return !radio.maySend || message.radioUse == .never || !fitsOnePacket(message) || radio.texts[message.id]?.isTooLong == true
     }
 
     /// The way of a text by radio, also of one whose copies left before a restart of the app.
@@ -423,7 +441,11 @@ extension EngineCore {
             let isTaken = try sendRadioCopy(
                 id, of: message.message, stamp: message.stamp, to: recipient, for: isFirst && message.radioUse == .text ? .text : .background
             )
-            guard isTaken else { return }
+            guard isTaken else {
+                // It waits for a server.
+                if radio?.texts[id]?.isTooLong == true { advance(id) }
+                return
+            }
             outbound[id]?.transmissionConnection = nil
             outbound[id]?.phase = .sending
         } catch {
@@ -538,6 +560,7 @@ extension EngineCore {
         radio?.withoutServerSince = canWrite ? nil : since ?? time
         for id in outboundOrder where isOnRadio(id) { tickRadioText(id, at: time) }
         offerToRadio()
+        guard radio?.maySend == true else { return }
         sendBesideServers(at: time)
         searchForWaiting(at: time)
         announceByRadio(at: time)
@@ -748,7 +771,11 @@ extension EngineCore {
         }
         if isConfirmed, let proof = PacketProof.packet(provingPacketHash: opened.packetHash, identity: identity) {
             let id = UUID()
-            if radio?.port.add(proof, for: .confirmation(sender), id: id) == true, let hash { radio?.waitingConfirmations[id] = hash }
+            if radio?.port.add(proof, for: .confirmation(sender), id: id) == true {
+                if let hash { radio?.waitingConfirmations[id] = hash }
+            } else {
+                logNeverFits("CONFIRMATION", length: proof.count)
+            }
         }
         report(result, route: .opportunistic, at: time)
     }
@@ -756,6 +783,11 @@ extension EngineCore {
     /// See `LXMFMessengerEngine.setKnownContacts(_:)`.
     func setKnownContacts(_ destinations: Set<Data>) {
         knownContacts = destinations.union(outbound.values.filter { $0.radioUse == .text }.map(\.destination))
+    }
+
+    /// Writes down a packet that was dropped because the airtime limit never allows it.
+    private func logNeverFits(_ kind: String, length: Int) {
+        log("\(kind) not sent by radio: \(length) B never fit the airtime limit of this channel")
     }
 
     /// Whether somebody is a saved contact, or the user wrote to them. Whoever is blocked is not.
@@ -858,8 +890,12 @@ extension EngineCore {
     /// Hands a path request to the radio once its stamp is ready.
     private func sendRadioPathRequest(_ destination: Data, tag: Data, stamp: Data, number: Int?) {
         guard running, let radio, radio.number == number, radio.searches[destination] != nil,
-              let packet = PathRequest.packet(destinationHash: destination, transportID: transportID, tag: tag, stamp: stamp),
-              radio.port.add(packet, for: .pathRequest) else { return }
+              let packet = PathRequest.packet(destinationHash: destination, transportID: transportID, tag: tag, stamp: stamp)
+        else { return }
+        guard radio.port.add(packet, for: .pathRequest) else {
+            logNeverFits("PATH REQUEST for \(destination.hex)", length: packet.count)
+            return
+        }
         log("PATH REQUEST for \(destination.hex) by radio, \(packet.count) B")
     }
 
@@ -903,7 +939,7 @@ extension EngineCore {
     /// the announce therefore carries the emission time of our latest one there: a later time would
     /// draw what is for us from the servers to the radio.
     private func sendRadioAnnounce(at time: Date, isAnswer: Bool) {
-        guard let port = radio?.port, let stamp = announceStampValue,
+        guard radio?.maySend == true, radio?.isAnnounceTooLong == false, let port = radio?.port, let stamp = announceStampValue,
               radio?.announcements.values.contains(where: { $0.isAnswer == isAnswer }) == false else { return }
         let id = UUID()
         let known = canWrite ? latestAnnounceEmission : nil
@@ -911,7 +947,15 @@ extension EngineCore {
         guard let prepared = try? LXMFDeliveryAnnounce.prepare(
             identity: identity, displayName: displayName.isEmpty ? nil : displayName, stamp: stamp, linkCost: configuration.linkCost,
             emitted: emitted, pathResponse: isAnswer
-        ), port.add(prepared.packet, for: .background, id: id, delay: .random(in: RadioQueue.backgroundSpread)) else { return }
+        ) else { return }
+        guard port.add(prepared.packet, for: .background, id: id, delay: .random(in: RadioQueue.backgroundSpread)) else {
+            // Said once: with these settings the next one is as long.
+            if !port.fits(prepared.packet.count, for: .background) {
+                radio?.isAnnounceTooLong = true
+                logNeverFits("ANNOUNCE", length: prepared.packet.count)
+            }
+            return
+        }
         radio?.announcements[id] = EngineRadio.Announcement(isAnswer: isAnswer, emittedAt: known == nil ? emitted : nil)
         log("ANNOUNCE by radio\(isAnswer ? ", an answer to a path request" : ""), \(prepared.packet.count) B")
     }

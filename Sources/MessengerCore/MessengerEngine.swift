@@ -267,6 +267,8 @@ public enum OutboundAttemptState: Equatable, Sendable {
     case scheduled(at: Date)
     /// No server is connected: nothing is tried until one is.
     case waitingForConnection
+    /// The same while our radio is on: this message cannot go by radio.
+    case waitingForServer
     /// Our radio used up its airtime, and the message goes when it may send again. The time is
     /// given only when it is known for this message.
     case waitingForAirtime(until: Date?)

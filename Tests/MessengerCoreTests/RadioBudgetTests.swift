@@ -13,7 +13,7 @@ struct RadioBudgetTests {
     private static let contact = RadioBudget.Use.confirmation(.contact(Data(repeating: 7, count: 16)))
     private static let stranger = RadioBudget.Use.confirmation(.stranger)
     /// 1 % of an hour: 36 s.
-    private static let narrow = RadioBudget.defaultLimit
+    private static let narrow = 0.01
 
     /// Hands packets of 0.4 s to the radio as long as the budget allows, one every 10 s for an hour,
     /// and returns the airtime.
@@ -28,15 +28,13 @@ struct RadioBudgetTests {
         return sent
     }
 
-    /// 10 % only when the whole channel is inside that band; 1 % for everything else.
-    @Test(arguments: [
-        (867_200_000, 125_000, 0.01), (868_100_000, 125_000, 0.01), (869_525_000, 125_000, 0.1), (869_525_000, 250_000, 0.1),
-        (869_525_000, 500_000, 0.01), (869_450_000, 125_000, 0.01), (869_462_500, 125_000, 0.1), (915_000_000, 125_000, 0.01),
-        (0, 125_000, 0.01),
-    ] as [(UInt32, UInt32, Double)])
-    func followsTheBand(frequency: UInt32, bandwidth: UInt32, limit: Double) {
-        let settings = RNodeSettings(frequency: frequency, bandwidth: bandwidth, txPower: 14, spreadingFactor: 8, codingRate: 5)
-        #expect(RadioBudget.limit(for: settings) == limit)
+    /// On a channel that may never send nothing fits, and at 0.1 % some packets never do.
+    @Test func knowsWhatNeverFits() {
+        #expect(!RadioBudget.fits(0, for: Self.contact, limit: 0))
+        #expect(RadioBudget.fits(0.6, for: .text, limit: 0.001))
+        #expect(RadioBudget.fits(0.4, for: Self.contact, limit: 0.001))
+        #expect(!RadioBudget.fits(0.4, for: .confirmation(.stranger), limit: 0.001))
+        #expect(!RadioBudget.fits(2.3, for: .background, limit: 0.001))
     }
 
     /// Each use stops at its share, and leaves the rest to the more important ones.

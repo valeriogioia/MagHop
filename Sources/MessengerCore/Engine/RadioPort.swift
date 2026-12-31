@@ -160,7 +160,7 @@ final class RadioPort: @unchecked Sendable {
             guard let reading = line.reading else { return .now }
             let time = time()
             let decision = waiting.wait(
-                of: id, budget: store.record.budget, limit: RadioBudget.limit(for: reading.settings), radio: reading.report, at: time
+                of: id, budget: store.record.budget, limit: RadioBand.dutyCycle(for: reading.settings), radio: reading.report, at: time
             )
             guard case .later(let until?) = decision else { return decision }
             return .later(now().addingTimeInterval(until.timeIntervalSince(time)))
@@ -181,7 +181,7 @@ final class RadioPort: @unchecked Sendable {
     private func fittingAirtime(_ length: Int, for use: RadioBudget.Use) -> TimeInterval? {
         guard let reading = line.reading,
               let airtime = reading.settings.airtime(ofPacket: length, preambleSymbols: reading.preambleSymbols),
-              RadioBudget.fits(airtime, for: use, limit: RadioBudget.limit(for: reading.settings)) else { return nil }
+              RadioBudget.fits(airtime, for: use, limit: RadioBand.dutyCycle(for: reading.settings)) else { return nil }
         return airtime
     }
 
@@ -190,7 +190,7 @@ final class RadioPort: @unchecked Sendable {
         timer?.cancel()
         timer = nil
         guard let reading = line.reading else { return }
-        let limit = RadioBudget.limit(for: reading.settings)
+        let limit = RadioBand.dutyCycle(for: reading.settings)
         store.settle(at: time())
         while true {
             let time = time()

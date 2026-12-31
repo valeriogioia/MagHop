@@ -78,6 +78,7 @@ struct DirectAttemptTests {
                     case .reachingRecipient?: word = "[reaching]"
                     case .waitingForLink?: word = "[waiting for link]"
                     case .waitingForAirtime?: word = "[waiting for airtime]"
+                    case .waitingForServer?: word = "[waiting for a server]"
                     case .trying?: word = "[trying]"
                     case .scheduled?: word = "[scheduled]"
                     case .waitingForConnection?: word = "[offline]"
@@ -286,6 +287,15 @@ struct SendingReceiptTests {
         }
         #expect(OutboundMessageInfo(message: message, now: noon, attempt: .waitingForAirtime(until: nil)).nextAttempt == nil)
         #expect(Self.receipt(.sent(at: Self.now), .waitingForAirtime(until: nil)).kind == .sent)
+    }
+
+    @Test("A message that cannot go by radio waits for a server")
+    func needsServer() {
+        for state in [DeliveryState.queued, .waitingForPath] {
+            let receipt = Self.receipt(state, .waitingForServer)
+            #expect(receipt.kind == .queued && receipt.text == "Waiting for server" && !receipt.canRetry)
+        }
+        #expect(Self.receipt(.sent(at: Self.now), .waitingForServer).kind == .sent)
     }
 
     @Test("A message that went out or ended keeps its receipt, whatever is tried")

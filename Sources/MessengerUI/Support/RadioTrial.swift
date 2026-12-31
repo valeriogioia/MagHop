@@ -16,12 +16,12 @@ struct RadioTrialForm: Codable, Equatable {
     var spreadingFactor = ""
     /// Denominator of the coding rate, 5 to 8.
     var codingRate = ""
-    /// Transmit power in dBm.
-    var txPower = ""
+    /// Transmit power in dBm, with what most European bands allow at first. What is typed stays.
+    var txPower = "14"
 
-    /// The settings, or nil while a value is missing, is no number or is out of range. Nothing is
-    /// filled in: a wrong guess would only look like a radio that hears nothing. The airtime limit
-    /// is 1 % of an hour, the one for an unknown band.
+    /// The settings, or nil while a value is missing, is no number or is out of range. Nothing but
+    /// the power is filled in: a wrong guess would only look like a radio that hears nothing. The
+    /// airtime limit is 1 % of an hour here, and that of the band when the radio is used for messages.
     var settings: RNodeSettings? {
         guard let frequency = Self.number(frequency, times: 1_000_000), let bandwidth = Self.number(bandwidth, times: 1000),
               let power = Self.number(txPower), let factor = Self.number(spreadingFactor), let rate = Self.number(codingRate)

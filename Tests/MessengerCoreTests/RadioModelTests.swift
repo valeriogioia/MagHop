@@ -53,6 +53,11 @@ struct RadioModelTests {
         #expect(configuration.settings.longAirtimeLimit == 100)
         configuration.settings.frequency = 869_525_000
         #expect(configuration.settings.longAirtimeLimit == 1000)
+        configuration.settings.frequency = 864_000_000
+        #expect(configuration.settings.longAirtimeLimit == 10)
+        // A part for alarms: zero would switch the limit off.
+        configuration.settings.frequency = 868_650_000
+        #expect(configuration.settings.longAirtimeLimit == 1)
     }
 
     /// The choice is remembered, connected again after a restart, and gone once removed.

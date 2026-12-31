@@ -186,7 +186,9 @@ public struct DeliveryReceipt: Equatable, Sendable {
             return (.waitingForLink, "Waiting for link")
         case .waitingForConnection? where state == .waitingForPath, .trying? where state == .waitingForPath:
             return (.queued, "Queued")
-        case .waitingForConnection?, .trying?, .scheduled?, .waitingForAirtime?, nil:
+        case .waitingForServer? where state == .queued || state == .waitingForPath:
+            return (.queued, "Waiting for server")
+        case .waitingForConnection?, .waitingForServer?, .trying?, .scheduled?, .waitingForAirtime?, nil:
             return nil
         }
     }
@@ -857,7 +859,7 @@ public enum OutboundRetryText {
         case .scheduled(let date)?:
             let day = MessageInfo.describeRelative(date, now: now, calendar: calendar, locale: locale)
             return "Next attempt \(day.lowercasedFirstLetter)."
-        case .waitingForConnection?:
+        case .waitingForConnection?, .waitingForServer?:
             return "Waiting for a connection to the server."
         case .waitingForLink?, .waitingForAirtime?, nil:
             return whileOpen

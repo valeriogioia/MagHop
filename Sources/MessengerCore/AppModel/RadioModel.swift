@@ -31,7 +31,8 @@ public struct RadioConfiguration: Codable, Equatable, Sendable {
 
     /// Sets the limit of the band in the radio too, as the last stop behind our own count.
     private mutating func limitAirtime() {
-        let limit = UInt16((RadioBudget.limit(for: settings) * 10_000).rounded())
+        // Zero would mean no limit, so a radio that may only listen gets the lowest one.
+        let limit = max(1, UInt16((RadioBand.dutyCycle(for: settings) * 10_000).rounded()))
         if settings.longAirtimeLimit != limit { settings.longAirtimeLimit = limit }
     }
 }

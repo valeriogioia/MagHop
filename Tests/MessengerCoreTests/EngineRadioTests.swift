@@ -25,7 +25,8 @@ struct EngineRadioTests {
         /// Starts them. The radio announced us a moment ago, unless `isNew`.
         static func start(
             server: Bool = false, isNew: Bool = false, budget: RadioBudget = RadioBudget(), knownPeers: [Data] = [],
-            store earlierStore: RadioStore? = nil, _ change: (inout EngineConfiguration) -> Void = { _ in }
+            store earlierStore: RadioStore? = nil, settings: RNodeSettings = EngineRadioTests.settings,
+            _ change: (inout EngineConfiguration) -> Void = { _ in }
         ) async throws -> Harness {
             let start = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
             let clock = ManualClock(start: start)
@@ -49,7 +50,7 @@ struct EngineRadioTests {
             let line = FakeLine(clock: clock)
             let store = earlierStore ?? RadioStore(record: .init(budget: budget, announcedAt: isNew ? nil : clock.now()))
             _ = await engine.core.useRadio(line, store: store)
-            line.say(.session(.ready(EngineRadioTests.settings)))
+            line.say(.session(.ready(settings)))
             #expect(await eventuallyAsync { await engine.core.isRadioReady })
             return Harness(engine: engine, node: node, events: events, clock: clock, line: line, start: start)
         }
@@ -570,6 +571,52 @@ struct EngineRadioTests {
         harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
         await harness.pass(100)
         #expect(harness.texts == 1)
+        await harness.finish()
+    }
+
+    // MARK: - Bands
+
+    /// In a part of the band for alarms the radio listens and sends nothing at all, and a message waits
+    /// for a server.
+    @Test func onlyListensAmongAlarms() async throws {
+        var settings = Self.settings
+        settings.frequency = 868_600_000
+        let harness = try await Harness.start(isNew: true, settings: settings)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        harness.hear(try PeerFactory.message("By radio", timestamp: harness.clock.now().timeIntervalSince1970).packet)
+        #expect(await eventually { harness.events.received.count == 1 })
+        let id = UUID()
+        await harness.send(id)
+        await harness.engine.announceNow()
+        await harness.pass(200)
+        #expect(harness.line.sent.isEmpty)
+        #expect(await harness.engine.core.outbound[id]?.reportedAttempt == .waitingForServer)
+        await harness.finish()
+    }
+
+    /// At 0.1 % of an hour with slow settings no announce and no confirmation ever fits. They are dropped at
+    /// once and hold up nothing. A text that is too long waits for a server; a short one goes.
+    @Test func dropsWhatNeverFits() async throws {
+        let settings = RNodeSettings(frequency: 864_000_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 10, codingRate: 5)
+        let harness = try await Harness.start(isNew: true, settings: settings)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        harness.hear(try PeerFactory.message("By radio", timestamp: harness.clock.now().timeIntervalSince1970).packet)
+        #expect(await eventually { harness.events.received.count == 1 })
+        await harness.pass(10)
+        #expect(harness.line.sent.isEmpty)
+        #expect(await harness.engine.core.radio?.isAnnounceTooLong == true)
+        #expect(await harness.engine.core.radio?.announcements.isEmpty == true)
+        #expect(await harness.engine.core.radio?.waitingConfirmations.isEmpty == true)
+        let long = UUID()
+        await harness.send(long, String(repeating: "a", count: 280))
+        await harness.pass(5)
+        #expect(harness.line.sent.isEmpty)
+        #expect(await harness.engine.core.outbound[long]?.reportedAttempt == .waitingForServer)
+        await harness.send(UUID(), "Hi")
+        await harness.pass(5)
+        #expect(await eventually { harness.texts == 1 })
         await harness.finish()
     }
 
