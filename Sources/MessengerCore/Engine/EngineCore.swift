@@ -433,6 +433,8 @@ actor EngineCore {
     let createdAt: Date
     /// Radios used so far, to number them.
     var radioCount = 0
+    /// The messages that the user sent again: they may go by radio at once.
+    var renewedByUser: Set<UUID> = []
 
     /// Creates the core. See `LXMFMessengerEngine.init` for the parameters.
     init(
@@ -552,6 +554,7 @@ actor EngineCore {
         }
         publicHubWaitsLogged = []
         running = true
+        radio?.port.resume()
         runNumber += 1
         servers = Self.uniqueServers(newServers)
         self.displayName = displayName
@@ -711,6 +714,8 @@ actor EngineCore {
         let run = runNumber
         let wasRunning = running
         running = false
+        // First of all: nothing leaves by radio any more, not even while the servers are told goodbye.
+        pauseRadio()
         // Its link closes with the run; that is no failed attempt.
         endActiveRelayCopy()
         // Where each message stands before the connections close (which gives back the
@@ -2916,6 +2921,7 @@ actor EngineCore {
         guard let message = outbound.removeValue(forKey: id) else { return }
         outboundOrder.removeAll { $0 == id }
         radioFiles[id] = nil
+        renewedByUser.remove(id)
         if keep, message.storedOn != nil {
             keepStoredText(message)
         } else {

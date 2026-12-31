@@ -575,6 +575,9 @@ public struct LinkTransfers: Sendable {
             case LinkPacket.Context.cacheRequest:
                 if let cached = sentProofs.first(where: { $0.hash == packet.data })?.packet {
                     output.packets.append(cached)
+                } else if incomingOrder.count == 1, let packets = incoming[incomingOrder[0]]?.handleProofQuery(at: now), !packets.isEmpty {
+                    // The sender of a resource sent all of it and waits for a proof that we cannot give yet.
+                    output.packets += packets
                 } else {
                     output.events.append(.dropped("cache request for an unknown packet"))
                 }
@@ -843,8 +846,15 @@ public struct LinkTransfers: Sendable {
             return
         }
         let hash = advertisement.hash
-        if incoming[hash] != nil {
-            // RNS.Resource.accept ignores an advertisement for a resource already in transfer.
+        if var receiver = incoming[hash] {
+            // RNS.Resource.accept ignores an advertisement for a resource already in transfer. We ask
+            // again when the sender got no request yet.
+            let packets = receiver.handleRepeatedAdvertisement(at: now)
+            incoming[hash] = receiver
+            guard packets.isEmpty else {
+                output.packets += packets
+                return
+            }
             output.events.append(.dropped("advertisement of a resource already in transfer"))
             return
         }

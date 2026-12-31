@@ -1293,6 +1293,9 @@ struct HomeView: View {
             return FileScreenshot(screen: screen).map { [.chat($0.peer)] } ?? []
         case let screen? where options.useMockEngine && VideoScreenshot(screen: screen) != nil:
             return VideoScreenshot(screen: screen)?.path ?? []
+        case let screen? where options.useMockEngine && RadioSendBoard(screen: screen) != nil:
+            guard let board = RadioSendBoard(screen: screen), board != .connection else { return [.connection] }
+            return [.chat(RadioSendBoard.peer)] + (board.isInfo ? [.messageInfo(RadioSendBoard.peer, nil)] : [])
         #endif
         case "connection", "server-order-connection": return [.connection]
         #if DEBUG

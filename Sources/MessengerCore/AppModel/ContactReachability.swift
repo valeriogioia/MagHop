@@ -254,9 +254,20 @@ public struct DeliveryPathPresentation: Equatable, Sendable {
 public enum OutboundRouteText {
     /// "Direct link", "Direct", or "Offline delivery" once the message was sent, delivered, or
     /// stored on a relay; "Pending" while an attempt is in progress without a recorded route;
-    /// "Not recorded" otherwise (messages of earlier versions, failed or stopped messages).
-    public static func text(for message: StoredMessage) -> String {
+    /// "Not recorded" otherwise (messages of earlier versions, failed or stopped messages). A message
+    /// that is held for one way names it: "Waiting for server", or our radio.
+    ///
+    /// - Parameters:
+    ///   - message: The outbound message.
+    ///   - attempt: What the engine does next for it, when it said so.
+    ///   - radioName: The name of our radio.
+    public static func text(for message: StoredMessage, attempt: OutboundAttemptState? = nil, radioName: String? = nil) -> String {
         let state = message.delivery ?? .queued
+        switch attempt {
+        case .waitingForServer? where state.isInProgress: return "Waiting for server"
+        case .waitingForAirtime? where state.isInProgress: return radioName.map { "Radio · \($0)" } ?? "Radio"
+        default: break
+        }
         switch state {
         case .storedForDelivery:
             return MessageInfo.routeText(.propagated)

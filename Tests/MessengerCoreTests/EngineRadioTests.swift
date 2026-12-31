@@ -12,9 +12,9 @@ import Testing
 @Suite("The engine with our radio", .serialized)
 struct EngineRadioTests {
     /// SF8 at 125 kHz in a band of 1 %.
-    private static let settings = RNodeSettings(frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
+    static let settings = RNodeSettings(frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
 
-    private struct Harness {
+    struct Harness {
         let engine: LXMFMessengerEngine
         let node: FakeNode?
         let events: EventLog
@@ -104,7 +104,7 @@ struct EngineRadioTests {
     }
 
     /// The proof of the first copy the radio took.
-    private static func proof(of text: Packet) throws -> Data {
+    static func proof(of text: Packet) throws -> Data {
         try #require(PacketProof.packet(provingPacketHash: LinkPacket.packetHash(of: text), identity: TestKeys.peer))
     }
 
@@ -711,7 +711,7 @@ struct EngineRadioTests {
 }
 
 /// Polls an asynchronous condition for up to 20 seconds.
-private func eventuallyAsync(_ condition: @Sendable () async -> Bool) async -> Bool {
+func eventuallyAsync(_ condition: @Sendable () async -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(20)
     while Date() < deadline {
         if await condition() { return true }

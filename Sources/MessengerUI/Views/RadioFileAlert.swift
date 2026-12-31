@@ -21,10 +21,34 @@ extension View {
     /// Shows Send by radio? or File too large for radio while there is a request
     /// (design/radio-send/README.md).
     func radioFileAlert(_ request: Binding<RadioFileRequest?>) -> some View {
-        alert(
-            request.wrappedValue?.question.title ?? "",
-            isPresented: Binding { request.wrappedValue != nil } set: { if !$0 { request.wrappedValue = nil } },
-            presenting: request.wrappedValue
+        modifier(RadioFileAlert(request: request))
+    }
+}
+
+/// The question itself, in a system alert.
+///
+/// On iPhone and iPad the system draws the label of the default button in the tint of the screen, on a
+/// fill that is nearly the same. So the alert gets no tint, and the screen under it keeps its own.
+private struct RadioFileAlert: ViewModifier {
+    @Binding var request: RadioFileRequest?
+    @Environment(\.magHopTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+
+    /// The screen under the alert.
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        alert(over: content.tint(theme == .pop ? theme.palette(for: scheme).accent : MagHopStyle.accent)).tint(nil)
+        #else
+        alert(over: content)
+        #endif
+    }
+
+    /// A screen with the alert.
+    private func alert(over content: some View) -> some View {
+        content.alert(
+            request?.question.title ?? "",
+            isPresented: Binding { request != nil } set: { if !$0 { request = nil } },
+            presenting: request
         ) { asked in
             if asked.question.hasServer {
                 Button(RadioFileQuestion.waitTitle) { asked.answer(false) }

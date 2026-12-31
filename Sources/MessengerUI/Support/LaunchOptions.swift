@@ -250,6 +250,9 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
             if SavedContactBoard(screen: screen) != nil || SharedContactBoard(screen: screen) != nil {
                 mockScenario = .savedContacts
             }
+            if RadioSendBoard(screen: screen) != nil {
+                mockScenario = .radioSend
+            }
         }
         #endif
     }

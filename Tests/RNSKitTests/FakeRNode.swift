@@ -75,7 +75,7 @@ struct FakeRNode {
     }
 
     /// The four bytes of a number, the highest first.
-    private static func four(_ value: UInt32) -> [UInt8] {
+    static func four(_ value: UInt32) -> [UInt8] {
         [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> UInt32($0)) }
     }
 

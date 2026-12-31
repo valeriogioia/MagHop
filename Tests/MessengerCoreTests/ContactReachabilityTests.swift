@@ -223,6 +223,13 @@ struct ContactEvidenceTests {
         #expect(OutboundRouteText.text(for: message(.waitingForPath, route: .opportunistic)) == "Pending")
         #expect(OutboundRouteText.text(for: message(.delivered(at: base), route: nil)) == "Not recorded")
         #expect(OutboundRouteText.text(for: message(.failed(reason: "x"), route: nil)) == "Not recorded")
+        // Held for one way (design/radio-send, Message info).
+        #expect(OutboundRouteText.text(for: message(.queued, route: nil), attempt: .waitingForServer) == "Waiting for server")
+        #expect(OutboundRouteText.text(for: message(.queued, route: nil), attempt: .waitingForAirtime(until: nil)) == "Radio")
+        #expect(OutboundRouteText.text(
+            for: message(.queued, route: nil), attempt: .waitingForAirtime(until: nil), radioName: "RNode 4A2F"
+        ) == "Radio · RNode 4A2F")
+        #expect(OutboundRouteText.text(for: message(.delivered(at: base), route: .direct), attempt: .waitingForServer) == "Direct link")
         #expect(OutboundMessageInfo(message: message(.delivered(at: base), route: .direct), now: base).route == "Direct link")
     }
 }

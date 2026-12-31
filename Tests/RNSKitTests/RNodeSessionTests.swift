@@ -131,6 +131,20 @@ struct RNodeSessionTests {
         #expect(bench.failure == nil)
     }
 
+    @Test("A frequency that the chip rounds stays the one asked for", arguments: [-61, 61])
+    func roundedFrequency(offset: Int) {
+        let settings = RNodeSettings(frequency: 869_525_000, bandwidth: 250_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
+        var bench = Bench(settings: settings)
+        bench.radio.behavior.frequencyOffset = offset
+        bench.start()
+        #expect(bench.session.state == .ready(settings))
+        #expect(bench.events.last == .ready(settings))
+        #expect(bench.session.reportedSettings?.frequency == UInt32(869_525_000 + offset))
+        // Told again it is no change.
+        bench.hear(0x01, FakeRNode.four(UInt32(869_525_000 + offset)))
+        #expect(bench.session.state == .ready(settings))
+    }
+
     @Test("A lower transmit power that the radio confirms is taken over, and told once")
     func reducedPower() {
         var settings = Self.settings

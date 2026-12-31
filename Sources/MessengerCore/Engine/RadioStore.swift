@@ -64,6 +64,8 @@ public final class RadioStore: @unchecked Sendable {
     private let base: Date
     // Guarded by `lock`.
     private var saved: Record
+    /// The port whose connection is open, or not closed yet.
+    private weak var port: RadioPort?
 
     /// Opens the store in `file`.
     public convenience init(file: URL) {
@@ -117,6 +119,29 @@ public final class RadioStore: @unchecked Sendable {
     /// The time on the clock of the budget, when the device's clock shows `wall`.
     func time(at wall: Date) -> Date {
         uptime.map { base.addingTimeInterval($0()) } ?? wall
+    }
+
+    /// Reserves the radio for a port, unless the connection of another one is not closed yet, which is then
+    /// returned. The app has one store, so this holds across engines too.
+    func reserve(for port: RadioPort) -> RadioPort? {
+        lock.withLock {
+            if let earlier = self.port, earlier !== port { return earlier }
+            self.port = port
+            return nil
+        }
+    }
+
+    /// Ends the reservation of a port.
+    func release(_ port: RadioPort) {
+        lock.withLock {
+            if self.port === port { self.port = nil }
+        }
+    }
+
+    /// Forgets the copies of a message: the user opened a new set of attempts.
+    func forgetCopies(of id: UUID) {
+        guard record.copies?[id] != nil else { return }
+        update { $0.copies?[id] = nil }
     }
 
     /// Corrects entries from the future, which only a clock that was set back can leave.

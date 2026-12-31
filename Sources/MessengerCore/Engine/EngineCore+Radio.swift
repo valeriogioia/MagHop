@@ -70,6 +70,15 @@ struct EngineRadio {
         var nextAt: Date
     }
 
+    /// How a contact's announces come in by radio.
+    struct Hearing {
+        /// Seconds from the time a contact wrote into its latest ordinary announce to the arrival. More than
+        /// `EngineCore.radioFreshness`, or a time in the future, may come from a wrong clock.
+        var lag: TimeInterval?
+        /// The announce that last showed that the contact is there. Each one does so once.
+        var freshest: Data?
+    }
+
     let port: RadioPort
     /// Tells the app about the radio.
     let status: AsyncStream<RadioStatus>.Continuation
@@ -94,6 +103,7 @@ struct EngineRadio {
     var departures: [Data: (message: UUID, copy: UUID, leavesAt: Date?)] = [:]
     var patience: [Data: RadioPatience] = [:]
     var searches: [Data: Search] = [:]
+    var hearings: [Data: Hearing] = [:]
     /// Since when each text is with the servers without a confirmation.
     var unconfirmedSince: [UUID: Date] = [:]
     /// When each contact last confirmed something by radio.
@@ -122,6 +132,7 @@ struct EngineRadio {
         router = earlier.router
         patience = earlier.patience
         searches = earlier.searches
+        hearings = earlier.hearings
         confirmations = earlier.confirmations
         confirmationOrder = earlier.confirmationOrder
         heardWith = earlier.heardWith
@@ -157,6 +168,28 @@ struct EngineRadio {
         if confirmedAt.count > EngineCore.radioMemory, let oldest = confirmedAt.min(by: { $0.value < $1.value })?.key {
             confirmedAt[oldest] = nil
         }
+    }
+
+    /// Keeps how long each copy still waits for its confirmation, for when the radio or the engine is back.
+    mutating func keepWaits(of outbound: [UUID: OutboundMessage]) {
+        for id in texts.keys where texts[id]?.isWithServers == false {
+            if case .awaitingProof(let deadline)? = outbound[id]?.phase { texts[id]?.waitsUntil = deadline }
+        }
+    }
+
+    /// Forgets what waited in the port, and the links: the port dropped it all.
+    mutating func forgetWaiting() {
+        for id in texts.keys {
+            texts[id]?.waiting = nil
+            texts[id]?.step = nil
+        }
+        copies = [:]
+        departures = departures.filter { $0.value.leavesAt != nil }
+        announcements = [:]
+        waitingConfirmations = [:]
+        link = nil
+        openingLink = nil
+        responderClock = RadioLinkClock()
     }
 
     /// Forgets a text and all its copies.
@@ -208,6 +241,11 @@ extension EngineCore {
     /// Seconds without a server before texts go by radio: a connection that comes back at once, or
     /// the first one after the start, still carries them.
     static let radioServerGrace: TimeInterval = 10
+    /// Seconds after which an announce no longer shows that its contact is there: a node answers a path
+    /// request with the last one it kept, maybe hours old.
+    static let radioFreshness: TimeInterval = 300
+    /// Seconds an earlier connection to the radio has to end before the next one gives up.
+    static let radioCloseTime: TimeInterval = 5
     /// Seconds the servers have for a confirmation before the radio helps out: with a copy when it
     /// knows a path, else with a search. A relay that took the text meanwhile changes nothing.
     static let radioHelpDelay: TimeInterval = 10
@@ -220,16 +258,33 @@ extension EngineCore {
 
     /// Uses a radio from now on, in place of an earlier one.
     ///
+    /// The new connection starts only when the earlier one has ended, also one of another engine: a radio
+    /// takes one at a time, and while two are open neither of them works.
+    ///
     /// - Parameters:
     ///   - line: A connection that was not started yet.
-    ///   - store: The airtime used before, and where it is kept.
+    ///   - store: The airtime used before, and where it is kept. The app has one.
     /// - Returns: What the app should know, until the radio is gone.
-    func useRadio(_ line: any RadioLine, store: RadioStore) -> AsyncStream<RadioStatus> {
+    func useRadio(_ line: any RadioLine, store: RadioStore) async -> AsyncStream<RadioStatus> {
         stopRadio()
         radioCount += 1
         let number = radioCount
         let port = RadioPort(line: line, store: store, now: now)
         let (stream, status) = AsyncStream<RadioStatus>.makeStream()
+        let closeBy = ContinuousClock.now + .seconds(Self.radioCloseTime)
+        while let earlier = store.reserve(for: port) {
+            earlier.stop()
+            let isClosed = await earlier.closed(within: Self.radioCloseTime)
+            // Another call, or `stopRadio()`, came meanwhile.
+            let isWanted = radioCount == number
+            guard isWanted, isClosed, ContinuousClock.now < closeBy else {
+                if isWanted { log("RADIO not opened: the earlier connection does not end") }
+                status.yield(.off(isWanted ? .transport(.lost(nil)) : nil))
+                status.finish()
+                return stream
+            }
+        }
+        if !running { port.pause() }
         var router = InterfaceRouter(configuration: .messenger, localTransportID: transportID)
         router.addInterface(Self.radioInterface)
         radio = EngineRadio(port: port, status: status, number: number, router: router)
@@ -244,9 +299,24 @@ extension EngineCore {
 
     /// Stops using the radio and turns it off.
     func stopRadio() {
+        // One that still waits for an earlier connection to end does not start any more.
+        radioCount += 1
         guard let current = radio else { return }
         current.port.stop()
         leaveRadio(nil)
+    }
+
+    /// Keeps the radio connected but lets nothing leave any more, because the engine stops: what waited
+    /// for airtime is dropped, a link ends without a word, and a text waits for the next start.
+    func pauseRadio() {
+        guard radio != nil else { return }
+        radio?.port.pause()
+        radio?.keepWaits(of: outbound)
+        radio?.forgetWaiting()
+        // Its links must not say goodbye.
+        dropRadioLinks()
+        // The servers get their time again after the next start.
+        radio?.withoutServerSince = nil
     }
 
     /// Whether the radio can carry something.
@@ -298,6 +368,7 @@ extension EngineCore {
         guard let current = radio else { return }
         let texts = current.texts.keys.filter(isOnRadio)
         earlierRadio = current
+        earlierRadio?.keepWaits(of: outbound)
         dropRadioLinks()
         radio = nil
         current.status.yield(.off(failure))
@@ -319,7 +390,7 @@ extension EngineCore {
     /// Profile photos and statuses always wait for a server. A reaction or a receipt goes once, and
     /// only to somebody whose key is known: nobody is looked for because of it.
     func goesByRadio(_ message: OutboundMessage) -> Bool {
-        guard let radio, radio.settings != nil, radio.maySend, fitsRadio(message) else { return false }
+        guard running, let radio, radio.settings != nil, radio.maySend, fitsRadio(message) else { return false }
         let text = radioText(message.id)
         guard !text.isExhausted, !text.isTooLong else { return false }
         switch message.radioUse {
@@ -335,10 +406,27 @@ extension EngineCore {
     }
 
     /// Whether a message can only go by a server although the radio is on: it is too long for the airtime
-    /// limit, a file that the user did not send by radio, or the radio may not send on its channel.
+    /// limit, a file that the user did not send by radio, its attempts by radio are used up, or the radio
+    /// may not send on its channel.
     func needsServer(_ message: OutboundMessage) -> Bool {
         guard let radio, radio.settings != nil else { return false }
-        return !radio.maySend || message.radioUse == .never || !fitsRadio(message) || radio.texts[message.id]?.isTooLong == true
+        guard radio.maySend, message.radioUse != .never, fitsRadio(message) else { return true }
+        let text = radioText(message.id)
+        return text.isTooLong || text.isExhausted || message.radioUse == .once && text.copies > 0
+    }
+
+    /// Opens a new set of attempts by radio for a message that the user sends again. The airtime rules
+    /// stay, and a path is asked for again only a minute after the last request. The app never calls this
+    /// for a message that it sends again by itself.
+    func renewRadioAttempts(of id: UUID, to destination: Data) {
+        guard outbound[id] == nil else { return }
+        renewedByUser.insert(id)
+        for store in [radio?.port.store, earlierRadio?.port.store].compactMap({ $0 }) { store.forgetCopies(of: id) }
+        radio?.texts[id] = nil
+        earlierRadio?.texts[id] = nil
+        guard let search = radio?.searches[destination], search.requests > 0 else { return }
+        let last = search.nextAt.addingTimeInterval(-Self.radioSearchWaits[min(search.requests, Self.radioSearchWaits.count) - 1])
+        radio?.searches[destination] = EngineRadio.Search(nextAt: last.addingTimeInterval(Self.radioSearchWaits[0]))
     }
 
     /// The way of a text by radio, also of one whose copies left before a restart of the app.
@@ -376,9 +464,10 @@ extension EngineCore {
         radio?.texts[id]?.waiting = nil
     }
 
-    /// How a reaction or a receipt may go by radio: at once only when it is new.
-    func onceByRadio(issuedAt: Date) -> RadioUse {
-        issuedAt >= createdAt ? .once : .onceHeard
+    /// How a reaction or a receipt may go by radio: at once only when it is new, or when the user sends it
+    /// again.
+    func onceByRadio(_ id: UUID, issuedAt: Date) -> RadioUse {
+        issuedAt >= createdAt || renewedByUser.contains(id) ? .once : .onceHeard
     }
 
     /// Takes the texts that wait for a server to the radio, while no server is there.
@@ -579,7 +668,7 @@ extension EngineCore {
 
     /// Runs the timers of the radio.
     func tickRadio(at time: Date) {
-        guard radio?.settings != nil else { return }
+        guard running, radio?.settings != nil else { return }
         // The timer of the port stands still while the app sleeps.
         radio?.port.pump()
         storedTexts = storedTexts.filter { time < $0.value.deadline }
@@ -852,22 +941,30 @@ extension EngineCore {
               announce.stampSatisfies(cost: Self.requiredAnnounceCost), announce.aspect == .lxmfDelivery,
               announce.destinationHash != ownDestination, let recipient = try? LXMFRecipient(announcePacket: packet) else { return }
         let destination = announce.destinationHash
-        radio?.router.learnPath(from: packet, announce: announce, on: Self.radioInterface, at: time)
-        emit(.heard(destination: destination, server: RadioModel.route, at: time))
+        let storedAt = storedRadioAnnounceTime(announce, packet: packet, at: time)
+        let known = peers.entry(for: destination)
+        let update = radio?.router.learnPath(from: packet, announce: announce, on: Self.radioInterface, at: time)
+        emit(.heard(destination: destination, server: RadioModel.route, at: storedAt ?? time))
+        if storedAt != nil, update?.changedPath == true || packet.context == AnnounceBuilder.pathResponseContext {
+            emit(.pathFound(destination: destination, at: time))
+        }
         let (remembered, updates) = receiver.remember(announce, at: time)
         if remembered { senderKeyArrived(destination) }
         // A copy of an announce that a server brought must not take that server's route away.
-        if peers.entry(for: destination)?.randomHash != announce.randomHash {
+        if known?.randomHash != announce.randomHash {
             let entry = PeerEntry(
                 announcement: PeerAnnouncement(
-                    destination: destination, displayName: announce.displayName, identityHash: announce.identityHash, heardAt: time,
+                    destination: destination, displayName: announce.displayName, identityHash: announce.identityHash, heardAt: storedAt ?? time,
                     hops: recipient.pathHops, rawPacket: packet.raw, publicStatus: announce.publicStatus
                 ),
                 recipient: LXMFRecipient(
                     destinationHash: destination, publicKey: recipient.publicKey, ratchet: recipient.ratchet, stampCost: recipient.stampCost,
-                    displayName: recipient.displayName, pathHops: 1, receivedFrom: destination
+                    // The servers keep the route they know.
+                    displayName: recipient.displayName, pathHops: known?.recipient.pathHops ?? 1,
+                    receivedFrom: known?.recipient.receivedFrom ?? destination
                 ),
-                randomHash: announce.randomHash, emittedAt: announce.emittedAt, learnedAt: time, heardOnConnection: 0,
+                randomHash: announce.randomHash, emittedAt: announce.emittedAt, learnedAt: time,
+                heardOnConnection: known?.heardOnConnection ?? 0,
                 linkCost: announce.destinationStamp?.linkCost
             )
             if peers.offer(entry) == .updated {
@@ -876,23 +973,58 @@ extension EngineCore {
             }
         }
         report(updates)
-        contactHeardByRadio(destination)
+        contactHeardByRadio(destination, isThere: storedAt == nil)
+    }
+
+    /// When the contact was heard, for an announce that does not show that it is there now; nil for a
+    /// fresh one. Only the time at which the contact made it counts, not when it arrives: a node passes on
+    /// what it kept. Call it before the announce is learned.
+    ///
+    /// The time is that of the contact's clock, which may be wrong. Its ordinary announces, which nodes
+    /// pass on at once, show by how much: the first one with a slow clock counts as old, the next ones are
+    /// measured against it. A time in the future only a wrong clock can write: an ordinary announce with it
+    /// is fresh, an answer to a path request may have waited, and is not. Each announce counts once,
+    /// however often it is repeated.
+    private func storedRadioAnnounceTime(_ announce: Announce, packet: Packet, at time: Date) -> Date? {
+        let destination = announce.destinationHash
+        let isAnswer = packet.context == AnnounceBuilder.pathResponseContext
+        let isCopy = radio?.router.path(to: destination, at: time)?.randomBlobs.contains(announce.randomHash) ?? false
+        var hearing = radio?.hearings[destination] ?? EngineRadio.Hearing()
+        let isRepeated = isCopy || hearing.freshest == announce.randomHash
+        var isFresh = false
+        let age = announce.emittedAt.map { time.timeIntervalSince($0) }
+        if let age, !isRepeated {
+            let limit = Self.radioFreshness
+            let lag = hearing.lag.flatMap { abs($0) > limit ? $0 : nil } ?? 0
+            // Measured with the clock as it was last time, or with a clock that is right, maybe again.
+            isFresh = abs(age - lag) <= limit || lag >= 0 && age <= limit && (!isAnswer || age >= -limit)
+            if !isAnswer { hearing.lag = age }
+            if isFresh { hearing.freshest = announce.randomHash }
+        }
+        if radio?.hearings[destination] == nil, let hearings = radio?.hearings, hearings.count >= Self.radioMemory {
+            radio?.hearings = [:]
+        }
+        radio?.hearings[destination] = hearing
+        guard !isFresh else { return nil }
+        let made = age.flatMap { $0 >= 0 ? announce.emittedAt : nil }
+        guard let known = peers.entry(for: destination)?.announcement.heardAt else { return made ?? time }
+        return max(known, made ?? .distantPast)
     }
 
     /// Sends the texts that waited for a contact: the first copy of those that waited for its key or
-    /// path, one more of those whose copies are used up.
-    private func contactHeardByRadio(_ destination: Data) {
+    /// path, and when the contact is there now, one more of those whose copies are used up.
+    private func contactHeardByRadio(_ destination: Data, isThere: Bool) {
         for id in outboundOrder where outbound[id]?.destination == destination {
-            if outbound[id]?.radioUse == .onceHeard { outbound[id]?.radioUse = .once }
+            if isThere, outbound[id]?.radioUse == .onceHeard { outbound[id]?.radioUse = .once }
             if outbound[id]?.radioUse == .text { recallUsedUpCopies(of: id) }
-            let wasUsedUp = radio?.renew(id) ?? false
+            let wasUsedUp = isThere && radio?.renew(id) == true
             guard let message = outbound[id] else { continue }
             switch message.phase {
             case .waitingForPath where isOnRadio(id): break
             case .waitingForPath where goesByRadio(message), .retryWait where canWrite && goesByRadio(message): break
             case .retryWait where !canWrite:
                 // One from before a restart does not wait any longer.
-                outbound[id]?.resumesOnRoute = false
+                if isThere { outbound[id]?.resumesOnRoute = false }
                 continue
             case .queued where wasUsedUp: break
             default: continue
@@ -902,7 +1034,7 @@ extension EngineCore {
         }
         for id in storedTexts.keys where storedTexts[id]?.destination == destination {
             recallUsedUpCopies(of: id)
-            _ = radio?.renew(id)
+            if isThere { _ = radio?.renew(id) }
         }
         sendBesideServers(at: now())
     }
@@ -966,9 +1098,17 @@ extension EngineCore {
         last.map { $0 > time || time.timeIntervalSince($0) >= interval } ?? true
     }
 
+    /// The latest emission time that only the radio carried, unless it is more than a day ahead: then the
+    /// clock was wrong at the time, and no announce of ours should follow it.
+    func latestRadioEmission(at time: Date) -> Date? {
+        guard let latest = (radio ?? earlierRadio)?.port.store.record.latestEmission,
+              latest.timeIntervalSince(time) <= 86_400 else { return nil }
+        return latest
+    }
+
     /// Whether the radio told a later emission time than our latest announce on the servers.
     var radioOutrunsAnnounce: Bool {
-        guard let latest = radio?.port.store.record.latestEmission else { return false }
+        guard let latest = latestRadioEmission(at: now()) else { return false }
         return latest > (latestAnnounceEmission ?? .distantPast)
     }
 

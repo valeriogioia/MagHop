@@ -17,6 +17,10 @@ final class FakeLine: RadioLine {
         var freeAt = Date.distantPast
         var error: RNodeSession.SendError?
         var continuation: AsyncStream<RadioConnection.Event>.Continuation?
+        /// Whether `stop()` was called.
+        var isStopped = false
+        /// Whether the connection ends only when the test says so, as over a slow network.
+        var closesLate = false
     }
 
     let state = OSAllocatedUnfairLock(initialState: State())
@@ -58,7 +62,13 @@ final class FakeLine: RadioLine {
         return try result.get()
     }
 
-    func stop() { say(.closed(nil)) }
+    func stop() {
+        let closesLate = state.withLock { state in
+            state.isStopped = true
+            return state.closesLate
+        }
+        if !closesLate { say(.closed(nil)) }
+    }
 }
 
 @Suite("Our radio as the engine uses it")
