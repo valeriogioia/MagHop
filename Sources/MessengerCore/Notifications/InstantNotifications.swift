@@ -11,7 +11,10 @@ import Observation
 /// The server hears about an address only once the notice was left with Continue, the switch is
 /// on and the system allows notifications. As soon as one of these ends, or the identity is
 /// deleted or replaced, the link is taken back: at once, or whenever the server can be reached,
-/// also after a restart. An answer that is not known yet (the permission or the identity right
+/// also after a restart. A link is sent again, with the same code, when iOS gave the app another
+/// token and every `confirmationLifetime`, so that one the server lost comes back. While all this
+/// allows a link, the engine also tells the server which of our messages need no alert. An answer
+/// that is not known yet (the permission or the identity right
 /// after the start) neither links nor removes anything.
 ///
 /// Without a service, `isAvailable` is false and stays so: the app shows no notice and no
@@ -42,14 +45,20 @@ public final class InstantNotifications {
     /// One request to the server.
     private enum Step: Equatable {
         case remove(InstantNotificationLink)
-        case link(Data)
+        case link(Data, NotificationDevice)
 
         /// The address the request is about.
         var address: Data {
             switch self {
             case .remove(let link): return link.address
-            case .link(let address): return address
+            case .link(let address, _): return address
             }
+        }
+
+        /// Whether it is a removal. The server counts links and removals apart.
+        var isRemoval: Bool {
+            if case .remove = self { return true }
+            return false
         }
     }
 
@@ -57,6 +66,8 @@ public final class InstantNotifications {
     /// doubles it. A connection that returns and a return to the app try again at once.
     nonisolated static let firstRetryDelay: TimeInterval = 30
     nonisolated static let longestRetryDelay: TimeInterval = 3600
+    /// How long a confirmation counts: seven days.
+    nonisolated static let confirmationLifetime: TimeInterval = 7 * 24 * 3600
 
     /// What is saved on this device.
     private var record = InstantNotificationRecord()
@@ -65,16 +76,29 @@ public final class InstantNotifications {
     public private(set) var permission: NotificationPermission?
     /// The addresses whose last request failed. They show as waiting until a request succeeds.
     private var troubled: Set<Data> = []
-
+    /// How Apple reaches this device; nil until iOS said so.
+    @ObservationIgnored private var device: NotificationDevice?
+    /// Asks iOS for the token (`useDevice` or `deviceUnavailable` answers).
+    @ObservationIgnored private var askForDevice: (@MainActor () -> Void)?
+    /// Whether iOS was asked in this run and did not fail since.
+    @ObservationIgnored private var hasAskedForDevice = false
+    /// The engine of the identity, which carries the requests.
+    @ObservationIgnored private weak var engine: (any NotifierRequesting)?
+    /// The engine that names messages without an alert, and the changes of that under way.
+    @ObservationIgnored private weak var silentEngine: (any NotifierRequesting)?
+    @ObservationIgnored private var silentChange: Task<Void, Never>?
     @ObservationIgnored private let service: (any InstantNotificationService)?
     @ObservationIgnored private let storage: InstantNotificationStorage
     @ObservationIgnored private let access: NotificationPermissionAccess
     @ObservationIgnored private let sleep: @Sendable (TimeInterval) async throws -> Void
+    @ObservationIgnored private let now: @Sendable () -> Date
     /// Whether the file was read. Until then nothing is sent, and the file is not replaced
     /// without another attempt to read it.
     @ObservationIgnored private var isLoaded = false
     /// The addresses to leave alone until the next reason to try again.
     @ObservationIgnored private var skipped: Set<Data> = []
+    /// Until when the server wants no more links (false) or removals (true).
+    @ObservationIgnored private var pauses: [Bool: Date] = [:]
     @ObservationIgnored private var worker: Task<Void, Never>?
     /// The request under way, with its task, which ends early when the request is not wanted
     /// anymore.
@@ -89,16 +113,19 @@ public final class InstantNotifications {
     ///   - storage: The file, which outlives the identity.
     ///   - permission: How to read the system's permission and ask for it.
     ///   - sleep: Waits before a retry.
+    ///   - now: The clock.
     public init(
         service: (any InstantNotificationService)?,
         storage: InstantNotificationStorage,
         permission: NotificationPermissionAccess,
-        sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+        sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.service = service
         self.storage = storage
         access = permission
         self.sleep = sleep
+        self.now = now
         loadIfNeeded()
     }
 
@@ -201,10 +228,41 @@ public final class InstantNotifications {
 
     /// The identity of this device was loaded, or took the place of another one. The links of
     /// every other address are removed; the new one gets its own.
-    public func useIdentity(_ address: Data) {
-        guard isAvailable, owner != .address(address) else { return }
+    ///
+    /// - Parameters:
+    ///   - address: The address of the identity.
+    ///   - engine: Its engine; nil while there is none yet.
+    public func useIdentity(_ address: Data, engine: (any NotifierRequesting)? = nil) {
+        guard isAvailable, owner != .address(address) || self.engine !== engine else { return }
         owner = .address(address)
+        self.engine = engine
         reconcile()
+    }
+
+    /// Sets how iOS is asked for the token of the app. That happens once in every run, since iOS can
+    /// give another one, but never before everything else a link needs is there; and again after
+    /// it failed.
+    public func requestDevice(with ask: @escaping @MainActor () -> Void) {
+        guard isAvailable else { return }
+        askForDevice = ask
+        reconcile()
+    }
+
+    /// iOS gave the app its token.
+    public func useDevice(_ device: NotificationDevice) {
+        guard isAvailable, self.device != device else { return }
+        self.device = device
+        reconcile()
+    }
+
+    /// iOS could not give the app a token now, as without a network. It is asked again with the
+    /// next reason to try, or after a while. A token from earlier in this run stays in use.
+    public func deviceUnavailable() {
+        guard isAvailable else { return }
+        hasAskedForDevice = false
+        guard device == nil, let address = wantedAddress else { return }
+        troubled.insert(address)
+        if worker == nil, retry == nil { planRetry() }
     }
 
     /// There is no identity: it was deleted, or there was never one. Its link is removed, and
@@ -212,6 +270,7 @@ public final class InstantNotifications {
     public func useNoIdentity() {
         guard isAvailable, owner != .none else { return }
         owner = .none
+        engine = nil
         if record.isNoticeCompleted {
             change { $0.isNoticeCompleted = false }
         }
@@ -243,14 +302,30 @@ public final class InstantNotifications {
         record.entries.first { $0.link.address == address }
     }
 
-    /// The next request, removals first; nil when the server knows all it should.
+    /// Whether the server has to hear about a link: it never confirmed it, or for another token, or
+    /// too long ago. A confirmation in the future comes from a wrong clock.
+    private func needsConfirmation(_ entry: InstantNotificationRecord.Entry?, for device: NotificationDevice) -> Bool {
+        guard let entry, entry.isConfirmed, entry.device == device.fingerprint, let confirmedAt = entry.confirmedAt else { return true }
+        return !(0 ..< Self.confirmationLifetime).contains(now().timeIntervalSince(confirmedAt))
+    }
+
+    /// The next request, removals first; nil when the server knows all it should, or wants to be
+    /// left alone now.
     private func nextStep() -> Step? {
+        let step = missingStep()
+        guard let step, let until = pauses[step.isRemoval] else { return step }
+        return now() < until ? nil : step
+    }
+
+    /// What the server should hear, whether it wants to or not.
+    private func missingStep() -> Step? {
         guard isAvailable, isLoaded else { return nil }
         if let entry = record.entries.first(where: { !skipped.contains($0.link.address) && isObsolete($0.link) }) {
             return .remove(entry.link)
         }
-        guard let address = wantedAddress, !skipped.contains(address), entry(of: address)?.isConfirmed != true else { return nil }
-        return .link(address)
+        guard let device, let address = wantedAddress, !skipped.contains(address),
+              needsConfirmation(entry(of: address), for: device) else { return nil }
+        return .link(address, device)
     }
 
     /// Starts what is missing now, also what failed before, and ends a request that is not
@@ -263,20 +338,44 @@ public final class InstantNotifications {
         if let current, !isWanted(current.step) {
             current.task.cancel()
         }
-        guard worker == nil, nextStep() != nil else { return }
+        updateSilentMessages()
+        if wantedAddress != nil, !hasAskedForDevice, let askForDevice {
+            hasAskedForDevice = true
+            askForDevice()
+        }
+        guard worker == nil else { return }
+        guard nextStep() != nil else {
+            if missingStep() != nil { planRetry() }
+            return
+        }
         worker = Task { [weak self] in await self?.work() }
+    }
+
+    /// Lets the engine name our messages without an alert exactly while a link is wanted: with the
+    /// switch off, or before Continue, the server hears nothing about them.
+    private func updateSilentMessages() {
+        let wanted = wantedAddress == nil ? nil : engine
+        guard let service, wanted !== silentEngine else { return }
+        let previous = silentEngine
+        silentEngine = wanted
+        silentChange = Task { [silentChange] in
+            await silentChange?.value
+            if let previous { await service.setSilentMessages(false, through: previous) }
+            if let wanted { await service.setSilentMessages(true, through: wanted) }
+        }
     }
 
     /// Waits until no request is under way, for tests.
     func settled() async {
         while let worker { await worker.value }
+        await silentChange?.value
     }
 
     /// Whether a request still leads to the state that is asked for now.
     private func isWanted(_ step: Step) -> Bool {
         switch step {
         case .remove(let link): return isObsolete(link)
-        case .link(let address): return wantedAddress == address
+        case .link(let address, let device): return wantedAddress == address && self.device == device
         }
     }
 
@@ -291,12 +390,20 @@ public final class InstantNotifications {
             } catch {
                 // A request that was ended because the wish changed is not a failure.
                 guard isWanted(step) else { continue }
-                troubled.insert(step.address)
                 skipped.insert(step.address)
+                switch error as? InstantNotificationError {
+                case .notReady:
+                    continue
+                case .tryLater(let seconds):
+                    pauses[step.isRemoval] = now().addingTimeInterval(seconds)
+                default:
+                    break
+                }
+                troubled.insert(step.address)
             }
         }
         worker = nil
-        if !skipped.isEmpty { planRetry() }
+        if !skipped.isEmpty || missingStep() != nil { planRetry() }
     }
 
     /// Sends a request and saves what the server knows then. What it may know is saved before.
@@ -307,32 +414,39 @@ public final class InstantNotifications {
         case .remove(let removed):
             link = removed
             try save { $0.setConfirmed(false, for: link.address) }
-        case .link(let address):
+        case .link(let address, let device):
             link = entry(of: address)?.link ?? InstantNotificationLink(address: address)
-            try save { $0.insert(link) }
+            try save {
+                $0.insert(link)
+                // Alerts for another token do not come here. A confirmation that is only old holds.
+                if $0.entries.first(where: { $0.link == link })?.device != device.fingerprint {
+                    $0.setConfirmed(false, for: address)
+                }
+            }
         }
+        let engine = engine
         let request = Task {
-            if case .remove = step {
-                try await service.removeLink(link)
-            } else {
-                try await service.link(link)
+            switch step {
+            case .remove: try await service.removeLink(link, through: engine)
+            case .link(_, let device): try await service.link(link, to: device, through: engine)
             }
         }
         current = (step, request)
         defer { current = nil }
         try await request.value
         change {
-            if case .remove = step {
-                $0.entries.removeAll { $0.link == link }
-            } else {
-                $0.setConfirmed(true, for: link.address)
+            switch step {
+            case .remove: $0.entries.removeAll { $0.link == link }
+            case .link(let address, let device): $0.confirm(address, for: device, at: now())
             }
         }
     }
 
-    /// Tries the failed requests again after a while, quietly.
+    /// Tries the failed requests again after a while, quietly, and not before the server wants to
+    /// hear from us.
     private func planRetry() {
-        let delay = retryDelay
+        let pause = pauses.values.map { $0.timeIntervalSince(now()) }.max() ?? 0
+        let delay = max(retryDelay, pause)
         retryDelay = min(retryDelay * 2, Self.longestRetryDelay)
         retry = Task { [weak self, sleep] in
             guard (try? await sleep(delay)) != nil, !Task.isCancelled else { return }
@@ -387,5 +501,13 @@ private extension InstantNotificationRecord {
     mutating func setConfirmed(_ isConfirmed: Bool, for address: Data) {
         guard let index = entries.firstIndex(where: { $0.link.address == address }) else { return }
         entries[index].isConfirmed = isConfirmed
+    }
+
+    /// Notes that the server confirmed the link of an address for a device.
+    mutating func confirm(_ address: Data, for device: NotificationDevice, at date: Date) {
+        guard let index = entries.firstIndex(where: { $0.link.address == address }) else { return }
+        entries[index].isConfirmed = true
+        entries[index].confirmedAt = date
+        entries[index].device = device.fingerprint
     }
 }

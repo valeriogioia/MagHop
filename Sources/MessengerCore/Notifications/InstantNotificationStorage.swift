@@ -12,6 +12,10 @@ struct InstantNotificationRecord: Codable, Equatable, Sendable {
         let link: InstantNotificationLink
         /// Whether the server confirmed the link and no removal was requested since.
         var isConfirmed: Bool
+        /// When the server last confirmed it. Nil without a confirmation.
+        var confirmedAt: Date?
+        /// The device it was confirmed for (`NotificationDevice.fingerprint`).
+        var device: Data?
     }
 
     /// The switch, on until somebody turns it off.

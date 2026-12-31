@@ -43,7 +43,11 @@ struct InstantNotificationsTests {
         let root: TemporaryDirectory
         let service: DemoInstantNotificationService
         let permission: Permission
+        let clock = ManualClock()
         var state: InstantNotifications
+
+        /// The token iOS gave the app.
+        static let token = NotificationDevice(token: Data(repeating: 0x22, count: 32), environment: .sandbox)
 
         /// A new device, or one with a saved record.
         init(
@@ -54,7 +58,7 @@ struct InstantNotificationsTests {
             service = DemoInstantNotificationService(isOnline: isOnline)
             self.permission = Permission(permission, answer: answer)
             if let record { try InstantNotificationStorage(directory: root.url).save(record) }
-            state = Self.start(root: root, service: hasService ? service : nil, permission: self.permission)
+            state = Self.start(root: root, service: hasService ? service : nil, permission: self.permission, clock: clock)
         }
 
         /// The file.
@@ -62,21 +66,24 @@ struct InstantNotificationsTests {
 
         /// Starts the app again: only the file, the server and the system remember anything.
         func restart() {
-            state = Self.start(root: root, service: service, permission: permission)
+            state = Self.start(root: root, service: service, permission: permission, clock: clock)
         }
 
-        /// The state of one start, whose retries wait forever.
+        /// The state of one start, whose retries wait forever and which has its token.
         private static func start(
-            root: TemporaryDirectory, service: DemoInstantNotificationService?, permission: Permission
+            root: TemporaryDirectory, service: DemoInstantNotificationService?, permission: Permission, clock: ManualClock
         ) -> InstantNotifications {
-            InstantNotifications(
+            let state = InstantNotifications(
                 service: service,
                 storage: InstantNotificationStorage(directory: root.url),
                 permission: NotificationPermissionAccess(
                     current: { await permission.value }, ask: { await permission.ask() }
                 ),
-                sleep: { _ in try await Task.sleep(for: .seconds(3600)) }
+                sleep: { _ in try await Task.sleep(for: .seconds(3600)) },
+                now: { clock.now() }
             )
+            state.useDevice(token)
+            return state
         }
 
         /// Lets every request that can be sent now be sent and answered.
@@ -237,6 +244,7 @@ struct InstantNotificationsTests {
                 if await delays.note(delay) == 3 { await service.setOnline(true) }
             }
         )
+        state.useDevice(Device.token)
         state.useIdentity(first)
         await state.refresh()
         try await waitUntil { state.registration == .active }
@@ -333,7 +341,7 @@ struct InstantNotificationsTests {
         var record = completed(isEnabled: staysOn, linked: [first])
         record.entries[0].isConfirmed = false
         let device = try Device(permission: .allowed, record: record)
-        try await device.service.link(record.entries[0].link)
+        try await device.service.link(record.entries[0].link, to: Device.token, through: nil)
         await device.open(first)
         #expect(await device.service.links[first] == (staysOn ? record.entries[0].link : nil))
         #expect(await device.service.requests.last == (staysOn ? .link(first) : .remove(first)))
@@ -365,7 +373,7 @@ struct InstantNotificationsTests {
     func unknownPermission(permission: NotificationPermission?) async throws {
         let record = completed(linked: [first])
         let device = try Device(permission: permission, record: record)
-        try await device.service.link(record.entries[0].link)
+        try await device.service.link(record.entries[0].link, to: Device.token, through: nil)
         await device.open(first)
         #expect(await device.service.requests == [.link(first)])
         #expect(device.state.isIdentityLinked)

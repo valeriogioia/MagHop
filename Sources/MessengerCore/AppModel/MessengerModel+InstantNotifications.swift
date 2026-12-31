@@ -7,11 +7,11 @@ import Foundation
 extension MessengerModel {
     /// Connects Instant notifications to this model: the address of its identity is the one to
     /// link, a connection that returns tries again what failed, and an identity that was
-    /// deleted or replaced loses its link.
+    /// deleted or replaced loses its link. The engine carries the requests to the server.
     public func enableInstantNotifications(_ instantNotifications: InstantNotifications) {
         guard identityDeletion.isIdentityActive else { return }
         self.instantNotifications = instantNotifications
-        instantNotifications.useIdentity(ownDestination)
+        instantNotifications.useIdentity(ownDestination, engine: engine as? any NotifierRequesting)
     }
 
     /// Whether MagHop's server is in the server list, also turned off. It is known by its
