@@ -60,11 +60,9 @@ struct StatusPrivacyRow: View {
 /// fold. A fold keeps the draft and saves nothing.
 struct PersonalStatusEditor: View {
     let model: MessengerModel
-    /// Closes the editor, after Save or Cancel.
-    let close: () -> Void
-
     /// The draft: text and audience, applied only by Save.
-    @ViewState private var draft: PersonalStatusDraft
+    @Bindable var editing: PersonalStatusEditing
+
     /// Whether Status privacy is open.
     @ViewState private var choosesAudience = false
     /// Whether the text field has the keyboard.
@@ -75,17 +73,15 @@ struct PersonalStatusEditor: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    /// Creates the editor on the saved status, or on `text` and Status privacy for screenshots.
-    init(model: MessengerModel, text: String? = nil, choosesAudience: Bool = false, close: @escaping () -> Void) {
+    /// Creates the editor of an open draft.
+    init(model: MessengerModel, editing: PersonalStatusEditing) {
         self.model = model
-        self.close = close
-        var draft = model.makeStatusDraft()
-        if let text {
-            draft.text = text
-        }
-        _draft = ViewState(initialValue: draft)
-        _choosesAudience = ViewState(initialValue: choosesAudience)
+        self.editing = editing
+        _choosesAudience = ViewState(initialValue: editing.startsAtAudience)
     }
+
+    /// The draft as it is now.
+    private var draft: PersonalStatusDraft { editing.draft }
 
     /// Whether the choices of Status privacy stand beside the draft.
     private var showsChoicesBeside: Bool {
@@ -102,7 +98,7 @@ struct PersonalStatusEditor: View {
                 form
                 if showsChoicesBeside {
                     // Each column keeps its inset, so neither text nor choices meet the fold.
-                    StatusPrivacyView(audience: draft.audience, isBesideDraft: true) { draft.audience = $0 }
+                    StatusPrivacyView(audience: draft.audience, isBesideDraft: true) { editing.draft.audience = $0 }
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
@@ -113,7 +109,7 @@ struct PersonalStatusEditor: View {
             .magHopNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: close)
+                    Button("Cancel", action: editing.close)
                         .foregroundStyle(MagHopThemedStyle.accent)
                 }
                 if isDuo {
@@ -126,7 +122,7 @@ struct PersonalStatusEditor: View {
             }
             .navigationDestination(isPresented: $choosesAudience) {
                 StatusPrivacyView(audience: draft.audience) { choice in
-                    draft.audience = choice
+                    editing.draft.audience = choice
                     choosesAudience = false
                 }
                 .standsAboveFold()
@@ -134,6 +130,9 @@ struct PersonalStatusEditor: View {
         }
         // A swipe never drops a changed draft.
         .interactiveDismissDisabled(draft.hasChanges)
+        .onChange(of: choosesAudience) { _, isOpen in
+            if !isOpen { editing.startsAtAudience = false }
+        }
         .onChange(of: draft.measure.fits) { fitted, fits in
             // Announce the crossing once; the correction stays readable on demand.
             if fitted, !fits, let announcement = draft.measure.limitAnnouncement {
@@ -181,7 +180,7 @@ struct PersonalStatusEditor: View {
                 StatusSuggestionFlow(spacing: 8) {
                     ForEach(MessengerModel.statusSuggestions, id: \.self) { suggestion in
                         StatusSuggestionChip(title: suggestion, isSelected: draft.text == suggestion) {
-                            draft.applySuggestion(suggestion)
+                            editing.draft.applySuggestion(suggestion)
                         }
                     }
                 }
@@ -244,7 +243,7 @@ struct PersonalStatusEditor: View {
     private var input: some View {
         let measure = draft.measure
         return VStack(alignment: .leading, spacing: 10) {
-            TextField("Personal status", text: $draft.text, prompt: Text("What’s on your mind?"), axis: .vertical)
+            TextField("Personal status", text: $editing.draft.text, prompt: Text("What’s on your mind?"), axis: .vertical)
                 .font(.title3)
                 .lineLimit(2...8)
                 .focused($isTyping)
@@ -259,7 +258,7 @@ struct PersonalStatusEditor: View {
                 }
                 Spacer(minLength: 0)
                 Button("Clear") {
-                    draft.clear()
+                    editing.draft.clear()
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(MagHopThemedStyle.accent)
@@ -291,7 +290,7 @@ struct PersonalStatusEditor: View {
     /// Commits the text and the audience together, then closes.
     private func save() {
         if model.saveStatusDraft(draft) {
-            close()
+            editing.close()
         }
     }
 }
@@ -307,24 +306,53 @@ enum PersonalStatusPage: Identifiable {
     var id: Self { self }
 }
 
+/// The Personal status editor while it is open, with its draft. It lives outside the profile, which is
+/// built again when an iPad window changes between its layouts, so the editor comes back with what was
+/// changed in it.
+@MainActor
+@Observable
+final class PersonalStatusEditing {
+    /// The page at which the editor was opened; nil while it is closed.
+    var page: PersonalStatusPage?
+    /// Whether the editor shows Status privacy first: until a choice was made there.
+    var startsAtAudience = false
+    /// The text and the audience, applied only by Save.
+    var draft = PersonalStatusDraft(OwnPersonalStatus())
+
+    /// Opens the editor on the saved status of `model`, or on `text` for screenshots.
+    func open(_ page: PersonalStatusPage, model: MessengerModel, text: String? = nil) {
+        draft = model.makeStatusDraft()
+        if let text {
+            draft.text = text
+        }
+        startsAtAudience = page == .audience
+        self.page = page
+    }
+
+    /// Closes the editor, after Save or Cancel, or when the profile was left.
+    func close() {
+        page = nil
+    }
+}
+
 #if os(iOS)
 extension View {
     /// Presents the Personal status editor: over the whole display on iPhone, where it splits at the
     /// fold of a Duo by itself (`DuoFoldingPage`), and as a sheet on iPad, where the panes of Settings
     /// show a `PersonalStatusPanel` and a narrow window the editor of iPhone.
     func personalStatusEditor(
-        _ page: Binding<PersonalStatusPage?>, @ViewBuilder editor: @escaping (PersonalStatusPage) -> some View
+        _ page: Binding<PersonalStatusPage?>, @ViewBuilder editor: @escaping () -> some View
     ) -> some View {
         /// The page in the presentation of iPhone, or in the one of iPad.
         func presented(onPhone: Bool) -> Binding<PersonalStatusPage?> {
             Binding(get: { MagHopDevice.isPhone == onPhone ? page.wrappedValue : nil }, set: { page.wrappedValue = $0 })
         }
-        return fullScreenCover(item: presented(onPhone: true)) {
-            editor($0)
+        return fullScreenCover(item: presented(onPhone: true)) { _ in
+            editor()
                 .measuresDuoFold()
                 .modifier(TestedDuoPoseFrame())
         }
-        .sheet(item: presented(onPhone: false), content: editor)
+        .sheet(item: presented(onPhone: false)) { _ in editor() }
     }
 }
 #endif
@@ -339,31 +367,23 @@ extension View {
 /// closes the panel. Return saves, Esc cancels. On iPad the text follows the text size.
 struct PersonalStatusPanel: View {
     let model: MessengerModel
-    /// Closes the editor, after Save or Cancel.
-    let close: () -> Void
-
     /// The draft: the text and the audience, applied only by Save.
-    @ViewState private var draft: PersonalStatusDraft
+    @Bindable var editing: PersonalStatusEditing
+
     /// The choice in Status privacy while that is open.
     @ViewState private var choice: StatusAudience?
-    /// Whether Cancel in Status privacy closes the panel: it came straight from the profile.
-    @ViewState private var isFromProfile: Bool
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// Creates the editor on the saved status, or on `text` for screenshots; `choosesAudience` opens
-    /// Status privacy first.
-    init(model: MessengerModel, text: String? = nil, choosesAudience: Bool = false, close: @escaping () -> Void) {
+    /// Creates the editor of an open draft.
+    init(model: MessengerModel, editing: PersonalStatusEditing) {
         self.model = model
-        self.close = close
-        var draft = model.makeStatusDraft()
-        if let text {
-            draft.text = text
-        }
-        _draft = ViewState(initialValue: draft)
-        _choice = ViewState(initialValue: choosesAudience ? draft.audience : nil)
-        _isFromProfile = ViewState(initialValue: choosesAudience)
+        self.editing = editing
+        _choice = ViewState(initialValue: editing.startsAtAudience ? editing.draft.audience : nil)
     }
+
+    /// The draft as it is now.
+    private var draft: PersonalStatusDraft { editing.draft }
 
     /// The editor or Status privacy.
     var body: some View {
@@ -382,7 +402,7 @@ struct PersonalStatusPanel: View {
     private var editor: some View {
         let measure = draft.measure
         return MacSettingsPanel(title: "Personal status") {
-            TextField("Personal status", text: $draft.text, prompt: Text("What’s on your mind?"), axis: .vertical)
+            TextField("Personal status", text: $editing.draft.text, prompt: Text("What’s on your mind?"), axis: .vertical)
                 .lineLimit(2...4)
                 .macSettingsPanelTextField(isInvalid: !measure.fits)
                 .focused($focused)
@@ -408,7 +428,7 @@ struct PersonalStatusPanel: View {
             StatusSuggestionFlow(spacing: MagHopDevice.isMac ? 5 : 6) {
                 ForEach(MessengerModel.statusSuggestions, id: \.self) { suggestion in
                     Button(suggestion) {
-                        draft.applySuggestion(suggestion)
+                        editing.draft.applySuggestion(suggestion)
                         returnToText()
                     }
                     .buttonStyle(.macPanel(.chip))
@@ -418,14 +438,14 @@ struct PersonalStatusPanel: View {
             .padding(.top, 14)
         } accessory: {
             Button("Clear") {
-                draft.clear()
+                editing.draft.clear()
                 returnToText()
             }
             .buttonStyle(.macPanel(.link))
             .disabled(draft.text.isEmpty)
             .accessibilityHint("Empties the draft")
         } actions: {
-            Button("Cancel", action: close)
+            Button("Cancel", action: editing.close)
                 .buttonStyle(.macPanel(.plain))
                 .keyboardShortcut(.cancelAction)
             Button("Save", action: save)
@@ -509,13 +529,14 @@ struct PersonalStatusPanel: View {
             MacSettingsPanelNote(text: StatusAudience.encryptionNote)
         } actions: {
             Button("Cancel") {
-                if isFromProfile { close() } else { choice = nil }
+                // Straight from the profile, it closes the panel.
+                if editing.startsAtAudience { editing.close() } else { choice = nil }
             }
             .buttonStyle(.macPanel(.plain))
             .keyboardShortcut(.cancelAction)
             Button("Done") {
-                draft.audience = selected
-                isFromProfile = false
+                editing.draft.audience = selected
+                editing.startsAtAudience = false
                 choice = nil
             }
             .buttonStyle(.macPanel(.main))
@@ -528,7 +549,7 @@ struct PersonalStatusPanel: View {
     private func save() {
         guard draft.canSave else { return }
         if model.saveStatusDraft(draft) {
-            close()
+            editing.close()
         }
     }
 }

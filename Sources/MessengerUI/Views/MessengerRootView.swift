@@ -406,6 +406,8 @@ struct HomeView: View {
     @ViewState private var path: [MainRoute] = []
     /// What was changed in Get messages sooner, kept while the notice moves between displays.
     @ViewState private var noticeDraft = InstantNoticeDraft()
+    /// The Personal status editor of My profile, kept while the profile moves between the layouts of iPad.
+    @ViewState private var statusEditing = PersonalStatusEditing()
     /// Whether the setup is on screen; it stays until the user opens the chats.
     @ViewState private var isOnboarding: Bool
     /// The connection phase last announced to VoiceOver.
@@ -538,6 +540,8 @@ struct HomeView: View {
             .onChange(of: contacts.book?.selection) { settleContacts(from: path) }
             .onChange(of: path) { oldPath, newPath in
                 settleContacts(from: oldPath)
+                // A tapped notification leaves the profile with the editor open: it does not come back.
+                if !newPath.contains(.myProfile) { statusEditing.close() }
                 overlays.follow(newPath, isSplit: windowLayout?.isSplit == true)
                 if case .chat(let destination)? = newPath.last {
                     savedConversation = destination.hex
@@ -653,6 +657,13 @@ struct HomeView: View {
     /// Whether Get messages sooner is over the chats: the other sheets wait until Continue.
     private var isNoticeDue: Bool {
         model.instantNotifications?.isNoticeDue == true
+    }
+
+    /// Whether the single column, with the Personal status editor open over it, is being replaced by Chats
+    /// beside the conversation: the sheet of Settings waits for the next update, or it would take over
+    /// the sheet of the editor with its size. iPhone Duo keeps its sheet and the profile in it.
+    private var leavesStatusEditor: Bool {
+        !isOnDuo && statusEditing.page != nil && windowLayout == .stack
     }
 
     /// Whether the main screens are those of iPhone Duo, which keep their conversation built.
@@ -814,7 +825,9 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { usesSheets && !isNoticeDue && contactsSheet == nil && SplitRoutes(path: path).sheet != nil },
+            get: {
+                usesSheets && !isNoticeDue && contactsSheet == nil && SplitRoutes(path: path).sheet != nil && !leavesStatusEditor
+            },
             set: { if !$0, usesSheets, contactsSheet == nil { closeSheet() } }
         )) {
             sheetStack
@@ -1675,7 +1688,10 @@ struct HomeView: View {
         case .reportProblem:
             ReportProblemView()
         case .myProfile:
-            MyProfileView(model: model, open: { path.append($0) }, screenshot: ProfileScreenshot(rawValue: options.screen ?? ""))
+            MyProfileView(
+                model: model, open: { path.append($0) }, statusEditing: statusEditing,
+                screenshot: ProfileScreenshot(rawValue: options.screen ?? "")
+            )
         case .profilePhotoPrivacy:
             ProfilePhotoPrivacyView(model: model)
         case .appLock:

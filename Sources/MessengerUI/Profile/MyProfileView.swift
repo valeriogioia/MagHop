@@ -63,6 +63,8 @@ struct MyProfileView: View {
     @Bindable var model: MessengerModel
     /// Opens a route (Display name, My contact card).
     let open: (MainRoute) -> Void
+    /// The Personal status editor, which outlives this view when an iPad window changes its layout.
+    @Bindable var statusEditing: PersonalStatusEditing
     /// A state to show at once, for screenshots.
     var screenshot: ProfileScreenshot?
     #if DEBUG && os(macOS)
@@ -84,8 +86,9 @@ struct MyProfileView: View {
     @ViewState private var pickFailed = false
     /// Whether a picked photo is being prepared.
     @ViewState private var isPreparing = false
-    /// The page at which the Personal status editor is open.
-    @ViewState private var statusPage: PersonalStatusPage?
+    /// Whether this profile may present the open Personal status editor: at once after a tap, and in a
+    /// profile that was built again only when the sheet of Settings under it has its size.
+    @ViewState private var presentsStatus = false
     /// Whether the Mac Public name editor is open.
     @ViewState private var editsName = false
     /// The VoiceOver focus, returned to the photo action after a sheet, a cancel, or a removal.
@@ -148,7 +151,7 @@ struct MyProfileView: View {
                         .buttonStyle(.plain)
                         Divider().magHopGroupDividerInsets(leading: 56)
                         PersonalStatusOwnerRow(model: model) {
-                            statusPage = .text
+                            openStatus(.text)
                         }
                         Divider().magHopGroupDividerInsets(leading: 56)
                         Button {
@@ -166,7 +169,7 @@ struct MyProfileView: View {
                 section("Privacy") {
                     RowGroup {
                         if showsPanel {
-                            StatusPrivacyRow(model: model) { statusPage = .audience }
+                            StatusPrivacyRow(model: model) { openStatus(.audience) }
                             Divider().magHopGroupDividerInsets(leading: 56)
                         }
                         ProfilePhotoAudienceRow(model: model)
@@ -211,28 +214,24 @@ struct MyProfileView: View {
             cropView(session)
                 .standsAboveMeasuredFold()
         }
-        .personalStatusEditor($statusPage) { page in
+        .personalStatusEditor(statusPage) {
             if showsPanel {
-                PersonalStatusPanel(model: model, text: screenshotStatusText, choosesAudience: page == .audience) {
-                    statusPage = nil
-                }
-                .padPanelSheet()
+                PersonalStatusPanel(model: model, editing: statusEditing)
+                    .padPanelSheet()
             } else {
-                statusEditor(page)
+                PersonalStatusEditor(model: model, editing: statusEditing)
             }
         }
         #else
         .sheet(item: $cropping) { session in
             cropView(session)
         }
-        .sheet(item: $statusPage) { page in
+        .sheet(item: statusPage) { _ in
             if settingsPane {
                 // The Mac panel titled as on the board, not the iPhone editor.
-                PersonalStatusPanel(model: model, text: screenshotStatusText, choosesAudience: page == .audience) {
-                    statusPage = nil
-                }
+                PersonalStatusPanel(model: model, editing: statusEditing)
             } else {
-                statusEditor(page)
+                PersonalStatusEditor(model: model, editing: statusEditing)
             }
         }
         .sheet(isPresented: $editsName) {
@@ -241,6 +240,12 @@ struct MyProfileView: View {
         #endif
         .task {
             openScreenshot()
+        }
+        .task {
+            // Built again with the editor open: an iPad window went from one layout to another.
+            guard statusEditing.page != nil, !presentsStatus else { return }
+            try? await Task.sleep(for: .seconds(0.7))
+            if !Task.isCancelled { presentsStatus = true }
         }
     }
 
@@ -352,7 +357,7 @@ struct MyProfileView: View {
                 .accessibilityHint("Edit your public name")
                 Divider().magHopGroupDividerInsets(leading: 16)
                 Button {
-                    statusPage = .text
+                    openStatus(.text)
                 } label: {
                     CardRow(
                         systemImage: nil, title: "Personal status", showsChevron: true,
@@ -370,7 +375,7 @@ struct MyProfileView: View {
             RowGroup {
                 Button {
                     // Only the editor's Save shares the text with others.
-                    statusPage = .audience
+                    openStatus(.audience)
                 } label: {
                     CardRow(
                         systemImage: nil, title: "Status privacy", showsChevron: true,
@@ -492,11 +497,15 @@ struct MyProfileView: View {
         }
     }
 
-    /// The Personal status editor; Save and Cancel both close it.
-    private func statusEditor(_ page: PersonalStatusPage) -> some View {
-        PersonalStatusEditor(model: model, text: screenshotStatusText, choosesAudience: page == .audience) {
-            statusPage = nil
-        }
+    /// Opens the Personal status editor; Save and Cancel both close it.
+    private func openStatus(_ page: PersonalStatusPage) {
+        presentsStatus = true
+        statusEditing.open(page, model: model, text: screenshotStatusText)
+    }
+
+    /// The page of the Personal status editor for its presentation.
+    private var statusPage: Binding<PersonalStatusPage?> {
+        Binding(get: { presentsStatus ? statusEditing.page : nil }, set: { statusEditing.page = $0 })
     }
 
     /// The draft text the editor opens on in a screenshot run; nil opens the saved status.
@@ -557,9 +566,9 @@ struct MyProfileView: View {
         case .remove?:
             confirmsRemoval = true
         case .status?, .statusOver?, .statusClear?:
-            statusPage = .text
+            openStatus(.text)
         case .statusPrivacy?:
-            statusPage = .audience
+            openStatus(.audience)
         case .statusEveryone?, .statusContacts?, .statusChats?, .statusNobody?, .statusEmpty?, nil:
             break
         }

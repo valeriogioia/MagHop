@@ -21,6 +21,8 @@ struct MacRouteView: View {
     /// forward from Settings: Open chats at the root of Connection (audit 15).
     var closePresentation: () -> Void = {}
 
+    /// The Personal status editor of My profile.
+    @ViewState private var statusEditing = PersonalStatusEditing()
     /// Whether the stack is a pane of the Settings window, whose boards differ for some routes.
     @Environment(\.magHopSettingsPane) private var settingsPane
     /// Set in a sheet, whose Done already goes back to the chats.
@@ -150,9 +152,9 @@ struct MacRouteView: View {
             ReportProblemView()
         case .myProfile:
             #if DEBUG
-            MyProfileView(model: model, open: { path.append($0) }, screenshot: MyProfileView.macScreenshot)
+            MyProfileView(model: model, open: { path.append($0) }, statusEditing: statusEditing, screenshot: MyProfileView.macScreenshot)
             #else
-            MyProfileView(model: model, open: { path.append($0) }, screenshot: nil)
+            MyProfileView(model: model, open: { path.append($0) }, statusEditing: statusEditing, screenshot: nil)
             #endif
         case .profilePhotoPrivacy:
             ProfilePhotoPrivacyView(model: model)

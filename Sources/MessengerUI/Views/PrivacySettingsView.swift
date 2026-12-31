@@ -26,8 +26,8 @@ struct PrivacySettingsView: View {
     @AppStorage(DeviceBackupSettings.defaultsKey) private var backupsIncludeChats = false
 
     #if os(iOS)
-    /// The page at which the status editor is open.
-    @ViewState private var statusPage: PersonalStatusPage?
+    /// The Personal status editor, opened at Status privacy.
+    @ViewState private var statusEditing = PersonalStatusEditing()
     @Environment(\.isDuo) private var isDuo
     #endif
 
@@ -104,9 +104,9 @@ struct PrivacySettingsView: View {
                 #if os(iOS)
                 if isDuo {
                     // The board of iPhone Duo; the others have it in the profile alone.
-                    StatusPrivacyRow(model: model) { statusPage = .audience }
-                    .personalStatusEditor($statusPage) { page in
-                        PersonalStatusEditor(model: model, choosesAudience: page == .audience) { statusPage = nil }
+                    StatusPrivacyRow(model: model) { statusEditing.open(.audience, model: model) }
+                    .personalStatusEditor($statusEditing.page) {
+                        PersonalStatusEditor(model: model, editing: statusEditing)
                     }
                     Divider().magHopGroupDividerInsets(leading: 56)
                 }
