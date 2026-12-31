@@ -217,7 +217,7 @@ struct ReportFlowView: View {
         let message = model.reportableMessages(about: destination).first { $0.id == draft.highlightedMessageID }
         let canInclude = message?.canBeEvidence ?? true
         let helper = canInclude ? "Choose whether to include this message in your report."
-            : "This message can’t be included. You can still report \(name) and choose other messages."
+            : "This message can’t be included. You can still report \(ContactsModel.shared(for: model).name(for: destination) ?? "the sender") and choose other messages."
         let without = ScreenAction(title: "Continue without message") {
             if let id = draft.highlightedMessageID {
                 draft.selectedMessageIDs.remove(id)

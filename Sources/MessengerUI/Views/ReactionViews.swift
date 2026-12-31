@@ -225,6 +225,31 @@ struct MessageMenuFit: Equatable {
     }
 }
 
+/// Where the touch menu stands sideways: at the side of its bubble, which on iPad and on an open
+/// iPhone Duo is not the side of the window.
+enum MessageMenuSide {
+    /// The space between the menu and the edges of the window.
+    static let margin: CGFloat = 16
+
+    /// How far the menu moves from the margin at its side of the window, for `offset(x:)`: that one goes
+    /// from the leading side to the trailing side, so a menu at the trailing side needs a negative one.
+    ///
+    /// - Parameters:
+    ///   - bubble: The bubble; empty when it was not measured, which moves nothing.
+    ///   - window: The space of the menu, in the same coordinates.
+    ///   - width: The width of the menu, which stays in the window.
+    ///   - isTrailing: Whether the menu stands at the trailing side, as for a message of ours.
+    ///   - direction: The direction of the layout; the bubble and the window are measured from the left in both.
+    static func offset(
+        bubble: CGRect, window: CGRect, width: CGFloat, isTrailing: Bool, direction: LayoutDirection
+    ) -> CGFloat {
+        guard !bubble.isEmpty else { return 0 }
+        let distance = isTrailing == (direction == .leftToRight) ? window.maxX - bubble.maxX : bubble.minX - window.minX
+        let offset = max(0, min(distance, window.width - width - margin) - margin)
+        return isTrailing ? -offset : offset
+    }
+}
+
 /// The message menu (`mvp-reactions`, first and last screens; `mvp-message-actions` and
 /// `mvp-received-actions`): the conversation dimmed and softened, the quick bar above the lifted
 /// bubble, which stays where it was within the safe area, and the text actions below. A tap
@@ -241,6 +266,8 @@ struct MessageMenuOverlay: View {
 
     /// The height of the column, to keep it on screen.
     @ViewState private var columnHeight: CGFloat = 0
+    /// The width of the widest part, to keep it on screen.
+    @ViewState private var columnWidth: CGFloat = 0
     /// The height of the quick bar, so the preview lifts in place.
     @ViewState private var barHeight: CGFloat = 0
     /// The height of the lifted preview, so the actions scroll when they do not fit.
@@ -254,6 +281,7 @@ struct MessageMenuOverlay: View {
     /// The halves of a seated iPhone Duo; nil in every other pose and on every other device.
     @Environment(\.duoSeating) private var duoSeating
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.layoutDirection) private var layoutDirection
     @AccessibilityFocusState private var barFocused: Bool
 
     /// The dimmed background and the column; on the Mac, a context menu beside the bubble.
@@ -271,12 +299,16 @@ struct MessageMenuOverlay: View {
     /// The touch menu: the dimmed conversation, the quick bar, the lifted bubble and the actions.
     private var touchMenu: some View {
         GeometryReader { proxy in
-            let origin = proxy.frame(in: .global).origin
+            let window = proxy.frame(in: .global)
             let alignment: HorizontalAlignment = request.isOutgoing ? .trailing : .leading
-            let desired = request.frame.minY - origin.y - (barHeight > 0 ? barHeight + MessageMenuFit.gap : 0)
+            let desired = request.frame.minY - window.minY - (barHeight > 0 ? barHeight + MessageMenuFit.gap : 0)
             // Seated, the whole menu stays above the fold, also for the message below it.
             let height = min(proxy.size.height, duoSeating?.seats.above.maxY ?? .infinity)
             let maxY = max(8, height - columnHeight - 8)
+            let x = MessageMenuSide.offset(
+                bubble: request.frame, window: window, width: columnWidth,
+                isTrailing: request.isOutgoing, direction: layoutDirection
+            )
             let y = min(max(desired, 8), maxY)
             let fit = MessageMenuFit(height: height, bar: barHeight, preview: previewHeight, actions: menuHeight)
             // At accessibility sizes the menu takes the width inside the margins.
@@ -304,11 +336,13 @@ struct MessageMenuOverlay: View {
                     }
                     actions(width: largeWidth, scrollHeight: fit.scrollHeight)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
                 .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .top))
-                .padding(.horizontal, 16)
+                .padding(.horizontal, MessageMenuSide.margin)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { columnHeight = $0 }
                 .offset(y: y)
                 .scaleEffect(isShown || reduceMotion ? 1 : 0.96, anchor: request.isOutgoing ? .trailing : .leading)
+                .offset(x: x)
             }
         }
         .opacity(isShown ? 1 : 0)
