@@ -890,3 +890,16 @@ iOS wakes a closed app only through Apple. A small service, `maghop.notifier`, s
 The answer is `[status, seconds]`: 0 done, 1 wrong format, 2 not identified as the owner, 3 too many requests (again after `seconds`), 4 not possible now. Later elements are ignored. `NotifierRequest` and `NotifierAnswer` hold the format; tokens, codes and message ids stay out of their descriptions, and so out of the activity log.
 
 **Vectors.** `tools/gen_notifier_vectors.py` writes every request and answer with the MessagePack of RNS 1.6.2, the hashes of the paths, and the address of a service with a known key. `NotifierRequestTests` compares the Swift side with them.
+
+**What the app sends, and when.** Nothing before **Continue** in Get messages sooner, and nothing with the switch off, except the removal of a link that exists. `InstantNotifications` keeps what the server should know, `NotifierLinkService` asks for it, and the engine opens one link per request (`EngineCore+Notifier`), so that a link that shows our address never carries an anonymous request.
+
+- **Link:** again with the same code when iOS gives another token, and when the last confirmation is seven days old. Status 3 holds back links, and removals apart from them, for as long as the server says.
+- **Removal:** after Delete identity or Erase local data there is no engine, so an engine with an identity made for this one request connects to MagHop's server. It never announces itself. The removal stays in `instant-notifications.json` until the server confirms it, also through restarts.
+- **Silent messages:** a receipt, reaction, profile photo or status is named just before a relay gets it. Without an answer it leaves after five seconds. Whatever is not clearly one of these rings.
+- **One alert per message:** the server's alert goes when a check of MagHop's relay has brought everything, since each message then has its own notification. If Apple delivers the alert after that check, it stays until the next one.
+
+**Check with the real service.** `tools/local` of maghop-notifier runs it on this Mac with a stand-in for Apple. The engine takes only announces with the work of the public network (23.5), so the server, the relay and the service must run without the lower `destination_cost` of its test network. Then:
+
+  ```bash
+  MAGHOP_LOCAL_NOTIFIER=<file with its output> swift test --filter LocalNotifierTests
+  ```
