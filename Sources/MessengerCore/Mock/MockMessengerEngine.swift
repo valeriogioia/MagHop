@@ -396,6 +396,10 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         guard behavior == .demo else { return }
         if servers.isEmpty { emit(.connection(.disconnected)) }
         playServerStatuses(servers)
+        if !servers.isEmpty, scenario.firstFailure != nil {
+            // The first failure is over with the server that had it.
+            later(0.4) { engine in engine.emit(.connection(.connected)) }
+        }
     }
 
     /// Plays one status per server (demo behavior): the first connects with the combined

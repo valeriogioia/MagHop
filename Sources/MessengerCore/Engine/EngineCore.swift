@@ -125,6 +125,9 @@ actor EngineCore {
     /// The status of each server of the run.
     var statuses: [InterfaceID: ConnectionStatus] = [:]
     var backoffs: [InterfaceID: ReconnectBackoff] = [:]
+    /// The refusals for want of local network access of each server. A return to the app and a change of
+    /// the network give one attempt but keep the count, unlike the backoff.
+    var denialWaits: [InterfaceID: LocalNetworkDenialWait] = [:]
     /// Connections in a row that each server closed right after accepting them, without
     /// sending a byte (see `EngineConfiguration.refusedConnectionWindow`).
     var refusedConnections: [InterfaceID: Int] = [:]
@@ -573,6 +576,7 @@ actor EngineCore {
         // (foreground, background refresh) cannot reset a long wait to one second.
         let unchanged = Set(servers.filter { previous.contains($0) }.map(Self.interfaceID))
         backoffs = backoffs.filter { unchanged.contains($0.key) }
+        denialWaits = denialWaits.filter { unchanged.contains($0.key) }
         refusedConnections = refusedConnections.filter { unchanged.contains($0.key) }
         let ids = servers.map(Self.interfaceID)
         for interface in router.interfaces where !ids.contains(interface) {
@@ -693,6 +697,7 @@ actor EngineCore {
         announceWanted.remove(interface)
         closeReasons[interface] = nil
         backoffs[interface] = nil
+        denialWaits[interface] = nil
         refusedConnections[interface] = nil
         serverLostAt[interface] = nil
         settledLostServers.remove(interface)
@@ -1207,9 +1212,12 @@ actor EngineCore {
                 backoff.reset()
             }
             backoffs[id] = backoff
+            delay = denialWaits[id, default: LocalNetworkDenialWait()].delay(after: reason, scheduled: delay)
             setServerStatus(id, .waitingToReconnect(retryAt: now().addingTimeInterval(delay), reason: reason))
-            log(String(format: "Connection%@ ended (%@); reconnecting in %.1f s",
-                       servers.count > 1 ? " to \(endpoint.host):\(endpoint.port)" : "", reason, delay))
+            let ended = "Connection\(servers.count > 1 ? " to \(endpoint.host):\(endpoint.port)" : "") ended (\(reason))"
+            log(denialWaits[id]?.isHolding == true
+                ? "\(ended); waiting for local network access"
+                : ended + String(format: "; reconnecting in %.1f s", delay))
             try? await Task.sleep(for: .seconds(delay))
         }
     }

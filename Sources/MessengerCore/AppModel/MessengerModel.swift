@@ -787,6 +787,8 @@ public final class MessengerModel {
         for server in engineServers where connectionPhase(of: server.id) == .localNetworkDenied {
             await retryServer(server.id)
         }
+        // They have their one attempt: an overdue retry of theirs must not start everything again.
+        if case .waitingToReconnect(_, let reason) = connection, ConnectionPhase.isLocalNetworkDenial(reason) { return }
         switch connection {
         case .connected:
             // In Off no relay is checked.

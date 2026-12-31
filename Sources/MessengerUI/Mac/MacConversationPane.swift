@@ -253,6 +253,8 @@ struct MacSharedCollectionSheet: View {
 /// A sheet of the main window.
 enum MacSheet: String, Identifiable {
     case newChat, addContact, contacts, myCode, connection, activityLog, help, licenses, reportProblem
+    /// The problem of the only server, which Disconnected opens in place of Connection.
+    case connectionIssue
 
     /// The sheet itself.
     var id: Self { self }
@@ -264,7 +266,7 @@ enum MacSheet: String, Identifiable {
         case .addContact: .addContact
         case .contacts: .contacts
         case .myCode: .myCard
-        case .connection: .connection
+        case .connection, .connectionIssue: .connection
         case .activityLog: .activityLog
         case .help: .help
         case .licenses: .licenses
@@ -273,14 +275,14 @@ enum MacSheet: String, Identifiable {
     }
 
     /// Whether the sheet shows its screens on the Mac Settings grid, as their panes do.
-    var usesSettingsGrid: Bool { self == .connection || self == .activityLog }
+    var usesSettingsGrid: Bool { self == .connection || self == .connectionIssue || self == .activityLog }
 
     /// Whether a click outside closes the sheet: not where it would lose what the user typed.
     /// Contacts decides itself, since it also shows Add contact.
     var closesOnOutsideClick: Bool {
         switch self {
         case .addContact, .contacts, .reportProblem: false
-        case .newChat, .myCode, .help, .licenses, .connection, .activityLog: true
+        case .newChat, .myCode, .help, .licenses, .connection, .connectionIssue, .activityLog: true
         }
     }
 
@@ -291,6 +293,7 @@ enum MacSheet: String, Identifiable {
         case .newChat, .addContact, .contacts: 440
         case .myCode, .help, .licenses, .reportProblem: 520
         case .connection: 594
+        case .connectionIssue: SetupPanelMetrics.width
         case .activityLog: 812
         }
     }
@@ -302,7 +305,7 @@ enum MacSheet: String, Identifiable {
         // New chat scrolls its results in a 440 × 560 panel (UI review, 08–09).
         case .newChat: 560
         case .activityLog: 760
-        case .addContact, .contacts, .myCode, .connection, .help, .licenses, .reportProblem: nil
+        case .addContact, .contacts, .myCode, .connection, .connectionIssue, .help, .licenses, .reportProblem: nil
         }
     }
 }
@@ -374,10 +377,7 @@ struct MacSheetView: View {
     /// The first screen in a navigation stack, with Done.
     private var stack: some View {
         NavigationStack(path: $path) {
-            MacRouteView(
-                route: sheet.route, model: model, path: $path, identityStore: identityStore,
-                openConversation: openConversation, closePresentation: close
-            )
+            root
                 .macRouteDestinations(model: model, path: $path, identityStore: identityStore, openConversation: openConversation)
                 // One title: the screen's own heading, not a second one in the bar (audit 03).
                 .toolbar(removing: .title)
@@ -401,6 +401,29 @@ struct MacSheetView: View {
         .frame(width: Self.fittingWidth(sheet.width), height: stackHeight)
         .readsMacSheetWindow(sheetWindow)
         .magHopAppearance()
+    }
+
+    /// The first screen.
+    @ViewBuilder
+    private var root: some View {
+        if sheet == .connectionIssue {
+            ConnectionIssuePanel(
+                model: model, isFirstSetup: false,
+                editServer: { path.append(.server) }, chooseServer: { path.append(.chooseServer) }
+            )
+            .reportsMacSheetContent()
+            // Not while a form is open over it.
+            .onChange(of: path.isEmpty ? model.connectionPhase : nil, initial: true) { _, phase in
+                guard let phase, !ConnectionIssuePanel.isShown(issue: model.connectionIssue, phase: phase, wasShown: true) else { return }
+                // Solved: back to the chats. Anything else is told by Connection itself.
+                if model.overallPhase == .connected { close() } else { replace(.connection) }
+            }
+        } else {
+            MacRouteView(
+                route: sheet.route, model: model, path: $path, identityStore: identityStore,
+                openConversation: openConversation, closePresentation: close
+            )
+        }
     }
 
     /// The steady height of a list where the display allows it, else the content's height.

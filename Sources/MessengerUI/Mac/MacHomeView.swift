@@ -39,6 +39,8 @@ struct MacHomeView: View {
     /// The saved contact of a card, at whose details the Contacts sheet opens.
     @ViewState private var shownContact: Data?
     @ViewState private var chatsQuery = ""
+    /// The window of the first setup, whose close button ends it.
+    @ViewState private var setupWindow = MacSheetWindow()
     @ViewState private var announcedPhase: ConnectionPhase = .off
     @FocusState private var searchFocused: Bool
     @SceneStorage("reticulum.openConversation") private var savedConversation = ""
@@ -77,6 +79,13 @@ struct MacHomeView: View {
                         isOnboarding = false
                         selection = peer
                     }
+                }
+                .readsMacSheetWindow(setupWindow)
+                .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+                    // Closing the window does what Open chats does: the setup ends once a server is saved.
+                    guard let window = note.object as? NSWindow, window === setupWindow.window, !model.needsSetup else { return }
+                    isOnboarding = false
+                    state.isOnboarding = false
                 }
             } else {
                 GeometryReader { geometry in
@@ -478,7 +487,7 @@ struct MacHomeView: View {
         case .addContact: sheet = .addContact
         case .showMyCode: sheet = .myCode
         case .contacts: sheet = .contacts
-        case .connection: sheet = .connection
+        case .connection: sheet = model.connectionIssue == nil ? .connection : .connectionIssue
         case .activityLog: sheet = .activityLog
         case .help: sheet = .help
         case .licenses: sheet = .licenses

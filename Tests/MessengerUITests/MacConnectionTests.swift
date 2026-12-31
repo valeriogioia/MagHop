@@ -282,7 +282,7 @@ private struct MacConnectionStack: View {
     /// The stack.
     var body: some View {
         NavigationStack(path: $stack.path) {
-            ConnectionOverviewView(model: model, openChats: {}, editServer: {})
+            ConnectionOverviewView(model: model, openChats: {}, editServer: {}, chooseServer: {})
                 .macRouteDestinations(model: model, path: $stack.path)
         }
         .environment(\.magHopSettingsPane, true)
