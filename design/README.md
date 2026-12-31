@@ -1,6 +1,6 @@
 # MagHop design
 
-[Sending attachments over radio · MH-012](radio-send/index.html?screen=draft) shows the estimated radio time beside the attachment size on all four devices. Try [30 seconds](radio-send/index.html?screen=quick), [a longer transfer](radio-send/index.html?screen=warning), [no saved TCP server](radio-send/index.html?screen=radio-only) or [an unavailable estimate](radio-send/index.html?screen=unknown).
+[Sending attachments over radio · MH-012](radio-send/index.html?screen=draft) shows the estimated radio time beside the attachment size on all four devices. Try [30 seconds](radio-send/index.html?screen=quick), [a longer transfer](radio-send/index.html?screen=warning), [an unavailable estimate](radio-send/index.html?screen=unknown) or [Review after Send](radio-send/README.md#review-after-send). The [no saved TCP server](radio-send/index.html?screen=radio-only) case is a future example.
 [Radio transfer notes and boards](radio-send/README.md) cover the decision on Send, route checks and 24-hour retry window for the update after 1.0.0.
 
 [Add a radio · MH-012](radio/index.html?screen=choose) covers Bluetooth LE and Wi-Fi in Connection on iPhone, iPad, Mac and iPhone Duo. Try [manual settings](radio/index.html?screen=setup), [review](radio/index.html?screen=review) and [removal](radio/index.html?screen=remove).
@@ -635,9 +635,13 @@ See the [component changes, English copy and VoiceOver handoff](Video-0.3.0.md).
 
 ### Attachments
 
-**Local radio after 1.0.0.** For photos, videos and files leaving via the device’s RNode, show the estimated transmission time next to the prepared size. On Send, confirm only if the upper estimate exceeds 30 seconds or the duration is uncertain. Offer **Wait for server** only when a TCP server is configured. Keep TCP transfers unchanged. See [radio transfer decisions](radio-send/README.md#before-transmission).
+**Local radio after 1.0.0.** For photos, videos and files leaving via the device’s RNode, show the estimated transmission time next to the prepared size. Use [Radio time unavailable](radio-send/index.html?screen=unknown) until measurements support a reliable range. Ask on Send if the upper bound exceeds 30 seconds or the time is unknown. Offer **Wait for server** only with a saved TCP server. Keep TCP transfers unchanged. See [radio transfer decisions](radio-send/README.md#before-transmission).
 
-**File too large for radio after 1.1.0.** Before the 30-second check, use the engine’s result for this prepared message and route. If a required pause would outlast the receiver’s timeout, show [**File too large for radio**](radio-send/README.md#file-too-large-for-radio). Omit **Send by radio**. With a [saved but unavailable server](radio-send/index.html?screen=too-large), explain why first. Only **Wait for server** starts a server-only wait of up to 24 hours. **Cancel** keeps the draft. With [no saved server](radio-send/index.html?screen=too-large-radio-only), **Back to draft** preserves the files and caption. A temporary airtime limit alone does not establish that the file is too large. Never hard-code a size threshold.
+**File too large for radio after 1.1.0.** Check feasibility first. If a required pause would outlast the receiver’s timeout, show [**File too large for radio**](radio-send/index.html?screen=too-large). Omit **Send by radio**. Only **Wait for server** starts a server-only wait. **Cancel** keeps the draft. The [no saved server example](radio-send/index.html?screen=too-large-radio-only) is for a future release. A temporary airtime limit alone does not establish that the file is too large. Never hard-code a size threshold.
+
+**Review after Send.** Show [**Send by radio?**](radio-send/index.html?screen=review) or [**Too large for radio**](radio-send/index.html?screen=review-too-large) beside **Review** below the message. Keep the original deadline. **Decide later** closes the sheet without granting radio access or restricting the route. Test a returning server while the sheet is open. The original TCP send should continue once. With an explicit server-only choice, a later drop must resume waiting without a prompt. See [Review after Send](radio-send/README.md#review-after-send).
+
+**Radio sheet contrast.** Use a MagHop decision sheet on touch devices and a native sheet on Mac. Keep the global alert tint. The [filled action](radio-send/README.md#devices-and-access) uses dark text on lime in Pop Dark (16.55:1) and on light blue in Glass Dark (8.27:1).
 
 For 0.3.0 extend the existing preview, transfer, player and Message info components as shown in [Chat videos](Video-0.3.0.md). The new message budget below takes precedence over the earlier 1 MB examples.
 
