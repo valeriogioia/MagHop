@@ -68,6 +68,11 @@ struct RadioBand: Equatable, Sendable {
         bands(for: settings).compactMap(\.power).min()
     }
 
+    /// Whether a channel reaches into a part for alarms.
+    static func touchesAlarms(_ settings: RNodeSettings) -> Bool {
+        bands(for: settings).contains { $0.dutyCycle == nil }
+    }
+
     /// The bands that a channel reaches into.
     private static func bands(for settings: RNodeSettings) -> [RadioBand] {
         let center = Int64(settings.frequency) * 2
