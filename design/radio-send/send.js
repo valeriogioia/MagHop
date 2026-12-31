@@ -6,10 +6,10 @@
     draft:['Attachment draft','The draft shows the size and estimated time to send by radio. Try another sample or change the server setup.'],
     quick:['Short transfer','Send starts the transfer immediately when the upper estimate is 30 seconds or less.'],
     warning:['Send by radio?','Over 30 seconds, ask first. Wait for server is available because a TCP server is configured.'],
-    'radio-only':['No TCP servers · Future','Future example. Without a configured server, send by radio or cancel to keep the draft.'],
+    'radio-only':['No TCP servers','Without a configured server, send by radio or cancel to keep the draft.'],
     unknown:['Time unavailable','Ask before sending if the radio transfer time is uncertain.'],
     'too-large':['Too large · Server saved','Radio cannot finish this transfer. Only Wait for server queues the message. Cancel preserves the draft.'],
-    'too-large-radio-only':['Too large · No server · Future','Future example. Nothing is queued. Return to the draft to choose a smaller file or connect to a server.'],
+    'too-large-radio-only':['Too large · No server','Nothing is queued. Return to the draft to choose a smaller file or connect to a server.'],
     review:['Review · Server lost','The server dropped after Send. Review the radio estimate or simulate the original server returning.'],
     'review-options':['Review · Send by radio?','Decide later keeps the same message in place. A returning server can carry it before the deadline.'],
     'review-too-large':['Review · Too large','Preparation finished after Send. Review why the file cannot go by radio.'],
@@ -68,7 +68,7 @@
   const receipt=()=>({
     review:'Send by radio?',
     'review-too-large':'Too large for radio',
-    waiting:'Waiting for server',
+    waiting:hasServer()?'Waiting for server':'Waiting for server · Add a server in Connection',
     limit:'Radio limit reached · '+(resumeKnown?'Next try at 10:15':'Will retry automatically'),
     sending:kind==='text'?'Sending by radio':'Sending by radio · '+item().part+' of '+item().size,
     server:'Sending · '+item().part+' of '+item().size,
@@ -87,7 +87,7 @@
     limited=scene==='limit';
     resumeKnown=query.get('resume')!=='unknown';
     kind=limited&&query.get('message')==='text'?'text':presetAttachment(scene);
-    server=scene.endsWith('radio-only')?'none':'saved';
+    server=scene.endsWith('radio-only')||((reviewing()||phase==='waiting')&&query.get('servers')==='none')?'none':'saved';
     modal=decision||scene.endsWith('-options')?sendPrompt():scene==='info'?'info':'';
     caption=kind==='text'?'':'Here it is.';retry=false;
     paint();
@@ -157,11 +157,11 @@
     const cancel=btn('cancel',reviewing()?'Decide later':'Cancel','link cancel');
     const remaining='MagHop will use a server if one connects before '+deadline()+' tomorrow.';
     if(modal==='oversize'){
-      const help=reviewing()?remaining:hasServer()?'MagHop can wait up to 24 hours for a server.':
+      const help=reviewing()?(hasServer()?remaining:'Add a server in Connection to send this file.'):hasServer()?'MagHop can wait up to 24 hours for a server.':
         failed()?'Choose a smaller file in a new message or add a server in Connection.':
         'Choose a smaller file or add a server in Connection. Your draft is saved.';
       const actions=hasServer()?btn('wait','Wait for server','primary')+cancel:
-        btn('cancel',failed()?'Back to chat':'Back to draft','primary');
+        btn('cancel',reviewing()?'Decide later':failed()?'Back to chat':'Back to draft','primary');
       return '<div class="symbol">'+icon('radio',27)+'</div>'+title('File too large for radio')+
         '<div id="warning-copy"><p>The transfer would time out while the radio is paused.</p><p>'+help+'</p></div>'+
         '<div class="choices oversize">'+actions+'</div>';
@@ -171,7 +171,7 @@
       const description='this '+type+' ('+item().size+')';
       const timing=item().range?'Sending '+description+' could take <strong>'+duration(true)+'</strong>.':
         'MagHop can’t estimate how long it will take to send '+description+'.';
-      const context=reviewing()?remaining:hasServer()?'You can wait up to 24 hours for a server instead.':'Your radio may be busy during the transfer.';
+      const context=reviewing()&&hasServer()?remaining:hasServer()?'You can wait up to 24 hours for a server instead.':'Your radio may be busy during the transfer.';
       const wait=hasServer()?btn('wait','Wait for server','primary'):'';
       return '<div class="symbol">'+icon('radio',27)+'</div>'+title('Send by radio?')+
         '<div id="warning-copy"><p>'+timing+'</p><p>'+context+'</p></div>'+
@@ -180,7 +180,9 @@
     if(modal==='delete')return title('Delete this message?')+'<p>This removes the message from this device.</p>'+btn('remove','Delete for me','danger')+cancel;
     const route=reviewing()?'Needs review':{waiting:'Waiting for server',limit:'Radio · RNode Alba',sending:'Radio · RNode Alba',server:'TCP server',expired:'No server route',stopped:'Stopped'}[phase];
     const paused=phase==='limit';
-    const help=reviewing()?'MagHop will use a server if one connects before the deadline. Choose Review in the chat to see your options.':paused?'Radio limit reached. MagHop will try again automatically when airtime is available and the app is open.':'MagHop retries while the app is open.';
+    const help=phase==='waiting'&&!hasServer()?'Add a server in Connection. MagHop won’t send this message by radio.':
+      reviewing()&&!hasServer()?'Choose Review in the chat to see your options. You can also add a server in Connection.':
+      reviewing()?'MagHop will use a server if one connects before the deadline. Choose Review in the chat to see your options.':paused?'Radio limit reached. MagHop will try again automatically when airtime is available and the app is open.':'MagHop retries while the app is open.';
     return title('Message info')+file()+
       '<dl><dt>Send time</dt><dd>09:36</dd><dt>Route</dt><dd>'+route+'</dd>'+
       (paused&&resumeKnown?'<dt>Next try</dt><dd>10:15</dd>':'')+
@@ -217,16 +219,18 @@
     $('#attachment').value=kind;
     $('#attachment').disabled=phase!=='draft';
     $('#servers').value=server;
-    $('#servers').disabled=phase!=='draft'&&!failed();
+    $('#servers').disabled=phase!=='draft'&&!failed()&&!reviewing()&&phase!=='waiting';
     $('#sample').hidden=!paused&&(!hasServer()||kind==='text'||(server==='ready'&&phase!=='server'));
     $('#sample').textContent=paused?'Airtime available':phase==='server'?'Server unavailable':'Server available';
     $('#sample').disabled=!(reviewing()||paused||['server','waiting'].includes(phase))||!!modal&&!deciding();
     $('#expire').hidden=!reviewing()&&phase!=='waiting';
     $('#expire').disabled=!!modal&&!deciding();
-    const sample=(retry&&deciding())||missedDecision||phase==='server'||phase==='removed'||phase==='stopped'||modal==='delete'||server==='ready'||(failed()&&deciding())||
+    const sample=(!hasServer()&&(reviewing()||phase==='waiting'))||(retry&&deciding())||missedDecision||phase==='server'||phase==='removed'||phase==='stopped'||modal==='delete'||server==='ready'||(failed()&&deciding())||
       (modal==='info'&&phase!=='waiting')||kind!==presetAttachment(scene)||(paused&&!resumeKnown);
     $('#board').textContent=sample?'Sample PNG ↗':'View PNG ↗';
-    if(phase==='server')$('#caption').textContent='Try losing the server during the transfer. A server-only choice still applies.';
+    if(!hasServer()&&phase==='waiting')$('#caption').textContent='The original server-only choice still applies. Select TCP available to simulate adding a working server.';
+    else if(!hasServer()&&reviewing())$('#caption').textContent='No server is saved. Review keeps this message and its deadline, even when the file cannot go by radio.';
+    else if(phase==='server')$('#caption').textContent='Try losing the server during the transfer. A server-only choice still applies.';
     else if(deciding()&&failed())$('#caption').textContent='Only an explicit retry starts a new window. Dismiss this choice to keep the previous failure.';
     else if(phase==='draft'&&!modal&&server==='ready')$('#caption').textContent='An available TCP route skips both radio checks. Select Send to use it.';
     else if(phase==='draft'&&!modal&&item().cannotFinish)$('#caption').textContent='Send explains why this file cannot go by radio. Choose another file or change the server setup.';
@@ -288,6 +292,10 @@
   };
   $('#servers').onchange=e=>{
     server=e.target.value;
+    // Removing the final server never grants radio permission for a pending item.
+    if(server==='ready'&&(reviewing()||phase==='waiting')){
+      phase='server';modal='';return paint('info');
+    }
     if(deciding())modal=sendPrompt();
     paint();
   };

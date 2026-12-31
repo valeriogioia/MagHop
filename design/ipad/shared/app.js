@@ -122,13 +122,14 @@ function toast(t){
  toastTimer=setTimeout(()=>b.classList.remove('visible'),2600);
 }
 function reference(){
+ const sceneTitle=s.screen==='server-choice'&&query.get('radio')==='0'?'Choose a server':screens[s.screen][0];
  const sel=(action,label,val,choice,txt)=>`<button data-act="${action}:${val}" class="${val===choice?'current':''}" title="${label}" aria-label="${label}" aria-pressed="${val===choice}">${txt}</button>`;
  $('#reference').innerHTML=`<div class="ref-brand"><img src="mockups/mvp-app-icon.png" alt="">MagHop <small>iPadOS</small><a class="gallery-link" href="ipad/Boards.html" title="All boards and design system">Boards ${icon('grid',13)}</a></div>
- <div class="ref-h">${ib('prev','back','Previous screen',15,'ctl')}<button class="ref-screen" data-act="library" title="Browse all screens">${icon('grid',16)}${screens[s.screen][0]}${icon('down',15)}</button>${ib('next','chevron','Next screen',15,'ctl')}</div>
+ <div class="ref-h">${ib('prev','back','Previous screen',15,'ctl')}<button class="ref-screen" data-act="library" title="Browse all screens">${icon('grid',16)}${sceneTitle}${icon('down',15)}</button>${ib('next','chevron','Next screen',15,'ctl')}</div>
  <div class="ref-appearance"><div class="ref-segment">${sel('theme','Pop','pop',s.theme,'Pop')}${sel('theme','Glass','glass',s.theme,'Glass')}</div>
  <div class="ref-segment">${['system','light','dark'].map((m,i)=>sel('scheme',m,m,s.scheme,icon(['palette','sun','moon'][i],15))).join('')}</div>
  ${ib('guide','info','Design notes and keyboard shortcuts',18,'ctl')}${ib('expand','expand','Focus on the app · Esc to exit',17,'ctl')}</div>`;
- document.title=screens[s.screen][0]+' · MagHop for iPad';
+ document.title=sceneTitle+' · MagHop for iPad';
  const locationQuery=new URLSearchParams(location.search);
  presentation?.reference({s,icon,ib,locationQuery});
  for(const key of ['screen','theme','scheme'])locationQuery.set(key,s[key]);
@@ -502,6 +503,7 @@ function go(id,fixture=false){
  if(maya.preview){maya.files=[];maya.reply=null;maya.draft='';maya.preview=false}
  }
  const previousScreen=s.screen;
+ if(!fixture&&previousScreen in catalog['First run']&&['connection','connection-radio'].includes(id)){blank=true;hideSide=false;peekSide=small()}
  const contactExample=WideContacts.prepare(id,fixture,previousScreen,people,person,msg);
  if(contactExample){current=contactExample;focusMsg=current.messages.at(-1)}
  panel=overlay='';s.screen=id;
@@ -554,6 +556,7 @@ function dismiss(){
  if(WideContacts.dismiss())return;
  if($('.scrim')){
  if(network.radioBack())return;
+ if(document.querySelector('.net-removal'))return network.click('cancelRemoval');
  if(document.querySelector('.net-setup-exit'))return network.click('openDisconnected');
  if(s.screen==='server-order')return go('connection');
  if($('.scrim [data-act="net:relayBack"]'))return network.click('relayBack');

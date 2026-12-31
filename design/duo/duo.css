@@ -25,6 +25,7 @@
 #duo-caption{min-height:54px;border-top:1px solid var(--divider);font-size:13px}
 #duo-caption p,#duo-caption div{display:flex;align-items:center;gap:8px}
 #duo-caption span{color:var(--muted)}
+#duo-caption>div:last-child{flex-wrap:wrap;justify-content:center;row-gap:0}
 #duo-caption div>*{padding:0 8px;white-space:nowrap;color:var(--accent)}
 #duo-stage{display:grid;place-items:center;flex:1;min-height:0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 32%,color-mix(in srgb,var(--surface) 72%,transparent),transparent 82%),var(--stage)}
 #duo-device{position:absolute;padding:var(--duo-rim);width:calc(var(--w) + 2 * var(--duo-rim));height:calc(var(--h) + 2 * var(--duo-rim));border-radius:var(--rim-radius);transform:scale(var(--fit,1));background:linear-gradient(123deg,#5f6063,#edeef1 14%,#797a7b 27%,#ebeaea 42%,#9b9b9b 52%,#fff 72%,#616369 91%,#d1d1d3);box-shadow:0 0 0 1px #55575d,inset 0 0 2px 1px white,0 18px 42px -10px #0e162a47,0 5px 10px -2px #07102852}

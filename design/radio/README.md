@@ -1,4 +1,4 @@
-# Radio connection · MH-012
+# Radio connection · MH-012 and MH-033
 
 The [radio problems](#radio-problems) design is for the update after 1.1.0. Verify transport support, settings and readiness on the test RNode. These local screens simulate the radio and server independently. The reference sends no traffic and asks for no device access.
 
@@ -8,10 +8,47 @@ The [radio problems](#radio-problems) design is for the update after 1.1.0. Veri
 
 - [Add radio](index.html?screen=connection) opens [two methods](index.html?screen=choose) for a supported external RNode. Bluetooth LE uses discovery and system pairing. Wi-Fi uses the radio or bridge address. Both carry messages over LoRa. Hide a method when the build or platform lacks support for it. Never infer support from Wi-Fi alone.
 - iPhone, iPad and Duo keep the radio directly beneath **TCP servers**. Mac keeps servers inline, with the separate radio group below. Keep server reordering, retry backoff, manual disconnect and relay selection independent. Leave existing peer, log and inbox actions in place. The proposal isolates the radio flow and a sample server.
-- Keep at least one saved TCP server in this release. First setup starts with a server, and the final saved server cannot be removed. Add a radio later from **Connection**. A radio may be the only working route when all saved servers are disconnected. Starting with only a radio and removing the final server are future options.
+- With radio support, [first setup](#first-setup-with-a-radio) can save a radio alone. A radio can also be the only working route when all saved servers are disconnected. These states differ. [Server management](#managing-the-last-connection) uses the number of saved servers, independent of reachability.
 - A Wi-Fi bridge can use TCP locally. Keep it out of the **TCP servers** total and never treat it as a faster server route. Preserve the combined status, peer deduplication and separate reconnect controls from [Connection](../README.md#tcp-servers-and-a-bluetooth-radio).
 - Pass the active RNode’s confirmed bandwidth, spreading factor and coding rate to the [radio attachment preview](../radio-send/README.md#before-transmission). Check [whether the file can travel by radio](../radio-send/README.md#file-too-large-for-radio) before asking **Send by radio?**
 - Use `antenna.radiowaves.left.and.right` for [Add radio](index.html?screen=connection) and a [Bluetooth LE radio](index.html?screen=bluetooth). Keep the Wi-Fi glyph for a [Wi-Fi radio](index.html?screen=connected). Always name the method in the row. When a Wi-Fi radio has no name, show the saved host or IP address as its title and keep the port in the details. Preserve long addresses and let them wrap.
+
+## First setup with a radio
+
+MH-033 applies to the first radio release after 1.1.0. It supersedes the earlier requirement to keep a TCP server. Until radio support ships, and on devices without it, keep the existing two-option [Choose a server](index.html?device=duo&screen=first-choice&radio=0) screen. After deleting an identity, restoring a backup or importing an identity, finish the identity and name steps as usual. Skip the connection choice whenever either a saved server or a saved radio remains. This includes an unavailable radio and a radio in listen-only mode. Resume at the actual connection result. Never infer successful connectivity from saved settings.
+
+[Choose a connection](index.html?screen=first-choice) keeps **If you’re not sure, use Prometheus One.** Select Prometheus One by default. Moving the selection, including with arrow keys, saves nothing and starts no network activity. Preserve the selection and entered values on Back.
+
+| Selection | Subtitle | Action |
+| --- | --- | --- |
+| Prometheus One | 1.maghop.app:4242 | **Connect** uses this server. |
+| Custom server | Use your own address and port. | **Continue** opens the server form. |
+| [LoRa radio](index.html?screen=first-radio) | Use an RNode over Bluetooth or Wi-Fi. | **Continue** opens [Add radio](index.html?screen=first-method). |
+
+Only the LoRa selection adds **Large files may not send. Offline delivery needs a relay your radio can reach.** A radio choice never saves, contacts or silently adds a TCP server. A Wi-Fi bridge still counts as a radio. Follow [the radio attachment rules](../radio-send/README.md) with no **Wait for server** action when the saved server list is empty.
+
+- [Bluetooth LE or Wi-Fi](index.html?screen=first-method) → **Radio settings** → **Review your radio** → **Connect** → **Connection**. Use the existing discovery, permissions, field guidance and review from [Add radio](#adding-and-removing-a-radio). Back keeps the method, host, port and modem draft. Keep a single setup panel on wide iPad, 528 pt, and center the 482 pt content in the Mac window without another sheet. Keep the Duo rail clear. Use the same order in compact layouts.
+- Keep the chosen radio and editable draft on a failed **Connect**. Distinguish the saved target from settings confirmed by the hardware. Retain the identity and any eligible retry when leaving setup. Do not send on an unconfirmed interface. Keep removal available after leaving setup. When the radio is unreachable, offer the recovery action for its cause. Editing modem settings cannot restore access. Wait for a successful connection before presenting it as ready.
+- [Connected](index.html?screen=first-connected) ends on **Connection** with the usable route and **Open chats**. Do not skip straight to Chats. If a previously selected radio is unavailable and a server connects, show both states independently.
+- [First attempt failed](index.html?screen=first-failed) shows **Couldn’t connect to the radio. Check that it’s on and within range.** Follow it with **Try again**, **Choose a server**, then quiet **Open chats** in reading and focus order. For a known cause, replace the first action and copy with the [specific recovery](#radio-problems). Without a direct action, start with **Choose a server**. Use **Reconnect** only after a previously established link fails. [Bluetooth off](index.html?screen=first-failed&problem=bt-off) resumes once Bluetooth returns. [Access denied](index.html?screen=first-failed&problem=bt-denied) offers **Open Settings**.
+- [Listen only](index.html?screen=first-listen) permits finishing setup. With no other usable route explain **You can receive messages, but you can’t send on this frequency.** Order the actions **Edit radio settings**, **Choose a server**, **Open chats**. Keep removal in normal management. Do not enable transmission until a valid configuration is confirmed or another send route connects.
+- **Open chats** completes setup once. Show **Connected**, **Listen only** or **Disconnected** according to actual readiness. Select that status to reopen normal Connection. Keep the affected radio’s feedback and action, omit the setup exits, and allow Back to return to Chats. In this focused reference the empty Chats screen demonstrates that round trip.
+- In the gallery, **Show radio** simulates discovery. On the first review use **Simulate failure**, or enter 868.650 MHz before review for the listen-only sample. Links from the native-style galleries use `screen=first-method&origin=setup` to return to their saved draft with Back. Duo uses `screen=first-choice&origin=duo-name` for Back to its name step. A standalone [first method](index.html?screen=first-method) returns to the LoRa selection. From there, Back opens the corresponding name screen in the same theme and appearance. On iPhone and Duo the primary action stays at the bottom when the note appears. On iPad and Mac place Back beside the primary action.
+
+## Managing the last connection
+
+- [Radio only](index.html?screen=no-servers) shows **TCP servers** with **None saved**. Open the [empty list](index.html?screen=empty-servers) for **No servers saved**, **Add a TCP server to connect over the internet or a local network.** and **Add server**. Enter the address, port and optional name, then **Add server**. Leave an existing radio intact.
+- [One server without a saved radio](index.html?screen=only-server) keeps the removal guard. Show **This is your only server. You can disconnect it, but you can’t remove it.** A saved radio lifts the guard even if disconnected or limited to reception.
+- [Remove last server?](index.html?screen=remove-last) names the actual server or host. Start with **Without Prometheus One, MagHop will rely on your radio.** Follow it with the applicable consequence below. **Cancel** retains the route. **Remove** forgets this server and stops its pending retries. The gallery control cycles through the three radio states.
+
+| Saved radio | Consequence |
+| --- | --- |
+| Ready | If it disconnects, you’ll be offline. |
+| Unavailable | Your radio is disconnected. You’ll be offline until it reconnects or you add a server. |
+| Receive only | Your radio is set to listen only. You won’t be able to send messages. |
+
+- [Remove radio?](index.html?screen=remove-only-radio) with no server left uses **MagHop will have no connection until you add a radio or a server. Your chats and contacts stay on this device.** Use **Cancel** and destructive **Remove**. Keep focus on Cancel and allow Escape. Remove only the local radio configuration, preserving system pairing.
+- [No saved routes](index.html?screen=no-routes) shows **Disconnected**, **Add radio** and **Add server**. Do not restart onboarding or add Prometheus One. Back leads to Chats. Do not offer a connection-dependent action as ready while offline.
 
 ## Adding and removing a radio
 
@@ -22,7 +59,7 @@ The [radio problems](#radio-problems) design is for the update after 1.1.0. Veri
 - **Continue** opens [Review your radio](index.html?screen=review). Check the radio, method, Wi-Fi endpoint when applicable and the chosen values. For a receive-only channel, show the listen-only explanation and omit transmit power here. **Back** preserves all entries. **Connect** starts the attempt. Save the choice and replace a previous method only when the radio confirms success. Keep one route per RNode.
 - Request local network access through the system only when needed. For a confirmed [Wi-Fi denial](index.html?screen=wifi-denied), show **Allow MagHop to use the local network to connect to this radio.** under the affected endpoint. Offer **Open Settings**, keep all fields and check once on return. **Allow access** simulates success. Avoid retry loops. A host ending in .invalid simulates an [unreachable radio](index.html?screen=error). **Try again** repeats that attempt. Editing the endpoint restores **Continue** and a fresh review.
 - Wait for a usable radio interface before displaying [Wi-Fi · SF9](index.html?screen=connected) or [Bluetooth LE · SF9](index.html?screen=bluetooth). Use the confirmed spreading factor. Select the radio row to inspect the endpoint, edit the settings with **Apply** or change method.
-- **Remove radio…** opens [Remove radio?](index.html?screen=remove), matching the server alert. Use the actual name or saved address in **MagHop will stop using RNode Alba. Your chats and contacts stay on this device.** Put focus on **Cancel**. Cancel or Escape returns to the intact draft. **Remove** is destructive. Stop this radio’s local connection and retries and remove only its saved configuration from MagHop on this device. Leave Bluetooth pairing, the hardware, chats, contacts and TCP servers intact. Return focus to **Add radio**.
+- With a saved TCP server, **Remove radio…** opens [Remove radio?](index.html?screen=remove), matching the server alert. Use the actual name or saved address in **MagHop will stop using RNode Alba. Your chats and contacts stay on this device.** Put focus on **Cancel**. Cancel or Escape returns to the intact draft. **Remove** is destructive. Stop this radio’s local connection and retries and remove only its saved configuration from MagHop on this device. Leave Bluetooth pairing, the hardware, chats, contacts and TCP servers intact. Return focus to **Add radio**.
 
 ## Radio problems
 
@@ -92,7 +129,7 @@ Use a button per route. VoiceOver reads the radio name, method, spreading factor
 
 ## Boards
 
-Open any scene in the [interactive reference](index.html). Change device, theme or appearance and select **View PNG**. Each folder contains 30 examples per device. The device name precedes the scene key, including [setup and removal](#adding-and-removing-a-radio), ten [radio problems](#radio-problems) and five [frequency and power checks](#frequency-and-power). For example, [iPhone · Listen only](boards/pop-light/iphone-listen-only.png), [iPad · Power warning](boards/glass-dark/ipad-power-warning.png), [iPhone · Pairing failed](boards/pop-light/iphone-pairing.png) and [Mac · Pairing forgotten](boards/glass-dark/mac-forgotten.png).
+Open any scene in the [interactive reference](index.html). Change device, theme or appearance and select **View PNG**. Each folder contains 42 examples per device, including twelve [first setup](#first-setup-with-a-radio) and [route management](#managing-the-last-connection) screens. The device name precedes the scene key, including [setup and removal](#adding-and-removing-a-radio), ten [radio problems](#radio-problems) and five [frequency and power checks](#frequency-and-power). For example, [iPhone · Listen only](boards/pop-light/iphone-listen-only.png), [iPad · Power warning](boards/glass-dark/ipad-power-warning.png), [iPhone · Pairing failed](boards/pop-light/iphone-pairing.png) and [Mac · Pairing forgotten](boards/glass-dark/mac-forgotten.png).
 
 | Device | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- |

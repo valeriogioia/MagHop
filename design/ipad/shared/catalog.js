@@ -27,7 +27,7 @@ window.PadScenes={
  onboarding:['Choose your name','Only new identities start with “Hello! I’m using MagHop” visible to everyone. Explain this before the first announce.'],
  'onboarding-restored':['Name after restore','A restored identity starts without a status. Ask only for a public name.'],
  'onboarding-imported':['Name after import','An imported identity starts without a status. Ask only for a public name.'],
- 'server-choice':['Choose a server','On first setup, Connect uses Prometheus One (1.maghop.app:4242). Custom server changes the action to Continue. Back keeps the selection. Existing installations and Add server keep their own settings.'],
+ 'server-choice':['Choose a connection','Prometheus One is selected by default. Custom server and LoRa radio use Continue. Use the arrow keys to select without connecting. The last server can be removed with a saved radio. The earlier Bluetooth preset study remains separate from the current manual controls.'],
  setup:['Connect to a server','Start with a blank address and port 4242. The optional name is a local label. Back keeps the draft. For local addresses, show a same-network hint inline. Connect starts the connection immediately.'],
  'setup-unreachable':['Server unreachable','First setup only. Open chats keeps the failed server and any scheduled retry. Select Disconnected to reopen the same issue with only Try again and Edit server.'],
  'setup-denied':['Local access off','Only after a confirmed denial. Recheck access on return from Settings. Open chats leaves setup and preserves the server. Select Disconnected to see both recovery actions again.'],

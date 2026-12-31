@@ -326,6 +326,7 @@
       return;
     case 'lock':return M.go('locked');
     case 'unlock':return M.go('chat');
+    case 'deleted':network.keepRoutes();return show(id);
     case 'setup':p.panel='';return M.go('onboarding');
     default:if(titles[id])show(id);
     }
