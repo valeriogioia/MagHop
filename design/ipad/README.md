@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 169 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 178 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -98,6 +98,22 @@ Keep **Last heard 5 min ago**, the full selectable **LXMF address** and **Names 
 Use Tab and Shift-Tab for controls, ↑ and ↓ between rows, Return or Space to open, and Shift-F10 for the same actions. Escape cancels the top step. Restore focus by address, falling back to the section heading if that address has left. Use the screen heading if disconnection removes the section. VoiceOver groups each row, for example “Maya Chen, Status, On a hike 🏔️, In contacts, Last heard 11 min ago, Address ending in 4 6 7 0, button.” Hint “Show actions.” Offer the same eligible actions directly. In the popover read the full address in groups, preserve the unbroken value for copying, then read the warning and actions. Speak **Contact saved** once. Leave live sorting silent.
 
 ## Personal status
+
+### Public status · MH-030
+
+**After 1.1.0.** Only a [new identity](../MagHop-iPadOS.html?screen=onboarding) starts with **Hello! I’m using MagHop** and **Everyone**. Explain that both the name and status are public in one wrapping paragraph before Continue and the first announce. The [restored](../MagHop-iPadOS.html?screen=onboarding-restored) and [imported](../MagHop-iPadOS.html?screen=onboarding-imported) examples ask for the public name only. They start without a note. Retain any saved preference, otherwise use **My Contacts** for a future note. An [existing user](../MagHop-iPadOS.html?screen=status-private) keeps their status and audience.
+
+In [Profile](../MagHop-iPadOS.html?screen=profile), the footer always describes the saved text’s actual audience or the absence of a status. Keep the photo preference independent. Open [Personal status](../MagHop-iPadOS.html?screen=status-edit) from the text row. Put the current audience directly below the field and the public warning immediately below that row, before **Save**. Let the explanation wrap as text grows. Keep the actions outside the scrolling content of the sheet.
+
+Compare the footer for [Everyone](../MagHop-iPadOS.html?screen=profile), [My Contacts](../MagHop-iPadOS.html?screen=status-private), [Everyone I chat with](../MagHop-iPadOS.html?screen=status-chats), [Nobody](../MagHop-iPadOS.html?screen=status-nobody) and [no status](../MagHop-iPadOS.html?screen=status-empty). When there is no text, show **Set a status** and retain the audience for the next note. VoiceOver includes the old status timing in the **Save** description only while the notice is visible.
+
+[Status privacy](../MagHop-iPadOS.html?screen=status-privacy) lists **Everyone** first with a globe. Anyone on the network can read it without encryption, including servers and people without MagHop. **My Contacts** and **Everyone I chat with** share end-to-end encrypted updates with eligible recipients. **Nobody** keeps the note on this device. **Done** returns to the editor. **Save** commits both changes together. **Cancel** in the editor discards both.
+
+[Clear](../MagHop-iPadOS.html?screen=status-clear) empties the draft and keeps the selected audience. For an edit, removal or narrower audience affecting a public status, explain that the previous note can remain visible in MagHop for up to 24 hours and longer elsewhere. Its replacement or removal goes out with the next announce, within 15 minutes. Keep this timing out of the recipient’s contact view.
+
+When identical public and private copies are current, show the note once with a globe and [**Public**](../MagHop-iPadOS.html?screen=contact-public). Keep source labels out of Active peers rows. The [status editor](../shared/status-wide.js) and [adaptive styles](../shared/status-wide.css) are shared by both larger layouts.
+
+### Reading a status
 
 In the [inspector](../MagHop-iPadOS.html?screen=contact) or [portrait sheet](../MagHop-iPadOS.html?screen=sheet), center the full note directly below the name. Leave 6 pt before the secondary line. A lock with **Shared privately** or a globe with **Public** identifies the source. Keep the contact’s network activity separate. Let both labels wrap. VoiceOver reads the name, note, source and reachability in that order. Omit the receipt and announcement time from the note and speech.
 
@@ -334,6 +350,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 169 screens and 676 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 178 screens and 712 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

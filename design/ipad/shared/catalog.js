@@ -24,7 +24,9 @@ window.PadScenes={
  compact:['Narrow window','The sidebar yields to the thread. Use the sidebar button to change chats without discarding the draft.']
  },
  'First run':{
- onboarding:['Choose your name','Start, restore or import a local identity. Continue to choose the first server. A second installation does not synchronize message history.'],
+ onboarding:['Choose your name','Only new identities start with “Hello! I’m using MagHop” visible to everyone. Explain this before the first announce.'],
+ 'onboarding-restored':['Name after restore','A restored identity starts without a status. Ask only for a public name.'],
+ 'onboarding-imported':['Name after import','An imported identity starts without a status. Ask only for a public name.'],
  'server-choice':['Choose a server','On first setup, Connect uses Prometheus One (1.maghop.app:4242). Custom server changes the action to Continue. Back keeps the selection. Existing installations and Add server keep their own settings.'],
  setup:['Connect to a server','Start with a blank address and port 4242. The optional name is a local label. Back keeps the draft. For local addresses, show a same-network hint inline. Connect starts the connection immediately.'],
  restore:['Restore from backup','Use an encrypted MagHop backup. All example files and passwords are simulated.'],
@@ -46,7 +48,14 @@ window.PadScenes={
  diagnostics:['Share log','Review privacy first. Export a local example using sample identifiers.']
  },
  'Settings':{
- profile:['Profile','Open Settings with ⌘,. Review the public name and photo before sharing.'],
+ profile:['Profile','Your status and photo have separate sharing preferences. The footer describes who can read the saved status.'],
+ 'status-edit':['Personal status','Show the audience next to the draft. Changing a public note leaves the old one visible to some people for a while.'],
+ 'status-privacy':['Status privacy','Choose who can read your status. Done returns to the editor. Save commits the note and audience together.'],
+ 'status-clear':['Clear status','Keep the audience. Save removes the note. A previous public note may remain visible in MagHop for up to 24 hours.'],
+ 'status-private':['Existing profile','An existing user keeps their text and audience. This example shares Available with My Contacts.'],
+ 'status-chats':['Profile · Everyone I chat with','Share privately with people you have messaged first or replied to. Photo privacy stays independent.'],
+ 'status-nobody':['Profile · Nobody','Only this device keeps the status. The public name remains visible.'],
+ 'status-empty':['Profile · No status','Show Set a status and keep the last audience for the next note.'],
  appearance:['Appearance','Pop is the default. Glass uses the alternative material treatment. Appearance is independent of the color scheme.'],
  voice:['Voice notes','Playback preferences and local transcription are separate from regular audio files.'],
  notifications:['Instant notifications','After 1.0.0, use one switch for earlier alerts. Choose preview content separately.'],

@@ -96,6 +96,22 @@ Use Tab and Shift-Tab for controls, ↑ and ↓ between rows, Return or Space to
 
 ## Personal status
 
+### Public status · MH-030
+
+**After 1.1.0.** Only a [new identity](../MagHop-macOS.html?screen=onboarding) starts with **Hello! I’m using MagHop** and **Everyone**. Explain that both the name and status are public in one wrapping paragraph before Continue and the first announce. The [restored](../MagHop-macOS.html?screen=onboarding-restored) and [imported](../MagHop-macOS.html?screen=onboarding-imported) examples ask for the public name only. They start without a note. Retain any saved preference, otherwise use **My Contacts** for a future note. An [existing user](../MagHop-macOS.html?screen=status-private) keeps their status and audience.
+
+In [Profile](../MagHop-macOS.html?screen=profile), the footer always describes the saved text’s actual audience or the absence of a status. Keep the photo preference independent. Open [Personal status](../MagHop-macOS.html?screen=status-edit) from the text row. Put the current audience directly below the field and the public warning immediately below that row, before **Save**. Keep the action buttons in the Settings sheet footer. Tab moves between controls, arrow keys change the selected audience and Escape cancels the current sheet.
+
+Compare the footer for [Everyone](../MagHop-macOS.html?screen=profile), [My Contacts](../MagHop-macOS.html?screen=status-private), [Everyone I chat with](../MagHop-macOS.html?screen=status-chats), [Nobody](../MagHop-macOS.html?screen=status-nobody) and [no status](../MagHop-macOS.html?screen=status-empty). When there is no text, show **Set a status** and retain the audience for the next note. VoiceOver includes the old status timing in the **Save** description only while the notice is visible.
+
+[Status privacy](../MagHop-macOS.html?screen=status-privacy) lists **Everyone** first with a globe. Anyone on the network can read it without encryption, including servers and people without MagHop. **My Contacts** and **Everyone I chat with** share end-to-end encrypted updates with eligible recipients. **Nobody** keeps the note on this device. **Done** returns to the editor. **Save** commits both changes together. **Cancel** in the editor discards both.
+
+[Clear](../MagHop-macOS.html?screen=status-clear) empties the draft and keeps the selected audience. For an edit, removal or narrower audience affecting a public status, explain that the previous note can remain visible in MagHop for up to 24 hours and longer elsewhere. Its replacement or removal goes out with the next announce, within 15 minutes. Keep this timing out of the recipient’s contact view.
+
+When identical public and private copies are current, show the note once with a globe and [**Public**](../MagHop-macOS.html?screen=contact-public). Keep source labels out of Active peers rows. The [status editor](../shared/status-wide.js) and [adaptive styles](../shared/status-wide.css) are shared by both larger layouts.
+
+### Reading a status
+
 In the [inspector](../MagHop-macOS.html?screen=contact) or narrow overlay, center the full note directly below the name. Leave 6 pt before the secondary line. A lock with **Shared privately** or a globe with **Public** identifies the source. Keep the contact’s network activity separate. Let both labels wrap. VoiceOver reads the name, note, source and reachability in that order. Omit the receipt and announcement time from the note and speech.
 
 Compare [Maya’s private status](boards/pop-light/contact.png) with [Sofia’s public status](boards/glass-dark/contact-public.png). Use the full destination to match an accepted note. Drop its text, source, divider and spacing on expiry, revocation or block. Only public notes expire after 24 hours. An absent status leaves the original network line. Retain the conversation header and Chats preview.
@@ -114,7 +130,7 @@ Open **Shared in chat** from the contact inspector. The sheet keeps the conversa
 
 ## Gallery
 
-The gallery has 148 named states and 592 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
+The gallery has 157 named states and 628 PNGs. Select a thumbnail for the corresponding interactive state. **PNG** opens its static asset. Standalone sheets are exported at a closer crop. All anchors use `?screen=<id>&theme=pop|glass&scheme=system|light|dark`. Add `&full` for the focused window. Files in `boards/{pop,glass}-{light,dark}/` use the IDs in [catalog.js](catalog.js). Each board is a fresh fixture. Reload to restore demo data.
 
 | Review | Interactive states |
 | --- | --- |

@@ -1,0 +1,77 @@
+/* MH-030. Reuse the two platforms’ native preferences cover and action buttons. */
+.pref-window .ws-access,.ws-heading,.ws-audience,.ws-audience strong,.ws-option,.ws-suggestions {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.pref-window .ws-access { color:var(--ink); font-weight:550 }
+.pref-window .ws-access svg,.ws-audience strong,.ws-option>svg { color:var(--accent) }
+#app .pref-window .ws-panel {
+  width:min(438px,100%);
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+}
+.ws-scroll { margin:12px -4px 0; padding:3px 4px; overflow:auto; min-width:0 }
+.ws-heading,.ws-audience { justify-content:space-between }
+.ws-panel .ws-heading button.pref-btn { color:var(--accent); background:none; box-shadow:none; padding:4px 0 }
+#ws-text {
+  display:block;
+  width:100%;
+  resize:none;
+  border:1px solid var(--p-edge);
+  border-radius:11px;
+  padding:10px 12px;
+  font:inherit;
+  font-size:1.16em;
+  line-height:1.35;
+  background:var(--bg);
+  color:var(--ink);
+  overflow-wrap:anywhere;
+}
+#ws-text[aria-invalid=true] { border-color:var(--danger) }
+#ws-limit:not(:empty) { text-align:end; font-size:.94em; margin-top:5px; color:var(--muted) }
+#ws-text[aria-invalid=true]+#ws-limit { color:var(--danger) }
+.pref-window .ws-audience {
+  width:100%; min-height:36px; margin-top:9px; padding:5px 0; text-align:left;
+  justify-content:space-between; flex-wrap:wrap; gap:4px 12px;
+}
+.ws-audience strong { font-weight:600 }
+#ws-hint { margin:0 }
+#ws-stale { padding-top:10px; border-top:1px solid var(--line) }
+.ws-suggestions { margin-top:15px; flex-wrap:wrap; gap:6px }
+.ws-suggestions .pref-btn { flex:1 0 auto; padding-inline:10px }
+.ws-panel .pref-actions { margin-top:14px }
+.ws-choices { border:1px solid var(--p-edge); border-radius:14px; padding:0 12px; background:var(--bg) }
+.ws-option { cursor:pointer; padding:10px 0; gap:12px }
+.ws-option+.ws-option { border-top:1px solid var(--line) }
+.ws-option span { flex:1; min-width:0 }
+.ws-option strong,.ws-option small { display:block }
+.ws-option strong { font-weight:var(--p-weight) }
+.ws-option small { font-size:.95em; color:var(--muted); line-height:1.38; margin-top:2px }
+.ws-option input { margin:0; width:17px; height:17px; accent-color:var(--p-fill); flex:none }
+html[data-device=pad] #app .pref-window .ws-panel { width:min(512px,100%) }
+html[data-device=pad] .pref-window .ws-audience { min-height:44px }
+html[data-device=pad] .ws-option { padding-block:14px; min-height:44px }
+html[data-device=pad] .ws-option input { width:20px; height:20px }
+#app .net-intro .net-description:has(.ws-disclosure) {
+  max-width:32em;
+  font-size:1em;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+  text-wrap:balance;
+}
+@media (max-width:560px){
+  #app .pref-window .pref-row:has(.ws-access),
+  #app .pref-window .pref-row[data-act="prefs:status"] {
+    flex-wrap:wrap; gap:4px 12px; padding-block:10px;
+  }
+  #app .pref-row:is([data-act="prefs:status"],[data-act="prefs:statusPrivacy"]) .pref-end {
+    max-width:100%; margin-left:auto;
+  }
+}
+@media (max-height:620px){
+  #app .pref-window .ws-panel { padding:15px }
+  .ws-panel .pref-actions,.ws-scroll { margin-top:6px }
+}
