@@ -202,11 +202,12 @@ final class RecordingNotifier: MessageNotifying {
     }
 }
 
-/// Waits, letting other tasks run, until `condition` holds or 30 seconds passed: generous, so
-/// that a loaded machine does not fail a test that returns in milliseconds when idle.
+/// Waits, letting other tasks run, until `condition` holds or five minutes passed, which only end a test
+/// that hangs. In a complete run hundreds of tests share the main actor: a single turn on it was seen to
+/// take 105 seconds, and what is waited for may need several.
 @MainActor
 func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(30)
+    let deadline = Date().addingTimeInterval(300)
     while Date() < deadline {
         if condition() { return true }
         try? await Task.sleep(nanoseconds: 5_000_000)
