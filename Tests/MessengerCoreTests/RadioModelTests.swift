@@ -515,20 +515,13 @@ struct RadioModelTests {
         let question = try #require(model.radioFileQuestion(caption: "", draft: draft(2000)))
         #expect(question.item == .file && question.hasServer)
         let size = AttachmentSizeText.amount(model.limitDecision(caption: "", draft: draft(2000)).total)
-        #expect(question.message == "MagHop can’t estimate how long it will take to send this file (\(size)). You can wait up to 24 hours for a server instead.")
+        #expect(question.reason == "MagHop can’t estimate how long it will take to send this file (\(size)).")
+        #expect(question.advice(now: Date()) == "You can wait up to 24 hours for a server instead." && question.cancelTitle == "Cancel")
         let large = try #require(model.radioFileQuestion(caption: "", draft: draft(40_000)))
         #expect(!question.isTooLarge && question.hint == "Radio time unavailable")
         #expect(large.isTooLarge && large.title == "File too large for radio" && large.hint == "Too large for radio")
-        #expect(large.message == "The transfer would time out while the radio is paused. MagHop can wait up to 24 hours for a server.")
-        let alone = RadioFileQuestion(item: .file, size: 40_000, isTooLarge: true, hasServer: false)
-        #expect(alone.cancelTitle == "Back to draft" && alone.message.hasSuffix("Your draft is saved."))
-        // Seconds after Send it still says 24 hours.
-        for (seconds, words) in [
-            (86_390, "24 hours"), (65_000, "18 hours"), (5_000, "1 hour"), (3_590, "59 minutes"), (61, "1 minute"), (5, "1 minute")
-        ] {
-            let sent = RadioFileQuestion(item: .file, size: 2_000, isTooLarge: false, hasServer: true, remaining: TimeInterval(seconds))
-            #expect(sent.message.hasSuffix("You can wait up to \(words) for a server instead."))
-        }
+        #expect(large.reason == "The transfer would time out while the radio is paused.")
+        #expect(large.advice(now: Date()) == "MagHop can wait up to 24 hours for a server.")
         #expect(model.radioFileQuestion(caption: "", draft: AttachmentDraft()) == nil)
 
         let peer = Fixture.destination(1)
@@ -546,7 +539,7 @@ struct RadioModelTests {
         #expect(await model.retry(messageID: first, byRadio: false))
         #expect(store.messages(with: peer).first?.radioChoice == RadioChoice(isByRadio: false))
         let old = RadioFileQuestion(item: .file, size: 40_000, isTooLarge: true, hasServer: false, isRetry: true)
-        #expect(old.cancelTitle == "Back to chat" && !old.message.contains("draft"))
+        #expect(old.cancelTitle == "Back to chat" && !old.advice(now: Date()).contains("draft"))
         model.handle(.connection(.connected))
         #expect(model.radioFileQuestion(caption: "", draft: draft(2000)) == nil)
         // A short interruption asks nothing, neither for a new file nor for Try again.
@@ -555,6 +548,48 @@ struct RadioModelTests {
         #expect(model.radioFileQuestion(caption: "", draft: draft(2000)) == nil)
         #expect(model.radioFileQuestion(retrying: first) == nil)
         bench.finish()
+    }
+
+    /// The words of the question before and after Send, with a server saved and without one: a radio may be
+    /// the only thing a person ever adds.
+    @Test func wordsOfTheQuestion() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Rome"))
+        let locale = Locale(identifier: "en_GB")
+        let sent = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 14, minute: 6)))
+        /// The question about a file sent then, or still a draft.
+        func question(large: Bool, server: Bool, sent isSent: Bool) -> RadioFileQuestion {
+            var question = RadioFileQuestion(item: .file, size: 680_000, isTooLarge: large, hasServer: server)
+            if isSent { question.deadline = sent.addingTimeInterval(24 * 3600) }
+            return question
+        }
+        /// What can be done, some hours after it was sent.
+        func advice(_ question: RadioFileQuestion, after hours: Double) -> String {
+            question.advice(now: sent.addingTimeInterval(hours * 3600), calendar: calendar, locale: locale)
+        }
+        for large in [false, true] {
+            let waiting = question(large: large, server: true, sent: true)
+            #expect(advice(waiting, after: 0) == "MagHop will use a server if one connects before 14:06 tomorrow.")
+            #expect(advice(waiting, after: 15) == "MagHop will use a server if one connects before 14:06 today.")
+            #expect(waiting.cancelTitle == "Decide later")
+            #expect(waiting.receiptText == (large ? "Too large for radio" : "Send by radio?"))
+            #expect(question(large: large, server: true, sent: false).cancelTitle == "Cancel")
+        }
+        #expect(advice(question(large: false, server: false, sent: false), after: 0) == "Your radio may be busy during the transfer.")
+        #expect(question(large: false, server: false, sent: false).cancelTitle == "Cancel")
+        #expect(question(large: false, server: false, sent: true).cancelTitle == "Decide later")
+        let draft = question(large: true, server: false, sent: false)
+        #expect(advice(draft, after: 0) == "Choose a smaller file or add a server in Connection. Your draft is saved.")
+        #expect(draft.cancelTitle == "Back to draft")
+        let old = question(large: true, server: false, sent: true)
+        #expect(advice(old, after: 0) == "Add a server in Connection to send this file." && old.cancelTitle == "Decide later")
+        let retried = RadioFileQuestion(item: .file, size: 680_000, isTooLarge: true, hasServer: false, isRetry: true)
+        #expect(advice(retried, after: 0) == "Choose a smaller file in a new message or add a server in Connection.")
+        #expect(retried.cancelTitle == "Back to chat")
+        var named = old
+        #expect(named.reviewLabel == "Review delivery options for this file")
+        named.name = "Trail map.pdf"
+        #expect(named.reviewLabel == "Review delivery options for Trail map.pdf")
     }
 
     /// Discarding the model turns the radio off: the engine of another identity needs it.

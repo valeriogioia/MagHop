@@ -40,10 +40,12 @@ public struct RadioFileQuestion: Equatable, Sendable {
     public let isTooLarge: Bool
     /// Whether a server is saved, connected or not, so that the message can wait for it.
     public let hasServer: Bool
-    /// Whether a message that is in the chat already is tried again. The draft is another one then.
+    /// The name of the only file of the message, for VoiceOver.
+    public var name: String?
+    /// Whether a message that failed is tried again. The draft is another one then.
     public var isRetry = false
-    /// Seconds that a message already sent may still wait for a server; nil for 24 hours.
-    public var remaining: TimeInterval?
+    /// Until when a message that was sent already may still wait; nil before Send and for a new try.
+    public var deadline: Date?
 
     /// The title of the question.
     public var title: String { isTooLarge ? "File too large for radio" : "Send by radio?" }
@@ -51,31 +53,60 @@ public struct RadioFileQuestion: Equatable, Sendable {
     /// Beside the size of the draft.
     public var hint: String { isTooLarge ? "Too large for radio" : "Radio time unavailable" }
 
-    /// The answer that sends nothing and keeps the draft.
-    public var cancelTitle: String { isTooLarge && !hasServer ? isRetry ? "Back to chat" : "Back to draft" : "Cancel" }
+    /// The reason beside the time of a message that waits for the decision.
+    public var receiptText: String { isTooLarge ? hint : title }
 
-    /// How long the message can wait for a server: to the nearest hour, so that it still says 24 hours
-    /// just after Send, and in minutes below one hour.
-    private var waitText: String {
-        guard let remaining, remaining < 24 * 3600 else { return "24 hours" }
-        let hours = Int((remaining / 3600).rounded())
-        if remaining >= 3600 { return hours == 1 ? "1 hour" : "\(hours) hours" }
-        let minutes = max(1, Int(remaining / 60))
-        return minutes == 1 ? "1 minute" : "\(minutes) minutes"
+    /// The answer that decides nothing: the draft stays, or the message goes on waiting for the decision.
+    public var cancelTitle: String {
+        guard deadline == nil else { return "Decide later" }
+        guard isTooLarge, !hasServer else { return "Cancel" }
+        return isRetry ? "Back to chat" : "Back to draft"
     }
 
-    /// The explanation under the title.
-    public var message: String {
-        guard !isTooLarge else {
-            return "The transfer would time out while the radio is paused. "
-                + (hasServer ? "MagHop can wait up to \(waitText) for a server."
-                    : isRetry ? "Choose a smaller file in a new message or add a server in Connection."
-                    : "Choose a smaller file or add a server in Connection. Your draft is saved.")
-        }
+    /// Why it is asked.
+    public var reason: String {
+        guard !isTooLarge else { return "The transfer would time out while the radio is paused." }
         let size = size.map { " (\(AttachmentSizeText.amount($0)))" } ?? ""
-        return "MagHop can’t estimate how long it will take to send this \(item.rawValue)\(size). "
-            + (hasServer ? "You can wait up to \(waitText) for a server instead." : "Your radio may be busy during the transfer.")
+        return "MagHop can’t estimate how long it will take to send this \(item.rawValue)\(size)."
     }
+
+    /// What can be done, at `now`: for a message that was sent already with the time its 24 hours end.
+    public func advice(now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        guard hasServer else {
+            guard isTooLarge else { return "Your radio may be busy during the transfer." }
+            guard deadline == nil else { return "Add a server in Connection to send this file." }
+            return isRetry ? "Choose a smaller file in a new message or add a server in Connection."
+                : "Choose a smaller file or add a server in Connection. Your draft is saved."
+        }
+        if let deadline {
+            return "MagHop will use a server if one connects before "
+                + Self.moment(deadline, now: now, calendar: calendar, locale: locale) + "."
+        }
+        return isTooLarge ? "MagHop can wait up to 24 hours for a server." : "You can wait up to 24 hours for a server instead."
+    }
+
+    /// "09:36 tomorrow", for an end within the next 24 hours.
+    private static func moment(_ date: Date, now: Date, calendar: Calendar, locale: Locale) -> String {
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+        let day: String
+        if calendar.isDate(date, inSameDayAs: now) {
+            day = "today"
+        } else if calendar.isDate(date, inSameDayAs: tomorrow) {
+            day = "tomorrow"
+        } else {
+            return MessageInfo.describeRelative(date, now: now, calendar: calendar, locale: locale).lowercasedFirstLetter
+        }
+        return "\(ConversationLateness.time(date, calendar: calendar, locale: locale)) \(day)"
+    }
+
+    /// The explanation in Message info while the decision is open.
+    var infoHint: String {
+        hasServer ? "MagHop will use a server if one connects before the deadline. Choose Review in the chat to see your options."
+            : "Choose Review in the chat to see your options. You can also add a server in Connection."
+    }
+
+    /// What VoiceOver reads for Review.
+    public var reviewLabel: String { "Review delivery options for \(name ?? "this \(item.rawValue)")" }
 
     /// Whether a message of `size` bytes can go by a radio with these settings at all: it must fit the
     /// part of an hour that files may use, because the other side gives up on a transfer that pauses.
@@ -128,30 +159,55 @@ extension MessengerModel {
         var question = radioFileQuestion(about: Self.radioItem(of: message, records), size: message.encodedSize, settings: settings)
         if let choice = message.radioChoice, !question.isTooLarge, let chosen = choice.settings,
            !RadioLinkEstimate.isLonger(size: message.encodedSize ?? 0, with: settings, than: chosen) { return nil }
-        let remaining = message.retryDeadline.timeIntervalSince(now())
-        guard remaining > 0 else { return nil }
-        // In whole minutes: the question changes only when its words may.
-        question.remaining = (remaining / 60).rounded(.down) * 60
+        guard message.retryDeadline > now() else { return nil }
+        question.deadline = message.retryDeadline
+        if records.count == 1, question.item == .file { question.name = records[0].name }
         return question
     }
 
-    /// The first message of a conversation that waits for the decision about our radio.
-    public func radioDecision(in destination: Data) -> (id: UUID, question: RadioFileQuestion)? {
-        guard hasOnlyRadio, settingsOfOnlyRadio != nil else { return nil }
-        for message in messages(with: destination) {
-            if let question = radioDecision(for: message) { return (message.id, question) }
+    /// Notes on each message whether it waits for the decision about our radio, and goes on noting it. A
+    /// message whose 24 hours end that way says so (`StoredMessage.awaitsRadioChoice`), also after a
+    /// restart, when nothing else tells it any more.
+    func noteRadioDecisions() {
+        guard radio != nil else { return }
+        let asked = withObservationTracking {
+            guard hasOnlyRadio, settingsOfOnlyRadio != nil, messagesRevision >= 0 else { return [StoredMessage]() }
+            return store.outboundInProgress.filter { radioDecision(for: $0) != nil }
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.noteRadioDecisions() }
         }
-        return nil
+        for message in asked where message.awaitsRadioChoice != true { setAwaitsRadioChoice(true, message.id) }
+    }
+
+    /// Forgets the open decisions: a server is there, and carries these messages.
+    func endRadioDecisions() {
+        for message in store.outboundInProgress where message.awaitsRadioChoice == true { setAwaitsRadioChoice(nil, message.id) }
+    }
+
+    /// Keeps with a message whether it waits for the decision.
+    private func setAwaitsRadioChoice(_ awaits: Bool?, _ id: UUID) {
+        guard let message = store.mutateOutbound(id, { $0.awaitsRadioChoice = awaits; return true }) else { return }
+        scheduleSave()
+        reloadConversation(message.peer)
+    }
+
+    /// The end of the 24 hours of a message as the user should read it: nobody chose, when the decision
+    /// about our radio was still open.
+    func namingMissedRadioChoice(_ status: OutboundStatus, of id: UUID) -> OutboundStatus {
+        guard case .failed = status, let message = store.outboundMessage(id: id), message.awaitsRadioChoice == true,
+              now() >= message.retryDeadline else { return status }
+        return .failed(reason: MessengerStore.missedRadioChoice)
     }
 
     /// Answers `radioDecision(for:)`: the message goes by radio, or waits for a server for the rest of
-    /// its time. Returns false when nothing is asked any more.
+    /// its time. Returns false when nothing is asked any more, or when the answer is not possible now.
     @discardableResult
     public func decideAboutRadio(messageID: UUID, byRadio: Bool) async -> Bool {
         guard let message = store.outboundMessage(id: messageID), let question = radioDecision(for: message),
-              !(byRadio && question.isTooLarge), let choice = radioChoice(byRadio: byRadio) else { return false }
+              byRadio ? !question.isTooLarge : question.hasServer, let choice = radioChoice(byRadio: byRadio) else { return false }
         _ = store.mutateOutbound(messageID) { message in
             message.radioChoice = choice
+            message.awaitsRadioChoice = nil
             return true
         }
         saveNow()
@@ -199,9 +255,18 @@ extension MessengerModel {
         followServers()
     }
 
-    /// Whether no server is there and none is expected: for `serverGraceTime`, or because the user
-    /// disconnected them.
-    private var hasOnlyRadio: Bool { isWithoutServer || runsWithoutServers }
+    /// Whether no server is there and none is expected: for `serverGraceTime`, because the user
+    /// disconnected them, or because none is saved.
+    private var hasOnlyRadio: Bool { isWithoutServer || runsWithoutServers || !hasSavedServer }
+
+    /// Whether a TCP server is saved, connected or not. A Wi-Fi bridge to a radio is none.
+    var hasSavedServer: Bool { SettingsForm(settings: settings).hostError == nil }
+
+    /// Whether the user chose Wait for server for a message and no server is saved any more. It still never
+    /// goes by radio, and only a new server can carry it.
+    public func needsNewServer(_ message: StoredMessage) -> Bool {
+        message.radioChoice?.isByRadio == false && message.delivery?.isInProgress == true && !hasSavedServer
+    }
 
     /// What a message carries, as the question names it.
     private static func radioItem(of message: StoredMessage, _ records: [StoredAttachment]) -> RadioFileQuestion.Item {
@@ -218,7 +283,7 @@ extension MessengerModel {
     private func radioFileQuestion(about item: RadioFileQuestion.Item, size: Int?, settings: RNodeSettings) -> RadioFileQuestion {
         RadioFileQuestion(
             item: item, size: size, isTooLarge: size.map { !RadioFileQuestion.canGo(size: $0, settings: settings) } ?? false,
-            hasServer: self.settings.isComplete
+            hasServer: hasSavedServer
         )
     }
 }

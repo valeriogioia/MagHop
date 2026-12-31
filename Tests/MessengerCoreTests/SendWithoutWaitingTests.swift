@@ -45,6 +45,11 @@ private final class Run {
         model.videoTools = VideoTools(inspector: FakeInspector(), preparer: preparer)
     }
 
+    /// What a message asks about our radio.
+    func question(_ id: UUID) -> RadioFileQuestion? {
+        message(id).flatMap { model.radioDecision(for: $0) }
+    }
+
     /// The folder of the store.
     var folder: URL {
         directory.url.appendingPathComponent("store", isDirectory: true)
@@ -511,41 +516,147 @@ extension VideoModelTests {
         /// SF8 at 125 kHz in a band of 1 %.
         private static let radioSettings = RNodeSettings(frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
 
-        @Test("Sent by radio before its size was known, and too large: it waits for a decision, and Cancel gives the draft back")
+        /// Sends a file of `size` bytes while a server is there, and loses the server. The message asks then.
+        private func sendThenLoseServer(_ run: Run, size: Int = 2000) async throws -> UUID {
+            run.model.handle(.connection(.connected))
+            var draft = AttachmentDraft()
+            draft.addFile(name: "a.bin", data: Data(count: size))
+            #expect(await run.model.send("", attachments: draft, sendDirectly: false, to: Self.peer) == .sent)
+            let id = try #require(run.messages.last).id
+            run.model.handle(.connection(.connecting))
+            try await run.wait("it asks") { run.question(id) != nil }
+            return id
+        }
+
+        @Test("Sent by radio before its size was known, and too large: it asks, cannot go by radio, and can wait for a server")
         func tooLargeForRadio() async throws {
             let (run, _, _) = try await runByRadio()
-            for isCancelled in [false, true] {
-                try await run.attachVideo()
-                let draft = run.model.attachmentDraft(for: Self.peer)
-                let question = try #require(run.model.radioFileQuestion(caption: "", draft: draft))
-                #expect(question.item == .video && question.size == nil && !question.isTooLarge)
-                #expect(await run.model.send("Lake", attachments: draft, sendDirectly: false, byRadio: true, to: Self.peer) == .sent)
-                let message = try #require(run.messages.last)
-                #expect(run.model.radioDecision(in: Self.peer) == nil)
-                await run.preparer.end(size: 60_000)
-                try await run.wait("it asks") { run.model.radioDecision(in: Self.peer)?.id == message.id }
-                let asked = try #require(run.message(message.id))
-                let decision = try #require(run.model.radioDecision(for: asked))
-                #expect(decision.isTooLarge && decision.message.hasSuffix("MagHop can wait up to 24 hours for a server."))
-                #expect(asked.delivery == .queued)
-                let receipt = DeliveryReceipt(message: asked, now: run.clock.time, radioDecision: decision)
-                #expect(receipt.kind == .radioChoice && receipt.text == "File too large for radio" && !receipt.canRetry)
-                #expect(await run.model.decideAboutRadio(messageID: message.id, byRadio: true) == false)
-                if isCancelled {
-                    run.model.setDraft("Newer", for: Self.peer)
-                    #expect(await run.model.editDraft(messageID: message.id) == .occupied)
-                    #expect(run.model.radioDecision(for: asked) != nil)
-                    run.model.setDraft("", for: Self.peer)
-                    #expect(await run.model.editDraft(messageID: message.id) == .restored)
-                    #expect(run.message(message.id) == nil && run.model.draft(for: Self.peer) == "Lake")
-                    #expect(run.model.attachmentDraft(for: Self.peer).video != nil)
-                    #expect(run.engine.calls.contains { if case .stopSending(message.id) = $0 { true } else { false } })
-                } else {
-                    #expect(await run.model.decideAboutRadio(messageID: message.id, byRadio: false))
-                    #expect(run.message(message.id)?.radioChoice == RadioChoice(isByRadio: false))
-                    #expect(run.model.radioDecision(in: Self.peer) == nil)
-                }
+            try await run.attachVideo()
+            let draft = run.model.attachmentDraft(for: Self.peer)
+            let question = try #require(run.model.radioFileQuestion(caption: "", draft: draft))
+            #expect(question.item == .video && question.size == nil && !question.isTooLarge)
+            #expect(await run.model.send("Lake", attachments: draft, sendDirectly: false, byRadio: true, to: Self.peer) == .sent)
+            let message = try #require(run.messages.last)
+            #expect(run.question(message.id) == nil)
+            await run.preparer.end(size: 60_000)
+            try await run.wait("it asks") { run.question(message.id) != nil }
+            let asked = try #require(run.message(message.id))
+            let decision = try #require(run.question(message.id))
+            #expect(decision.isTooLarge && decision.deadline == asked.retryDeadline && asked.delivery == .queued)
+            let receipt = DeliveryReceipt(message: asked, now: run.clock.time, radioDecision: decision)
+            #expect(receipt.kind == .radioChoice && receipt.text == "Too large for radio" && receipt.note == nil && !receipt.canRetry)
+            #expect(await run.model.decideAboutRadio(messageID: message.id, byRadio: true) == false)
+            #expect(run.question(message.id) == decision)
+            // It is no draft any more: only Stop sending takes it back.
+            #expect(await run.model.editDraft(messageID: message.id) == .unavailable)
+            #expect(await run.model.decideAboutRadio(messageID: message.id, byRadio: false))
+            #expect(run.message(message.id)?.radioChoice == RadioChoice(isByRadio: false))
+            #expect(run.question(message.id) == nil)
+        }
+
+        @Test("Nobody chose: the message stays as it was sent, and says so after 24 hours, also after a restart", arguments: [false, true])
+        func nobodyChose(isClosed: Bool) async throws {
+            let (run, _, _) = try await runByRadio()
+            let id = try await sendThenLoseServer(run)
+            try await run.wait("it is noted") { run.message(id)?.awaitsRadioChoice == true }
+            let message = try #require(run.message(id))
+            run.clock.time += 3600 + 60
+            let info = run.model.outboundMessageInfo(message, now: run.clock.time)
+            #expect(info.route == "Needs review")
+            #expect(info.hint == "MagHop will use a server if one connects before the deadline. Choose Review in the chat to see your options.")
+            let receipt = DeliveryReceipt(message: message, now: run.clock.time, radioDecision: run.question(id))
+            #expect(receipt.text == "Send by radio?" && receipt.deadlineText?.hasPrefix("Trying until ") == true)
+            #expect(run.messages.map(\.id).last == id && run.message(id)?.retryDeadline == message.retryDeadline)
+
+            run.model.saveNow()
+            run.clock.time = message.retryDeadline.addingTimeInterval(1)
+            let end = isClosed ? try await run.killedAndReopened() : run
+            if !isClosed { run.model.handle(.outbound(id: id, status: .failed(reason: "No server route within 24 hours"))) }
+            try await end.wait("it failed") { end.message(id)?.delivery?.isInProgress == false }
+            let failed = try #require(end.message(id))
+            #expect(failed.delivery == .failed(reason: "No delivery option chosen within 24 hours") && failed.radioChoice == nil)
+            #expect(DeliveryReceipt(message: failed, now: run.clock.time).text == "Not delivered: No delivery option chosen within 24 hours.")
+            #expect(await end.model.decideAboutRadio(messageID: id, byRadio: true) == false)
+        }
+
+        @Test("Wait for server is a choice: after 24 hours the server is the reason, and a new try starts afresh")
+        func choseServer() async throws {
+            let (run, _, _) = try await runByRadio()
+            let id = try await sendThenLoseServer(run)
+            try await run.wait("it is noted") { run.message(id)?.awaitsRadioChoice == true }
+            #expect(await run.model.decideAboutRadio(messageID: id, byRadio: false))
+            // Another short stay of the server does not ask again.
+            run.model.handle(.connection(.connected))
+            run.model.handle(.connection(.connecting))
+            try await run.wait("no server for a while") { run.model.isWithoutServer }
+            #expect(run.question(id) == nil && run.message(id)?.awaitsRadioChoice == nil)
+            run.clock.time += 24 * 3600 + 1
+            run.model.handle(.outbound(id: id, status: .failed(reason: "No server route within 24 hours")))
+            #expect(run.message(id)?.delivery == .failed(reason: "No server route within 24 hours"))
+        }
+
+        @Test("A server that returns ends the question, and what is noted; Stop sending does too")
+        func endsWithTheServer() async throws {
+            let (run, _, _) = try await runByRadio()
+            let id = try await sendThenLoseServer(run)
+            try await run.wait("it is noted") { run.message(id)?.awaitsRadioChoice == true }
+            let count = run.messages.count
+            run.model.handle(.connection(.connected))
+            #expect(run.question(id) == nil && run.message(id)?.awaitsRadioChoice == nil)
+            // An answer that comes too late changes nothing.
+            for byRadio in [true, false] {
+                #expect(await run.model.decideAboutRadio(messageID: id, byRadio: byRadio) == false)
             }
+            #expect(run.message(id)?.radioChoice == nil && run.messages.count == count)
+            run.model.handle(.connection(.connecting))
+            try await run.wait("it is noted again") { run.message(id)?.awaitsRadioChoice == true }
+            #expect(await run.model.stopSending(messageID: id))
+            #expect(run.message(id)?.awaitsRadioChoice == nil && run.question(id) == nil)
+        }
+
+        @Test("The last server is removed: only Send by radio, nothing for a file that is too large, and a wait stays one")
+        func radioAlone() async throws {
+            let (run, _, _) = try await runByRadio()
+            let small = try await sendThenLoseServer(run)
+            let large = try await sendThenLoseServer(run, size: 15_000)
+            let waiting = try await sendThenLoseServer(run)
+            #expect(await run.model.decideAboutRadio(messageID: waiting, byRadio: false))
+            let deadlines = run.messages.map(\.retryDeadline)
+            let saved = run.model.settings
+            var settings = run.store.settings
+            settings.endpoint = NodeEndpoint(host: "", port: 4242)
+            run.model.settings = settings
+            #expect(!run.model.settings.isComplete)
+            let (one, two) = (try #require(run.question(small)), try #require(run.question(large)))
+            #expect(!one.hasServer && !one.isTooLarge && !two.hasServer && two.isTooLarge)
+            #expect(one.cancelTitle == "Decide later" && two.cancelTitle == "Decide later")
+            let info = run.model.outboundMessageInfo(try #require(run.message(small)), now: run.clock.time)
+            #expect(info.hint == "Choose Review in the chat to see your options. You can also add a server in Connection.")
+            // There is no server to wait for, and the large one cannot go.
+            for (id, byRadio) in [(small, false), (large, false), (large, true)] {
+                #expect(await run.model.decideAboutRadio(messageID: id, byRadio: byRadio) == false)
+                #expect(run.message(id)?.radioChoice == nil)
+            }
+            #expect(await run.model.decideAboutRadio(messageID: small, byRadio: true))
+            #expect(run.message(small)?.radioChoice?.isByRadio == true && run.message(large)?.radioChoice == nil)
+
+            // Wait for server holds: it is not asked again and says what is missing.
+            let kept = try #require(run.message(waiting))
+            #expect(run.question(waiting) == nil && kept.radioChoice == RadioChoice(isByRadio: false))
+            let wait = run.model.outboundMessageInfo(kept, now: run.clock.time)
+            #expect(wait.status == "Waiting for server · Add a server in Connection")
+            #expect(wait.hint == "Add a server in Connection. MagHop won’t send this message by radio.")
+            // A draft asks at once, and never offers a wait.
+            var draft = AttachmentDraft()
+            draft.addFile(name: "a.bin", data: Data(count: 15_000))
+            let asked = try #require(run.model.radioFileQuestion(caption: "", draft: draft))
+            #expect(!asked.hasServer && asked.isTooLarge && asked.cancelTitle == "Back to draft")
+
+            // A new server ends the questions and changes neither the messages nor their time.
+            run.model.settings = saved
+            run.model.handle(.connection(.connected))
+            #expect(run.question(large) == nil && !run.model.needsNewServer(kept))
+            #expect(run.messages.map(\.retryDeadline) == deadlines)
         }
 
         @Test("Sent with a server that stays away: it asks on this message, and the server's return ends the question")
@@ -557,31 +668,30 @@ extension VideoModelTests {
             draft.addFile(name: "a.bin", data: Data(count: 2000))
             #expect(await run.model.send("", attachments: draft, sendDirectly: false, to: Self.peer) == .sent)
             let id = try #require(run.messages.last).id
-            #expect(run.model.radioDecision(in: Self.peer) == nil)
+            #expect(run.question(id) == nil)
 
             run.model.serverGraceTime = 0.2
             run.model.handle(.connection(.connecting))
-            #expect(run.model.radioDecision(in: Self.peer) == nil)
-            try await run.wait("it asks") { run.model.radioDecision(in: Self.peer)?.id == id }
+            #expect(run.question(id) == nil)
+            try await run.wait("it asks") { run.question(id) != nil }
             run.clock.time += 5 * 3600 + 60
-            let question = try #require(run.model.radioDecision(in: Self.peer)?.question)
-            #expect(!question.isTooLarge && question.message.hasSuffix("You can wait up to 19 hours for a server instead."))
-            #expect(run.model.radioDecision(in: Fixture.destination(0x43)) == nil)
+            let question = try #require(run.question(id))
+            #expect(!question.isTooLarge && question.deadline == run.message(id)?.retryDeadline && question.name == "a.bin")
             run.model.handle(.connection(.connected))
-            #expect(run.model.radioDecision(in: Self.peer) == nil)
+            #expect(run.question(id) == nil)
 
             // Chosen for the radio. With slower settings the message asks again, with faster ones it does not.
             run.model.serverGraceTime = 0.05
             run.model.handle(.connection(.connecting))
-            try await run.wait("it asks again") { run.model.radioDecision(in: Self.peer)?.id == id }
+            try await run.wait("it asks again") { run.question(id) != nil }
             #expect(await run.model.decideAboutRadio(messageID: id, byRadio: true))
-            #expect(run.model.radioDecision(in: Self.peer) == nil)
+            #expect(run.question(id) == nil)
             for (factor, asks) in [(UInt8(9), true), (7, false)] {
                 var settings = Self.radioSettings
                 settings.spreadingFactor = factor
                 line.say(.session(.ready(settings)))
                 try await run.wait("the radio changed") { radio.state == .connected(settings) }
-                #expect((run.model.radioDecision(in: Self.peer) != nil) == asks)
+                #expect((run.question(id) != nil) == asks)
             }
         }
 

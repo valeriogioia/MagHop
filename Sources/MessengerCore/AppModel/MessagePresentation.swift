@@ -100,6 +100,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
     ///     attempt.
     ///   - radioDecision: What has to be decided before it goes by our radio
     ///     (`MessengerModel.radioDecision(for:)`).
+    ///   - needsNewServer: Whether it waits for a server and none is saved
+    ///     (`MessengerModel.needsNewServer(_:)`).
     public init(
         message: StoredMessage,
         recipientName: String? = nil,
@@ -109,11 +111,13 @@ public struct DeliveryReceipt: Equatable, Sendable {
         chosenRelayName: String? = nil,
         transfer: OutboundTransferState? = nil,
         attempt: OutboundAttemptState? = nil,
-        radioDecision: RadioFileQuestion? = nil
+        radioDecision: RadioFileQuestion? = nil,
+        needsNewServer: Bool = false
     ) {
         let state = message.delivery ?? .queued
         if let radioDecision {
-            self.init(kind: .radioChoice, text: radioDecision.title, note: radioDecision.message, canRetry: false)
+            self.init(kind: .radioChoice, text: radioDecision.receiptText, note: nil, canRetry: false)
+            deadlineText = Self.deadlineText(of: message, now: now, calendar: calendar, locale: locale)
             return
         }
         if let preparation = message.preparation, let own = Self.receipt(of: preparation, state: state) {
@@ -134,6 +138,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
             self.init(
                 kind: .waitingForAirtime, text: "Radio limit reached · \(time ?? "Will retry automatically")", note: nil, canRetry: false
             )
+        } else if needsNewServer, state == .queued || state == .waitingForPath {
+            self.init(kind: .queued, text: "Waiting for server · Add a server in Connection", note: nil, canRetry: false)
         } else if let live = Self.liveAttempt(attempt, state: state, recipientName: recipientName) {
             self.init(kind: live.kind, text: live.text, note: nil, canRetry: false)
         } else {
@@ -145,11 +151,16 @@ public struct DeliveryReceipt: Equatable, Sendable {
             interruptionText = "Transfer interrupted. \(next)"
             nextStep = next
         }
-        if (message.delivery ?? .queued).isInProgress, kind != .sent,
-           now.timeIntervalSince(message.retryWindowStart) >= Self.longWaitThreshold, now < message.retryDeadline {
-            deadlineText = "Trying until " + MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)
-                .lowercasedFirstLetter
+        if (message.delivery ?? .queued).isInProgress, kind != .sent {
+            deadlineText = Self.deadlineText(of: message, now: now, calendar: calendar, locale: locale)
         }
+    }
+
+    /// "Trying until tomorrow at 14:06" for a message that waits for an hour or more; nil before and after.
+    private static func deadlineText(of message: StoredMessage, now: Date, calendar: Calendar, locale: Locale) -> String? {
+        guard now.timeIntervalSince(message.retryWindowStart) >= longWaitThreshold, now < message.retryDeadline else { return nil }
+        return "Trying until " + MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)
+            .lowercasedFirstLetter
     }
 
     /// The receipt of a message whose photo or video is not ready, or did not work out: nothing of
@@ -751,6 +762,9 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         #endif
     }()
 
+    /// The explanation of a message that the user keeps for a server while none is saved.
+    static let newServerHint = "Add a server in Connection. MagHop won’t send this message by radio."
+
     /// The explanation of a message that waits for the airtime of our radio.
     public static let airtimeHint = "Radio limit reached. MagHop will try again automatically when airtime is available and the app is open."
 
@@ -769,6 +783,7 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     ///   - transfer: The transfer line shown under the message, so that the status is that of its
     ///     receipt.
     ///   - radioDecision: What has to be decided before it goes by our radio.
+    ///   - needsNewServer: Whether it waits for a server and none is saved.
     ///   - radioName: The name of our radio, for the route of a message that waits for it.
     public init(
         message: StoredMessage,
@@ -782,6 +797,7 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         recipientName: String? = nil,
         transfer: OutboundTransferState? = nil,
         radioDecision: RadioFileQuestion? = nil,
+        needsNewServer: Bool = false,
         radioName: String? = nil
     ) {
         let state = message.delivery ?? .queued
@@ -797,11 +813,11 @@ public struct OutboundMessageInfo: Equatable, Sendable {
         sent = MessageInfo.describeRelative(message.date, now: now, calendar: calendar, locale: locale)
         let receipt = DeliveryReceipt(
             message: message, recipientName: recipientName, now: now, calendar: calendar, locale: locale, transfer: transfer,
-            attempt: attempt, radioDecision: radioDecision
+            attempt: attempt, radioDecision: radioDecision, needsNewServer: needsNewServer
         )
         status = receipt.text
         statusKind = receipt.kind
-        route = OutboundRouteText.text(for: message, attempt: attempt, radioName: radioName)
+        route = radioDecision != nil ? "Needs review" : OutboundRouteText.text(for: message, attempt: attempt, radioName: radioName)
         confirmation = OutboundConfirmationInfo(
             message: message, now: now, calendar: calendar, locale: locale, relayName: relayName, receiptSupport: receiptSupport,
             receiptsAvailableSince: receiptsAvailableSince
@@ -815,7 +831,8 @@ public struct OutboundMessageInfo: Equatable, Sendable {
             } else {
                 lastAttempt = message.retryStartedAt != nil ? "No attempts yet" : "Unavailable"
             }
-            hint = message.isAwaitingPreparation ? nil : waitsForAirtime ? Self.airtimeHint : Self.retryHint
+            hint = message.isAwaitingPreparation ? nil : radioDecision?.infoHint
+                ?? (needsNewServer ? Self.newServerHint : waitsForAirtime ? Self.airtimeHint : Self.retryHint)
             windowEnded = nil
         } else {
             tryingUntil = nil

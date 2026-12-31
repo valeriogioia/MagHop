@@ -64,8 +64,6 @@ struct ChatView: View {
     @ViewState private var knownDeliveries: [UUID: DeliveryState] = [:]
     /// Whether the conversation is the screen on top, so delivery changes are announced.
     @ViewState private var isOnScreen = false
-    /// The messages whose question about our radio was shown while this chat is open.
-    @ViewState private var radioAsked: Set<UUID> = []
     /// Whether the conversation was closed because a sheet covers it, on iPhone Duo.
     @ViewState private var isClosedBehindSheet = false
     @Environment(\.isConversationCovered) private var isCovered
@@ -579,8 +577,7 @@ struct ChatView: View {
                 send(sendDirectly: true)
             }
         }
-        .radioFileAlert($attach.radioQuestion)
-        .onChange(of: model.radioDecision(in: destination)?.id, initial: true) { askAboutRadio() }
+        .radioFileSheet($attach.radioQuestion)
         .onChange(of: attachments) { _, updated in
             endReveal()
             model.setAttachmentDraft(updated, for: destination)
@@ -947,6 +944,15 @@ struct ChatView: View {
             send(sendDirectly: false)
             return
         }
+        if RadioSendScreenshot.requested?.pressesReview == true {
+            // `--screen radio-send-sent`: Review is pressed once the message asks.
+            RadioSendScreenshot.requested = nil
+            for _ in 0 ..< 60 where attach.radioQuestion == nil {
+                try? await Task.sleep(for: .milliseconds(100))
+                if let message = model.messages(with: destination).last(where: { model.radioDecision(for: $0) != nil }) { reviewRadio(message.id) }
+            }
+            return
+        }
         #endif
         guard let screenshot = safetyScreenshot else { return }
         if let request = screenshot.chatRequest {
@@ -963,7 +969,6 @@ struct ChatView: View {
     private func comeOnScreen(_ messages: [StoredMessage]) {
         isOnScreen = true
         isClosedBehindSheet = false
-        askAboutRadio()
         if let focusMessageID, messages.contains(where: { $0.id == focusMessageID }) {
             // A search result: messages skipped over stay unread until the end is reached.
             model.openConversation(with: destination, at: focusMessageID)
@@ -1090,8 +1095,10 @@ struct ChatView: View {
     /// under the bubble or in its menu). A file that would go by our radio asks again first; `byRadio`
     /// is the answer.
     private func retry(_ id: UUID, byRadio: Bool? = nil) {
-        if byRadio == nil, let question = model.radioFileQuestion(retrying: id) {
-            attach.radioQuestion = RadioFileRequest(question: question) { retry(id, byRadio: $0) }
+        if byRadio == nil, let request = RadioFileRequest(
+            about: { model.radioFileQuestion(retrying: id) }, answer: { retry(id, byRadio: $0) }, closed: { _ in focus(.message(id)) }
+        ) {
+            attach.radioQuestion = request
             return
         }
         Task {
@@ -1351,6 +1358,7 @@ struct ChatView: View {
                     pasteVideo: pasteVideo,
                     maximumLargeLines: target == nil ? 3 : 2
                 )
+                .chatAccessibilityFocus($accessibilityFocus, .composer)
             }
         }
     }
@@ -1411,27 +1419,23 @@ struct ChatView: View {
         }
     }
 
-    /// Asks about the first message here that waits for the decision about our radio, once while the
-    /// chat is open, and takes the question back when it has an answer: a server is there again.
-    private func askAboutRadio() {
-        let pending = model.radioDecision(in: destination)
-        #if DEBUG
-        // `--screen radio-send-review`: the question was closed before.
-        if RadioSendScreenshot.requested?.keepsQuestionClosed == true, let id = pending?.id { radioAsked.insert(id) }
-        #endif
-        if let asked = attach.radioQuestion?.messageID, asked != pending?.id { attach.radioQuestion = nil }
-        guard isOnScreen, let id = pending?.id, !radioAsked.contains(id) else { return }
-        reviewRadio(id)
+    /// Review: shows how a message that waits for the decision about our radio can go. Decide later
+    /// leaves it as it is.
+    private func reviewRadio(_ id: UUID) {
+        attach.radioQuestion = RadioFileRequest {
+            model.messages(with: destination).first { $0.id == id }.flatMap { model.radioDecision(for: $0) }
+        } answer: { byRadio in
+            Task { await model.decideAboutRadio(messageID: id, byRadio: byRadio) }
+        } closed: { end in
+            focus(end == .dismissed ? .review(id) : .message(id))
+        }
     }
 
-    /// Shows the question about a message and our radio (also Review below the message). Cancel returns
-    /// the message to the composer.
-    private func reviewRadio(_ id: UUID) {
-        guard attach.radioQuestion == nil, let message = model.messages(with: destination).first(where: { $0.id == id }),
-              let question = model.radioDecision(for: message) else { return }
-        radioAsked.insert(id)
-        attach.radioQuestion = RadioFileRequest(question: question, messageID: id, cancel: { editDraft(id) }) { byRadio in
-            Task { await model.decideAboutRadio(messageID: id, byRadio: byRadio) }
+    /// Moves the VoiceOver focus once a sheet is gone.
+    private func focus(_ target: ChatFocus) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            accessibilityFocus = target
         }
     }
 
@@ -1465,8 +1469,12 @@ struct ChatView: View {
                 return
             }
         }
-        if byRadio == nil, let question = model.radioFileQuestion(caption: draft, draft: pending) {
-            attach.radioQuestion = RadioFileRequest(question: question) { send(sendDirectly: sendDirectly, byRadio: $0) }
+        if byRadio == nil, let request = RadioFileRequest(
+            about: { model.radioFileQuestion(caption: draft, draft: wholeDraft) },
+            answer: { send(sendDirectly: sendDirectly, byRadio: $0) },
+            closed: { end in if end != .chosen { focus(.composer) } }
+        ) {
+            attach.radioQuestion = request
             return
         }
         let text = draft
@@ -2564,6 +2572,10 @@ enum ChatFocus: Hashable {
     case message(UUID)
     /// The trash button under a failed message.
     case trash(UUID)
+    /// Review under a message that waits for the decision about our radio.
+    case review(UUID)
+    /// The message field.
+    case composer
     /// The chat header, when no message is left.
     case header
     /// The unread divider, where VoiceOver starts when the conversation opens.
@@ -3419,7 +3431,7 @@ struct MessageRow: View {
         guard message.direction == .outbound else { return nil }
         return DeliveryReceipt(
             message: message, recipientName: recipientName, now: now, chosenRelayName: model?.chosenRelayName, transfer: transfer,
-            attempt: attempt, radioDecision: radioDecision
+            attempt: attempt, radioDecision: radioDecision, needsNewServer: model?.needsNewServer(message) ?? false
         )
     }
 
@@ -3483,8 +3495,8 @@ struct MessageRow: View {
                         .background(colors.outgoingFill, in: BubbleShape(outgoing: true, isPop: colors.isPop, picture: framesPhoto))
                         .overlay { highlight(outgoing: true) }
                         .reportsFrame(to: frameBox)
-                    if voiceFooter {
-                        // The receipt sits in the voice note's footer; no duplicate outside.
+                    if voiceFooter || reviewsRadio {
+                        // The receipt sits in the voice note's footer, or beside Review; no duplicate here.
                         Color.clear.frame(width: 0, height: 0)
                     } else {
                         // Stored for delivery → Delivered crossfades the icon and label for
@@ -3522,7 +3534,7 @@ struct MessageRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                 }
-                if let deadline = receipt?.deadlineText {
+                if let deadline = receipt?.deadlineText, !reviewsRadio {
                     Text(deadline)
                         .font(ConversationType.secondary)
                         .magHopSupportingText()
@@ -3539,9 +3551,8 @@ struct MessageRow: View {
             .chatAccessibilityFocus(accessibilityFocus, .message(message.id))
             if receipt?.kind == .directChoice {
                 directChoice
-            } else if receipt?.kind == .radioChoice, let reviewRadio {
-                recoveryButton(Self.reviewTitle, action: reviewRadio)
-                    .accessibilityHint("Shows how this message can be sent")
+            } else if reviewsRadio {
+                radioReview(receipt)
             } else if receipt?.canRetry == true || offersEditDraft, retry != nil || delete != nil {
                 recoveryActions
             } else {
@@ -3583,8 +3594,52 @@ struct MessageRow: View {
         }
     }
 
-    /// "Review", below a message that waits for the decision about our radio, and for VoiceOver.
-    private static let reviewTitle = "Review"
+    /// Whether the message waits for the decision about our radio, with Review beside its receipt.
+    private var reviewsRadio: Bool { radioDecision != nil && reviewRadio != nil }
+
+    /// The receipt of a message that waits for the decision about our radio, with Review on the same line,
+    /// or below it where the room is short, and "Trying until …" after an hour.
+    @ViewBuilder
+    private func radioReview(_ receipt: DeliveryReceipt?) -> some View {
+        let label = receiptText(receipt)
+            .font(ConversationType.secondary)
+            .magHopSupportingText(otherwise: Color.secondary)
+            .multilineTextAlignment(.trailing)
+            // The message says it.
+            .accessibilityHidden(true)
+        let review = recoveryButton("Review", alignment: .center) { reviewRadio?() }
+            .accessibilityLabel(radioDecision?.reviewLabel ?? "")
+            .chatAccessibilityFocus(accessibilityFocus, .review(message.id))
+        VStack(alignment: .trailing, spacing: 0) {
+            if voiceFooter {
+                review
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        label
+                        review
+                    }
+                    // The place to touch is higher than the line, which stays where every receipt is.
+                    .padding(.vertical, -11)
+                    VStack(alignment: .trailing, spacing: 0) {
+                        label
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
+                        review
+                    }
+                }
+                .padding(.trailing, -4)
+            }
+            if let deadline = receipt?.deadlineText {
+                Text(deadline)
+                    .font(ConversationType.secondary)
+                    .magHopSupportingText()
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
 
     /// "Edit draft", below the bubble, in the menu and for VoiceOver.
     private static let editDraftTitle = "Edit draft"
@@ -4234,8 +4289,8 @@ struct MessageRow: View {
         if receipt?.kind == .directChoice, let sendDirectly {
             Button("Send directly", action: sendDirectly)
         }
-        if receipt?.kind == .radioChoice, let reviewRadio {
-            Button(Self.reviewTitle, action: reviewRadio)
+        if let radioDecision, let reviewRadio {
+            Button(radioDecision.reviewLabel, action: reviewRadio)
         }
         ForEach(actions, id: \.self) { action in
             Button(action.title) { perform(action) }
@@ -4277,7 +4332,8 @@ struct MessageRow: View {
         case .unconfirmed: "clock"
         case .retrying: "clock"
         case .stopped: "stop.circle"
-        case .preparingMedia, .directChoice, .radioChoice: "clock"
+        case .preparingMedia, .directChoice: "clock"
+        case .radioChoice: "antenna.radiowaves.left.and.right"
         }
     }
 }

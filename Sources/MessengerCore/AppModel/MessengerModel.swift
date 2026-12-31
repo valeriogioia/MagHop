@@ -279,6 +279,7 @@ public final class MessengerModel {
         didSet {
             radio?.onChoice = { [weak self] in Task { await self?.radioChoiceChanged() } }
             radioSetup = radio.map(RadioSetupModel.init)
+            noteRadioDecisions()
         }
     }
     /// The setup of another radio, or of the first one.
@@ -1585,6 +1586,7 @@ public final class MessengerModel {
             }
             switch status {
             case .connected:
+                endRadioDecisions()
                 hasConnectedToServer = true
                 lastConnectionFailure = nil
                 shareContactPathNeeds()
@@ -1653,7 +1655,7 @@ public final class MessengerModel {
                 transcribeIfAutomatic(message)
             }
         case .outbound(let id, let reported):
-            let status = withoutRelayFailure(reported)
+            let status = namingMissedRadioChoice(withoutRelayFailure(reported), of: id)
             settleOutboundAttempt(id: id, status: status)
             if let message = store.updateOutbound(id: id, status: status) {
                 settleOutboundTransfer(id: id, status: status)
