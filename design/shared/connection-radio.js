@@ -7,7 +7,9 @@ window.ConnectionRadio=(()=>{
     'Short Turbo':7, 'Short Fast':7, 'Short Slow':8, 'Medium Fast':9,
     'Medium Slow':10, 'Long Turbo':11, 'Long Fast':11, 'Long Moderate':11
   });
-  const icon='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 6 18 17l-6 5V2l6 5L5.5 18"/></svg>';
+  // Match antenna.radiowaves.left.and.right. The row text identifies the transport.
+  const antenna='<path d="M12 11v10M7.8 6.8a6 6 0 0 0 0 8.4M16.2 6.8a6 6 0 0 1 0 8.4M5 4a10 10 0 0 0 0 14M19 4a10 10 0 0 1 0 14"/><circle cx="12" cy="11" r="2.25" fill="currentColor" stroke="none"/>';
+  const icon='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">'+antenna+'</svg>';
 
   /** Return an independent radio draft, separate from the server list and its retry timers. */
   function create(screen){
@@ -25,5 +27,5 @@ window.ConnectionRadio=(()=>{
     return profile+' · SF'+(profiles[profile]??sf);
   }
 
-  return Object.freeze({screens,peer,profiles,icon,create,label,profileLabel});
+  return Object.freeze({screens,peer,profiles,antenna,icon,create,label,profileLabel});
 })();

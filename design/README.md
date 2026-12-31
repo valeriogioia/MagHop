@@ -605,6 +605,8 @@ See the [component changes, English copy and VoiceOver handoff](Video-0.3.0.md).
 
 **Local radio after 1.0.0.** For photos, videos and files leaving via the device’s RNode, show the estimated transmission time next to the prepared size. On Send, confirm only if the upper estimate exceeds 30 seconds or the duration is uncertain. Offer **Wait for server** only when a TCP server is configured. Keep TCP transfers unchanged. See [radio transfer decisions](radio-send/README.md#before-transmission).
 
+**File too large for radio after 1.1.0.** Before the 30-second check, use the engine’s result for this prepared message and route. If a required pause would outlast the receiver’s timeout, show [**File too large for radio**](radio-send/README.md#file-too-large-for-radio). Omit **Send by radio**. With a [saved but unavailable server](radio-send/index.html?screen=too-large), explain why first. Only **Wait for server** starts a server-only wait of up to 24 hours. **Cancel** keeps the draft. With [no saved server](radio-send/index.html?screen=too-large-radio-only), **Back to draft** preserves the files and caption. A temporary airtime limit alone does not establish that the file is too large. Never hard-code a size threshold.
+
 For 0.3.0 extend the existing preview, transfer, player and Message info components as shown in [Chat videos](Video-0.3.0.md). The new message budget below takes precedence over the earlier 1 MB examples.
 
 Open [Attach and compose](MagHop-iOS.html?screen=mvp-maStart#library) or tap the paperclip beside **Message** in a conversation. These boards use the existing MVP chat header, receipt vocabulary, system sheets and typography. Earlier conversation boards now include the same attach control. Each screen tab starts a fresh example. Use the controls beside the phone to step through transfer parts, an interruption, a retry deadline, relay acceptance, a direct proof or a delivery receipt. The relay limit in the demo can switch between 256 KB and 64 KB.
@@ -1124,6 +1126,11 @@ Drag the list down at its top in [Chats](MagHop-iOS.html?screen=mvp-chats#librar
 
 **Design proposal.** Open **Connection** from the status in Chats or Settings. The [combined board](MagHop-iOS.html?sheet=mvp-connection-radio) shows an external RNode that connects to this device over Bluetooth Low Energy (BLE) and carries traffic over LoRa. The [TCP board](MagHop-iOS.html?sheet=mvp-link) remains the reference for the current app. All four prototypes simulate the radio locally.
 
+**Radio problems after 1.1.0.** Put the [specific explanation and action](radio/README.md#radio-problems) under the affected radio. Keep working routes available. Use **Disconnected** with **Reconnect** alone only for an unknown cause. Use the antenna symbol (`antenna.radiowaves.left.and.right`) for a generic radio or Bluetooth LE radio and name the transport in text. For a [Wi-Fi radio](radio/index.html?screen=connected), use the Wi-Fi symbol and the host as its title. Keep the port in the endpoint details.
+
+- **Bluetooth** · [Off](radio/index.html?screen=bt-off) · [Access denied](radio/index.html?screen=bt-denied) · [Pairing failed](radio/index.html?screen=pairing) · [Pairing forgotten](radio/index.html?screen=forgotten)
+- **Device** · [Incompatible device](radio/index.html?screen=not-rnode) · [Old firmware](radio/index.html?screen=firmware) · [Settings rejected](radio/index.html?screen=rejected) · [No confirmation](radio/index.html?screen=unconfirmed) · [Hardware error](radio/index.html?screen=hardware) · [Stopped responding](radio/index.html?screen=unresponsive)
+
 **Configured servers.** MH-012 also supports a [radio setup with no saved servers](radio-send/index.html?screen=radio-only). Count saved TCP servers separately from connected ones. A disconnected server still makes **Wait for server** available in a radio warning. An [RNode bridge over Wi-Fi](radio/README.md) never counts as a server.
 
 **Radio send limit.** When the radio has used its available airtime, keep the RNode **Connected**. It can still receive, and TCP routes remain available. Show **Radio send limit reached. Sending resumes automatically at 10:15.** in [Connection](radio/index.html?screen=limit) and **Radio limit reached · Next try at 10:15** beneath each affected [message](radio-send/index.html?screen=limit). Use the engine’s next eligible local time and include the day across midnight. This time describes the next attempt. Delivery may take longer.
@@ -1144,7 +1151,7 @@ Review Duo in [Open](MagHop-iPhone-Duo.html?screen=radio-open), [Book](MagHop-iP
 | --- | --- |
 | [Both connected](MagHop-iOS.html?screen=mvp-rnBoth#library) | Show **RNode Alba** with **Bluetooth LE · SF9** and **Connected**. Tap the radio to open [Radio settings](MagHop-iOS.html?screen=settings#library). Use the actual [spreading factor](#lora-profiles). |
 | [No radio configured](MagHop-iOS.html?screen=mvp-rnAdd#library) | After first server setup, keep the initial TCP summary. From Chats, tap **Connected** to see the saved server count and **Add radio**. Ask for Bluetooth access only during [setup](MagHop-iOS.html?screen=bt#library). Return to Connection with TCP sessions intact. |
-| [Radio disconnected](MagHop-iOS.html?screen=mvp-rnDown#library) | Keep **Connected** while a TCP server works. **Reconnect** retries just the radio. Show **Connecting** during the attempt and offer **Reconnect** again on failure. Preserve TCP retry timers. |
+| [Radio disconnected](MagHop-iOS.html?screen=mvp-rnDown#library) | Keep **Connected** while a TCP server works. If the cause is unknown, **Reconnect** retries just the radio. Show **Connecting** during the attempt. If the cause becomes known, show the matching [recovery action](radio/README.md#radio-problems). Preserve TCP retry timers. |
 | [Radio only](MagHop-iOS.html?screen=mvp-rnOnly#library) | Keep **Connected** while the RNode is ready, even with zero peers. Choose a saved server under **TCP servers** and select **Connect**. Leave the radio connected. |
 
 **Status.** Count the RNode once the radio interface is ready. Pairing alone is insufficient. Use the existing [connection states](#server-status-and-management) when no route works. **Offline delivery** follows the selected relay and its own availability. A ready interface gives no guarantee that a relay or contact can be reached.
@@ -1720,6 +1727,11 @@ These boards reuse the earlier screens in the HTML library. Use the current boar
 #### LoRa profiles
 
 For the radio concept, use the **Radio setup** and **Manual controls** boards above in [Pop](mockups/earlier/pop/) and [Glass](mockups/earlier/glass/). Show the name and spreading factor in the **LoRa profile** menu, its selected value and the **Profile** row in **Review your radio**.
+
+**[Frequency and power after 1.1.0](radio/README.md#frequency-and-power).** Show the engine’s result beside the affected field before **Apply**. Recheck it after profile changes and manual edits.
+
+- [**Listen only**](radio/index.html?screen=listen-only) goes below **Frequency** when the engine identifies an alarm band. Keep **Apply** available for a valid setup. The radio can receive, but MagHop must prevent every transmission over this radio, including automatic traffic. Other routes remain available.
+- [**Power warning**](radio/index.html?screen=power-warning) goes below **TX power** when the engine flags high power for the frequency. Ask the user to check local rules and antenna gain. This warning alone never blocks **Apply** or sending. Neither the warning nor its absence confirms legal compliance.
 
 Review shows the requested settings before connection. After a successful adjustment, [Radio settings](radio/index.html?screen=power) shows the power the radio confirmed. Apply the same [power feedback](radio/README.md#confirmed-transmit-power) to manual edits and profile changes.
 
