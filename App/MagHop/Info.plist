@@ -26,8 +26,6 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Connect to your LoRa radio over Bluetooth.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan a contact's LXMF QR code, or take a photo or a video to send in a chat.</string>
 	<key>NSFaceIDUsageDescription</key>

@@ -24,8 +24,6 @@
 	<string>public.app-category.social-networking</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Connect to your LoRa radio over Bluetooth.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Valerio Gioia</string>
 	<key>NSLocalNetworkUsageDescription</key>

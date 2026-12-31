@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
 
+// Debug builds only, until the feature ships. A build that contains CoreBluetooth needs a usage text,
+// and App Review would see a permission that nothing uses.
+#if DEBUG
 import CoreBluetooth
 import Foundation
 
@@ -95,6 +98,8 @@ public final class BluetoothRadios: NSObject, @unchecked Sendable {
         scanCount += 1
         let number = scanCount
         scan = (number, continuation)
+        // Those of earlier searches would fill the memory.
+        peripherals = peripherals.filter { transports[$0.key] != nil }
         continuation.onTermination = { [weak self] _ in self?.endSearch(number) }
         continuation.yield(.availability(Self.availability(of: manager())))
         scanIfPossible()
@@ -375,3 +380,4 @@ private final class BLERadioTransport: RadioTransport, @unchecked Sendable {
         radios.close(self)
     }
 }
+#endif

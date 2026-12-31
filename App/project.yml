@@ -52,8 +52,6 @@ targets:
         NSPhotoLibraryAddUsageDescription: Save photos and videos from your chats to your library.
         NSMicrophoneUsageDescription: Record a voice note, or the sound of a video, for this chat.
         NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
-        # A LoRa radio over Bluetooth (BluetoothRadios in RNSKit). Asked only when one is searched for.
-        NSBluetoothAlwaysUsageDescription: Connect to your LoRa radio over Bluetooth.
         # Voice note transcription on this device (RM-088); SpeechAnalyzer, never a server.
         NSSpeechRecognitionUsageDescription: Turn voice notes into text on this device. Your audio and transcripts stay here.
         # Settings → App lock → Unlock with Face ID (AppLockController in MessengerCore).
@@ -102,6 +100,11 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: YES
         DEAD_CODE_STRIPPING: YES
       configs:
+        # A LoRa radio over Bluetooth (BluetoothRadios in RNSKit), in debug builds only until the
+        # feature ships: a build for the App Store has neither the usage text nor CoreBluetooth.
+        Debug:
+          GENERATE_INFOPLIST_FILE: YES
+          INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Connect to your LoRa radio over Bluetooth.
         # What ships: optimized whole-module code, no testability, a dSYM for crash reports,
         # and stripped symbols. The package's demo and debug paths are `#if DEBUG` and compile out.
         Release:
@@ -145,8 +148,6 @@ targets:
         NSHumanReadableCopyright: Copyright © 2026 Valerio Gioia
         NSMicrophoneUsageDescription: Record voice notes on this Mac. MagHop uses the microphone only while you record.
         NSLocalNetworkUsageDescription: Connects to Reticulum nodes on your local network.
-        # A LoRa radio over Bluetooth (BluetoothRadios in RNSKit). Asked only when one is searched for.
-        NSBluetoothAlwaysUsageDescription: Connect to your LoRa radio over Bluetooth.
         NSSpeechRecognitionUsageDescription: Turn voice notes into text on this Mac. Your audio and transcripts stay here.
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.valeriogioia.maghop.identity-backup
@@ -178,9 +179,13 @@ targets:
           CODE_SIGN_IDENTITY: "-"
           DEVELOPMENT_TEAM: ""
           CODE_SIGN_ENTITLEMENTS: MagHopMac/MagHopMac.entitlements
+          # As in the iOS app: the usage text for a LoRa radio over Bluetooth, in debug builds only.
+          GENERATE_INFOPLIST_FILE: YES
+          INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Connect to your LoRa radio over Bluetooth.
         # Signed by the team, for the Mac App Store. The Keychain group needs a provisioning
         # profile, which automatic signing makes. Change the team to sign with another one.
-        # Both entitlements files are written by hand and differ only in that group.
+        # Both entitlements files are written by hand and differ only in that group, and in Bluetooth,
+        # which only debug builds have until the feature ships.
         Release:
           CODE_SIGN_STYLE: Automatic
           CODE_SIGN_IDENTITY: Apple Development
