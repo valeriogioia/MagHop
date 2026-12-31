@@ -25,6 +25,9 @@
     p.heard<2880?'Last heard 1 day ago':'Last heard '+Math.floor(p.heard/1440)+' days ago';
   const chatFor=p=>D.people.find(person=>person.peer?.addr===p.addr||(chatIDs.has(p.id)&&person.id===p.id));
   const live=p=>!p.blocked&&!offline&&chatFor(p)?.live;
+  // Both sources contain the same text for Sofia. Show the public source once.
+  const publicCopy={addr:'b8d5c660c870a602d49651f68540c62b',text:'Back Monday'};
+  const isPublic=p=>p.addr===publicCopy.addr&&p.status===publicCopy.text;
   /** A blocked entry has initials and its address only. Photos never stand in for identity. */
   function face(p,size){
     return D.avatar({id:p.blocked?'blocked':p.id,name:p.name,addr:p.addr,live:live(p)},size);
@@ -76,6 +79,7 @@
     const p=selected();
     if(!p)return `<aside class="dc-detail dc-guide">${C.icon(46)}<h2>Contact details</h2><p>Choose a saved contact to see their address.</p></aside>`;
     const label=p.blocked?'Blocked':live(p)?'Connected':time(p);
+    const source=p.status&&!p.blocked?(isPublic(p)?icon('globe',16)+' Public':icon('lock',16)+' Shared privately')+' · ':'';
     const close=compact()&&pose()!=='Cover'?navButton():!compact()?button('back',icon('close'),'dc-close','aria-label="Close contact details"'):'';
     const action=p.blocked?button('unblock','Unblock…','dp-secondary'):button('message',icon('chat',21)+'Message','dp-primary');
     return `<aside class="dc-detail">
@@ -83,7 +87,7 @@
       <section class="dc-profile">${face(p,84)}
         <h3 id="dc-name" tabindex="-1" dir="auto">${esc(p.name)}</h3>
         ${p.status&&!p.blocked?'<p dir="auto">'+esc(p.status)+'</p>':''}
-        <small>${label}</small>
+        <small>${source}${label}</small>
       </section>
       <div class="dc-meta">${address(p)}
         <div class="dp-buttons">${action}</div>
@@ -532,7 +536,7 @@
       query=id.endsWith('-search')?'Alex':id.endsWith('-none')?'Robin':'';
       editing=!!query;
       offline=id==='contacts-seated';
-      const target=id.endsWith('-remove')||id.endsWith('-share')?'eli':id.endsWith('-blocked')?'luca':['contacts-open','contacts-seated'].includes(id)?'maya':'';
+      const target=id==='contacts-cover-public'?'sofia':id.endsWith('-remove')||id.endsWith('-share')?'eli':id.endsWith('-blocked')?'luca':['contacts-open','contacts-seated'].includes(id)?'maya':'';
       chosen=people.find(p=>p.id===target)?.addr||'';
       offset=0;
     }

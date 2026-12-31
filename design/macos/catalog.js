@@ -3,7 +3,7 @@ window.MacScenes={
  chat:['Conversation','Select a chat or drag the divider. Return sends, Shift-Return adds a line. Click the contact name to open details.'],
  'jump-latest':['Jump to latest message','Scroll through earlier messages. Click the down chevron above Send to return to the bottom, or focus it and press Return or Space.'],
  contact:['Contact details','Read the full personal status under the name. The lock identifies a private note. The green dot requires a live link.'],
-  'contact-public':['Public status','The globe identifies a public note. Show network activity independently and keep the announcement time out of the bio.'],
+  'contact-public':['Public status','When the same note arrives publicly and privately, show it once with a globe and Public. Keep network activity separate.'],
   'shared-photos':['Shared media','Open Shared in chat from contact details. Filter photos and videos by month, view the full frame and return to the original message.'],
   'shared-files':['Shared files','Play supported audio beneath its file row. Select a filename for details, TXT or PDF preview, and Show in chat.'],
   'shared-voice':['Shared voice notes','Listen inline, seek or change speed. Open the timestamp for details and the source message.'],
@@ -33,7 +33,9 @@ window.MacScenes={
  compact:['Narrow window','The sidebar yields to the thread. Use the sidebar button to change chats without discarding the draft.']
  },
  'First run':{
- onboarding:['Choose your name','Start, restore or import a local identity. Continue to choose the first server. A second installation does not synchronize message history.'],
+ onboarding:['Choose your name','Only new identities start with “Hello! I’m using MagHop” visible to everyone. Explain this before the first announce.'],
+ 'onboarding-restored':['Name after restore','A restored identity starts without a status. Ask only for a public name.'],
+ 'onboarding-imported':['Name after import','An imported identity starts without a status. Ask only for a public name.'],
  'server-choice':['Choose a server','On first setup, Connect uses Prometheus One (1.maghop.app:4242) without a local network prompt. Custom server changes the action to Continue. Back keeps the selection. Existing installations and Add server keep their own settings.'],
  setup:['Connect to a server','Custom server starts with a blank address and port 4242. The optional name is a local label. Back keeps your entries until you leave setup.'],
  lan:['Local network','Show the server name or “Selected server” above the address and port before macOS asks for access.'],
@@ -57,7 +59,14 @@ window.MacScenes={
  diagnostics:['Share log','Review privacy first. Export a local example using sample identifiers.']
  },
  'Settings':{
- profile:['Profile','Open Settings with ⌘,. Review the public name and photo before sharing.'],
+ profile:['Profile','Your status and photo have separate sharing preferences. The footer describes who can read the saved status.'],
+ 'status-edit':['Personal status','Show the audience next to the draft. Changing a public note leaves the old one visible to some people for a while.'],
+ 'status-privacy':['Status privacy','Choose who can read your status. Done returns to the editor. Save commits the note and audience together.'],
+ 'status-clear':['Clear status','Keep the audience. Save removes the note. A previous public note may remain visible in MagHop for up to 24 hours.'],
+ 'status-private':['Existing profile','An existing user keeps their text and audience. This example shares Available with My Contacts.'],
+ 'status-chats':['Profile · Everyone I chat with','Share privately with people you have messaged first or replied to. Photo privacy stays independent.'],
+ 'status-nobody':['Profile · Nobody','Only this device keeps the status. The public name remains visible.'],
+ 'status-empty':['Profile · No status','Show Set a status and keep the last audience for the next note.'],
  appearance:['Appearance','Pop is the default. Glass uses the alternative material treatment. Appearance is independent of the color scheme.'],
  voice:['Voice notes','Playback preferences and local transcription are separate from regular audio files.'],
  notifications:['Notifications','Choose name and message, name only, or a generic notification.'],
