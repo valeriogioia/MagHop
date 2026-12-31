@@ -205,6 +205,27 @@ struct DirectAttemptTests {
         await harness.finish()
     }
 
+    @Test("After a change of the network a search is not reported as ended when the next request is due then")
+    func searchAfterNetworkChange() async throws {
+        let harness = try await Harness.start(knowsPeer: false) {
+            $0.pathTimeout = 10
+            $0.pathRequestRetryTimes = [5, 15]
+            $0.pathRequestBackoff = 600
+        }
+        let core = harness.engine.core
+        await core.networkPathChanged(signature: "satisfied|wifi:en0")
+        let id = UUID()
+        await harness.send(id)
+        await harness.clock.pass(12)
+        // The connection keeps its address, which every tick now checks for a minute.
+        await core.networkPathChanged(signature: "satisfied|wifi:en0|cellular:pdp_ip0")
+        #expect(await core.addressWatch.until != nil)
+        // The answer to the request of 5 s is due until 15 s, when the next one goes.
+        await harness.clock.pass(6)
+        #expect(harness.story(id) == ["queued", "[reaching]", "waiting for path"], "\(harness.story(id))")
+        await harness.finish()
+    }
+
     @Test("Once the path is found the message goes from the attempt to Sent, with nothing between them")
     func pathFound() async throws {
         let harness = try await Harness.start(knowsPeer: false) { $0.pathTimeout = 600 }

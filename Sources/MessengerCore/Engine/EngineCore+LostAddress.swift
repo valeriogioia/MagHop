@@ -50,6 +50,7 @@ extension EngineCore {
         }
         // At once, not at the next tick: a message written meanwhile would count as sent.
         closeWithoutAddress(at: time)
+        reportAttemptStates(at: time)
     }
 
     /// Whether at least one connection can carry something, as far as the engine knows.
@@ -81,6 +82,9 @@ extension EngineCore {
 
     /// Holds the packets for the connections whose network is gone, and closes those for which it has
     /// been gone for `lostAddressGrace`.
+    ///
+    /// What that changes for the messages is left to the caller to report. A tick does so at its end:
+    /// here a search for a path that is over would show as ended, just before the tick asks again.
     func closeWithoutAddress(at time: Date) {
         guard let until = addressWatch.until else { return }
         guard time < until, !connections.isEmpty else {
@@ -107,7 +111,6 @@ extension EngineCore {
             connection.interface.stop()
         }
         resumeWriting(to: returned)
-        reportAttemptStates()
     }
 
     /// The local address of a new connection, if the device lists it now: only then does its
