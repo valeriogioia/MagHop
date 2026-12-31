@@ -432,7 +432,6 @@ actor EngineCore {
     var earlierRadio: EngineRadio?
     /// The messages with files that the user chose to send by radio, with the settings of the radio then.
     var radioFiles: [UUID: RNodeSettings] = [:]
-    /// Reactions and receipts that went by radio: they never go twice.
     /// Texts that a relay stored and nobody confirmed yet, for the radio.
     var storedTexts: [UUID: StoredText] = [:]
     /// The saved contacts and everybody the user wrote to, as the app told. By radio they get more of

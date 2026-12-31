@@ -160,8 +160,8 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
     public var autoRetryAfter: TimeInterval?
     /// Events a second the mock records in a full activity log (`--activity-rate`).
     public var activityRate: Double?
-    /// The state of Instant notifications to play with the mock engine
-    /// (`--instant-notifications`); nil leaves the feature out.
+    /// The state of Instant notifications to play with the mock engine, or `local` for the service on
+    /// this Mac with the real engine (`--instant-notifications`); nil leaves the feature out.
     var instantNotifications: String?
     /// The attachment draft sample to put in the composer (`--attach-sample`).
     public var attachSample: String?
@@ -215,8 +215,9 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
         }
         if useMockEngine {
             attachSample = Self.value(after: "--attach-sample", in: arguments)
-            instantNotifications = Self.value(after: "--instant-notifications", in: arguments)
         }
+        // Also with the real engine, for `local`; the demo states ask for the mock engine themselves.
+        instantNotifications = Self.value(after: "--instant-notifications", in: arguments)
         windowSize = Self.value(after: "--window-size", in: arguments).flatMap(Self.size)
         if useMockEngine {
             duoPoses = Self.value(after: "--duo-poses", in: arguments).map {

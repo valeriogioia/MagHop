@@ -27,6 +27,26 @@ struct InstantNotificationEnvironmentTests {
         #expect(SystemNotificationPermission.sample == nil)
     }
 
+    @Test("The service on this Mac is asked for with the real engine")
+    func localService() {
+        let options = MessengerLaunchOptions(arguments: ["--instant-notifications", "local"])
+        #expect(!options.useMockEngine)
+        #expect(options.instantNotifications == "local")
+        #expect(InstantNotificationEnvironment.usesLocalService(options: options))
+        #expect(InstantNotificationEnvironment.sample(options: options) == nil)
+        #expect(!InstantNotificationEnvironment.usesLocalService(options: MessengerLaunchOptions(arguments: [])))
+    }
+
+    @Test("A demo state without the mock engine gives no service", arguments: InstantNotificationEnvironment.Sample.allCases)
+    func demoNeedsTheMockEngine(sample: InstantNotificationEnvironment.Sample) {
+        let options = MessengerLaunchOptions(arguments: ["--instant-notifications", sample.rawValue])
+        #expect(InstantNotificationEnvironment.sample(options: options) == nil)
+        #expect(!InstantNotificationEnvironment.usesLocalService(options: options))
+        #expect(InstantNotificationEnvironment.service(options: options) == nil)
+        let demo = MessengerLaunchOptions(arguments: ["--mock-engine", "--instant-notifications", sample.rawValue])
+        #expect(InstantNotificationEnvironment.sample(options: demo) == sample)
+    }
+
     @Test("The Mac has no Instant notifications, not even in a demo run")
     func macHasNone() {
         #if os(macOS)
