@@ -321,8 +321,10 @@ public enum ConnectionSummary: Equatable, Sendable {
     /// in this run (the design's "first attempt failed"), or local network access is off.
     /// Connection explains why and when the next attempt runs.
     case disconnected
+    /// No server is connected, and our radio may only receive (`MessengerModel.isListeningOnly`).
+    case listenOnly
 
-    /// Reduces a connection phase to the three states.
+    /// Reduces a connection phase to its state; listening depends on the radio, not on the phase.
     public init(_ phase: ConnectionPhase) {
         switch phase {
         case .connected: self = .connected
@@ -331,12 +333,13 @@ public enum ConnectionSummary: Equatable, Sendable {
         }
     }
 
-    /// "Connected", "Reconnecting", or "Disconnected".
+    /// "Connected", "Reconnecting", "Disconnected", or "Listen only".
     public var label: String {
         switch self {
         case .connected: return "Connected"
         case .reconnecting: return "Reconnecting"
         case .disconnected: return "Disconnected"
+        case .listenOnly: return "Listen only"
         }
     }
 }

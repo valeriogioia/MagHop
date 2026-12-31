@@ -118,9 +118,11 @@ public enum IdentityImportText {
     public static let pasteWarningTitle = "Private key protection"
     /// The warning of the paste step: the clipboard is left as it is.
     public static let pasteWarning = "Anyone with this key can use your identity. The key stays on your clipboard after you paste it."
-    /// The replacement alert: both address suffixes and what is erased.
-    public static func replaceAlert(currentSuffix: String, newSuffix: String) -> String {
+    /// The replacement alert: both address suffixes and what is erased. For an address linked by
+    /// Instant notifications (`isLinked`) it also says that the link goes.
+    public static func replaceAlert(currentSuffix: String, newSuffix: String, isLinked: Bool = false) -> String {
         "Replace …\(currentSuffix) with …\(newSuffix) and erase the current chats, contacts and pending messages? This can’t be undone."
+            + (isLinked ? " \(InstantNotificationText.identityRemoval)" : "")
     }
 
     /// The texts of `problem`'s screen.

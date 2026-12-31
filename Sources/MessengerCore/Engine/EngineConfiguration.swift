@@ -482,6 +482,10 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// The relay that Automatic prefers with Prefer MagHop inboxes on. Only tests change it.
     public var magHopInbox = MagHopInbox.destination
 
+    /// Whether the engine only asks a service something and stops again, with an identity made for
+    /// that: it never announces it and uses no relay (`NotifierLinkService`).
+    public var sendsRequestsOnly = false
+
     /// Creates the default configuration.
     public init() {}
 

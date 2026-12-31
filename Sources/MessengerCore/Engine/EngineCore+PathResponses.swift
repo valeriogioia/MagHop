@@ -117,9 +117,10 @@ extension EngineCore {
 
     /// The emission time for our next announce: now, or one second after the previous one when
     /// the device clock went back. A node drops an announce whose emission time is older than
-    /// one it already holds for the destination.
+    /// one it already holds for the destination, also when that one came by our radio.
     func nextAnnounceEmission(at time: Date) -> Date {
-        let emitted = lastAnnounceEmission.map { max(time, $0.addingTimeInterval(1)) } ?? time
+        let last = [lastAnnounceEmission, latestRadioEmission(at: time)].compactMap { $0 }.max()
+        let emitted = last.map { max(time, $0.addingTimeInterval(1)) } ?? time
         lastAnnounceEmission = emitted
         return emitted
     }

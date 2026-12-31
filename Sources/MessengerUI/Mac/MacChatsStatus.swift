@@ -51,7 +51,7 @@ struct MacChatsStatus: View {
             Button(action: openConnection) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(Self.tone(of: model.connectionPhase.summary).color)
+                        .fill(Self.tone(of: model.overallSummary).color)
                         .frame(width: 7, height: 7)
                     Text(status.label)
                         .font(.system(size: 12, weight: .semibold))
@@ -79,7 +79,7 @@ struct MacChatsStatus: View {
         switch summary {
         case .connected: .good
         case .reconnecting: .warning
-        case .disconnected: .neutral
+        case .disconnected, .listenOnly: .neutral
         }
     }
 }

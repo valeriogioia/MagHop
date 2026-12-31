@@ -321,6 +321,8 @@ struct OutboundMessage: Sendable {
     /// Deposits prepared for each node, so that a retry on the same node sends the same
     /// sealed message (same transient ID), which the node recognizes.
     var deposits: [Data: LXMFPropagationDeposit] = [:]
+    /// The transient ID of the message as sealed for each node, known before its deposit is ready.
+    var sealedIDs: [Data: Data] = [:]
     /// The deposit in flight: the packet hash or the resource hash the link events name.
     var depositTransfer: Data?
     /// The link the deposit in flight travels on.
@@ -362,6 +364,11 @@ struct OutboundMessage: Sendable {
     /// Whether a message that had to go to another relay is also left on the MagHop inbox
     /// (`keepRelayCopy`): chat messages only, not receipts, reactions, profile or status messages.
     var leavesRelayCopy = false
+    /// Whether and how the message may go by our own radio.
+    var radioUse = RadioUse.never
+    /// Whether it clearly holds nothing to read, so that the notification service may hear that it
+    /// needs no alert (`EngineCore+SilentMessages`).
+    var needsNoAlert = false
     /// The latest transfer progress reported for the resource in flight, if any.
     var reportedProgress: TransferProgress?
 
@@ -419,11 +426,13 @@ enum OutboundLinkPurpose: Hashable, Sendable {
     case delivery(Data)
     /// Deposits and downloads on a propagation node's `lxmf.propagation` destination.
     case relay(Data)
+    /// One request to the notification service, with a link of its own (`EngineCore+Notifier`).
+    case notifier(Data, request: UUID)
 
     /// The destination hash the link goes to.
     var destination: Data {
         switch self {
-        case .delivery(let hash), .relay(let hash): return hash
+        case .delivery(let hash), .relay(let hash), .notifier(let hash, _): return hash
         }
     }
 }

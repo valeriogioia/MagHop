@@ -82,6 +82,11 @@ public struct ResourceReceiver: Sendable {
 
     private let cipher: LinkCipher
     private let partSize: Int
+    /// The RTT of the link, in seconds.
+    private let linkRTT: TimeInterval
+    /// Whether it asks for lost parts as soon as the sender shows that it waits, and not only after our own
+    /// wait, as over a server: by radio a sender gives up before that.
+    private let asksAgainEarly: Bool
     /// Largest data size of this resource or segment after decompression.
     private let maximumSize: Int
     private var parts: [Data?]
@@ -131,6 +136,7 @@ public struct ResourceReceiver: Sendable {
     ///   - previousWindow: The window of the previous transfer on the link, if any.
     ///   - previousExpectedRate: The rate of the previous transfer on the link, if any.
     ///   - previousLosses: The losses of the previous transfers on the link.
+    ///   - asksAgainEarly: Whether to ask for lost parts as soon as the sender shows that it waits.
     ///   - now: The time of reception.
     /// - Throws: `ResourceFailure` when the advertisement is refused.
     public init(
@@ -143,6 +149,7 @@ public struct ResourceReceiver: Sendable {
         previousWindow: Int? = nil,
         previousExpectedRate: Double? = nil,
         previousLosses: ResourceLossHistory = ResourceLossHistory(),
+        asksAgainEarly: Bool = false,
         at now: Date
     ) throws(ResourceFailure) {
         try advertisement.validateSegmentFields()
@@ -167,6 +174,8 @@ public struct ResourceReceiver: Sendable {
         self.advertisement = advertisement
         self.cipher = cipher
         self.partSize = partSize
+        self.linkRTT = linkRTT
+        self.asksAgainEarly = asksAgainEarly
         self.partCount = partCount
         self.maximumSize = segmentLimit
         parts = [Data?](repeating: nil, count: partCount)
@@ -190,6 +199,39 @@ public struct ResourceReceiver: Sendable {
     public mutating func start(at now: Date) -> [Data] {
         applyHashmap(segment: 0, hashes: advertisement.hashmap)
         return requestNext(at: now)
+    }
+
+    /// Asks for the first parts again when the sender repeats the advertisement: it does so only while no
+    /// request reached it, and gives up after a few repeats, on a slow link before our own wait ends.
+    /// The reference waits then, and loses the transfer. A request sent within the last round trip may
+    /// still be on its way, so it is not repeated.
+    ///
+    /// - Returns: The part request, or nothing when parts arrived already or the request is recent.
+    public mutating func handleRepeatedAdvertisement(at now: Date) -> [Data] {
+        guard asksAgainEarly, state == .transferring, receivedCount == 0, let requestSentAt,
+              now.timeIntervalSince(requestSentAt) >= linkRTT else { return [] }
+        return repeatRequest(at: now)
+    }
+
+    /// Asks for the missing parts at once when the sender asks for our proof: it does so only after it
+    /// sent every part, three times at most, and then it gives up. The query comes unencrypted, so it
+    /// changes no window and uses no retry, and it counts only after a round trip of silence
+    /// that is no shorter than the longest gap between two parts.
+    ///
+    /// - Returns: The part request, or nothing when parts may still be on their way.
+    public mutating func handleProofQuery(at now: Date) -> [Data] {
+        guard asksAgainEarly, state == .transferring,
+              now.timeIntervalSince(lastActivity) >= max(linkRTT, flow.smoothedRTT, flow.longestGap) else { return [] }
+        return repeatRequest(at: now)
+    }
+
+    /// Asks once more for what the last request did not bring.
+    private mutating func repeatRequest(at now: Date) -> [Data] {
+        waitingForHashmap = false
+        let packets = requestNext(at: now)
+        isRepeat = true
+        doubtfulRounds = 2
+        return packets
     }
 
     /// Takes a hashmap update (RESOURCE_HMU, `Resource.hashmap_update_packet`).
@@ -329,11 +371,7 @@ public struct ResourceReceiver: Sendable {
         latestLoss = (pause, flow)
         flow.recordLoss(parts: roundParts, arrived: max(0, roundParts - outstandingParts), wait: pause)
         retriesLeft -= 1
-        waitingForHashmap = false
-        let packets = requestNext(at: now)
-        isRepeat = true
-        doubtfulRounds = 2
-        return (packets, .none)
+        return (repeatRequest(at: now), .none)
     }
 
     /// When the parts still missing count as lost, unless one arrives before; nil when the transfer is over.
@@ -345,7 +383,10 @@ public struct ResourceReceiver: Sendable {
             retriesUsed: ResourceTransfer.maximumRetries - retriesLeft
         )
         if !waitingForHashmap, outstandingParts > 0, roundArrival != nil,
-           let silence = flow.silenceTimeout(outstandingBytes: outstandingBytes, lastPartArrived: !isRepeat && roundLastIndex.map { parts[$0] != nil } ?? false) {
+           let silence = flow.silenceTimeout(
+               outstandingBytes: outstandingBytes, lastPartArrived: !isRepeat && roundLastIndex.map { parts[$0] != nil } ?? false,
+               needsRhythm: !asksAgainEarly
+           ) {
             wait = min(wait, silence)
         }
         return lastActivity.addingTimeInterval(wait)

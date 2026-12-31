@@ -10,7 +10,13 @@ extension EngineCore {
     /// What the engine does next for a message, from its phase; nil when nothing happens by
     /// itself before the end of its retry window. `time` is the time to judge by, now when it is nil.
     func attemptState(of message: OutboundMessage, at time: Date? = nil) -> OutboundAttemptState? {
-        guard running, canWrite else { return .waitingForConnection }
+        guard running, canWrite || isOnRadio(message.id) else {
+            guard running else { return .waitingForConnection }
+            if needsServer(message) { return .waitingForServer }
+            // The radio takes it as soon as the packets before it are gone.
+            return goesByRadio(message) ? .waitingForAirtime(until: nil) : .waitingForConnection
+        }
+        if let state = radioState(of: message.id) { return state }
         switch message.phase {
         case .linking:
             return isOpeningLink(to: message.destination) ? .reachingRecipient : .waitingForLink

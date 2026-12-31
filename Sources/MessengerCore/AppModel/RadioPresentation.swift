@@ -1,0 +1,164 @@
+// MagHop - Copyright (c) 2026 Valerio Gioia
+// SPDX-License-Identifier: GPL-3.0-or-later
+// See LICENSE, LICENSE-EXCEPTION (App Store permission) and NOTICE in the repository root.
+
+import Foundation
+import RNSKit
+
+/// What Connection shows for the radio of this device (design/radio/README.md).
+public struct RadioPresentation: Equatable, Sendable {
+    /// What the end of the row shows.
+    public enum Ending: Equatable, Sendable {
+        case connected
+        /// The radio is on and may only receive.
+        case listenOnly
+        /// A new attempt runs, with its word: "Connecting…".
+        case connecting(String)
+        /// The radio is away; the reason and what to do are in `problem`.
+        case disconnected
+        /// The radio was turned off without a failure; a tap connects it again.
+        case reconnect
+    }
+
+    /// The name of the radio, or its address when it is reached over Wi-Fi.
+    public let name: String
+    /// How it is reached, with the spreading factor once the radio confirmed it: "Bluetooth LE · SF9".
+    public let detail: String
+    /// The same with the transmit power, for Radio settings. A radio that may only receive has none.
+    public let settingsDetail: String
+    public let ending: Ending
+    /// Whether the radio is reached over Wi-Fi.
+    public let isWiFi: Bool
+    /// Why the radio is away. It stays while a new attempt runs.
+    public let problem: RadioProblem?
+
+    /// The name of a radio, or its address when it is reached over Wi-Fi.
+    public static func name(of way: RadioConfiguration.Way) -> String {
+        switch way {
+        case .bluetooth(_, let name): name
+        case .wifi(let host, _): host
+        }
+    }
+
+    /// Describes a radio in a state.
+    public init(_ configuration: RadioConfiguration, state: RadioModel.State, problem: RadioProblem? = nil) {
+        let way: String
+        switch configuration.way {
+        case .bluetooth: (way, isWiFi) = ("Bluetooth LE", false)
+        case .wifi: (way, isWiFi) = ("Wi-Fi", true)
+        }
+        name = Self.name(of: configuration.way)
+        self.problem = problem
+        switch state {
+        case .connected(let settings):
+            let isListening = RadioAdvice(settings)?.isListenOnly == true
+            let detail = "\(way) · SF\(settings.spreadingFactor)"
+            self.detail = detail
+            settingsDetail = isListening ? detail : "\(detail) · \(settings.txPower) dBm"
+            ending = isListening ? .listenOnly : .connected
+        case .connecting:
+            (detail, settingsDetail, ending) = (way, way, .connecting(problem?.progress ?? "Connecting…"))
+        case .off:
+            (detail, settingsDetail, ending) = ("\(way) · Disconnected", way, .reconnect)
+        case .failed:
+            (detail, settingsDetail, ending) = (way, way, .disconnected)
+        }
+    }
+
+    /// The words at the end of the row.
+    public var status: String {
+        switch ending {
+        case .connected: "Connected"
+        case .listenOnly: "Listen only"
+        case .connecting(let word): word
+        case .disconnected: "Disconnected"
+        case .reconnect: "Reconnect"
+        }
+    }
+
+    /// Whether the radio is on.
+    public var isOn: Bool {
+        ending == .connected || ending == .listenOnly
+    }
+
+    /// The row as VoiceOver reads it.
+    public var spoken: String {
+        ending == .reconnect ? "\(name), \(detail)" : "\(name), \(detail), \(status)"
+    }
+
+    /// What VoiceOver says once when the radio comes or goes: the row, and why the radio is away.
+    public var announcement: String {
+        problem.map { "\(spoken). \($0.text)" } ?? spoken
+    }
+
+    /// The note under the row while the airtime is used up.
+    ///
+    /// - Returns: The sentence, and the clock time in it when one is known and still ahead.
+    public static func limitNote(
+        _ wait: RadioModel.AirtimeWait, now: Date, calendar: Calendar = .current, locale: Locale = .current
+    ) -> (text: String, time: String?) {
+        guard let until = wait.until, until > now else {
+            return ("Radio send limit reached. Sending resumes automatically.", nil)
+        }
+        let time = OutboundRetryText.time(until, now: now, calendar: calendar, locale: locale)
+        return (
+            "Radio send limit reached. Sending resumes automatically \(time).",
+            ConversationLateness.time(until, calendar: calendar, locale: locale)
+        )
+    }
+
+    /// The note about a lower transmit power that the radio chose.
+    public static func powerNote(_ reduction: RNodeSession.PowerReduction) -> String {
+        "The radio reduced transmit power from \(reduction.requested) to \(reduction.confirmed) dBm."
+    }
+}
+
+extension RadioModel {
+    /// The route under which peers heard by radio are kept beside those of the servers
+    /// (`MessengerModel.heardOn`). It is no server and is never in the server list.
+    nonisolated static let route = UUID(uuidString: "4D487230-5244-4F01-8000-000000000001")!
+
+    /// Whether the radio is on and carries messages.
+    public var isReady: Bool {
+        if case .connected = state { true } else { false }
+    }
+
+    /// The row in Connection; nil without a radio.
+    public var presentation: RadioPresentation? {
+        configuration.map { RadioPresentation($0, state: state, problem: problem) }
+    }
+}
+
+extension MessengerModel {
+    /// The connection over every way into the network, for the overall status: Connected while our
+    /// radio is on and may send, else the state of the servers.
+    public var overallPhase: ConnectionPhase {
+        radio?.canSend == true ? .connected : connectionPhase
+    }
+
+    /// Whether the only way into the network is a radio that may only receive
+    /// (design/radio/README.md, Frequency and power).
+    public var isListeningOnly: Bool {
+        overallPhase != .connected && radio?.advice?.isListenOnly == true
+    }
+
+    /// The overall status in the Chats header.
+    public var overallSummary: ConnectionSummary {
+        isListeningOnly ? .listenOnly : overallPhase.summary
+    }
+
+    /// The overall status in words at `now`: "Listen only", or that of `overallPhase`.
+    public func overallLabel(now: Date) -> String {
+        isListeningOnly ? ConnectionSummary.listenOnly.label : overallPhase.label(now: now)
+    }
+
+    /// Tells the engine who is no stranger by radio: the saved contacts and everybody the user wrote
+    /// to, from the saved data. The engine itself leaves out who is blocked.
+    func shareKnownContacts() async {
+        guard radio != nil, let engine = engine as? LXMFMessengerEngine else { return }
+        let writtenTo = peers.lazy.filter(\.hasConversation).map(\.destination).filter { peer in
+            self.store.messages(with: peer).contains { $0.direction == .outbound }
+        }
+        await engine.setKnownContacts(savedContacts.union(writtenTo))
+    }
+}

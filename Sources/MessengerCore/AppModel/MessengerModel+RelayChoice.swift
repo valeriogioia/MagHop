@@ -352,6 +352,8 @@ extension MessengerModel {
         guard case .relayActivity(let activity) = event else { return false }
         if activity.node == MagHopInbox.destination, activity.kind == .checkSucceeded || activity.kind == .checkFailed {
             magHopInboxCheckEndedAt = activity.at
+            // MagHop's server alerts for this relay only, and nothing waits there anymore.
+            if activity.kind == .checkSucceeded, instantNotifications != nil { reactionNotifier?.removeServerAlert() }
         }
         var record = relayChoice
         record.record(activity)

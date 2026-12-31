@@ -134,6 +134,7 @@ public struct MessengerRootView: View {
         guard case .loading = state, options.launchFrame == nil else { return }
         if let directory = try? dataDirectory(), IdentityRemoval.isAwaitingSetup(directory: directory),
            !(options.useMockEngine && options.resetData) {
+            InstantNotificationEnvironment.shared.useNoIdentity()
             state = .awaitingSetup
             return
         }
@@ -157,6 +158,7 @@ public struct MessengerRootView: View {
         let store = MessengerBootstrap.identityStore(options: activeOptions)
         do {
             if try !store.hasKey() {
+                InstantNotificationEnvironment.shared.useNoIdentity()
                 guard activeOptions.createsMockIdentity else {
                     state = .choosingIdentity(store)
                     return
@@ -340,6 +342,10 @@ enum MainRoute: Hashable {
     case activityEvent(UInt64, expanded: Bool)
     /// The detail of a saved server, by its stable id.
     case serverDetail(UUID)
+    /// Radio settings, from Connection.
+    case radio
+    /// A step of the setup of a radio, from Connection or Radio settings.
+    case radioSetup(RadioSetupModel.Step)
     /// My profile: the photo, the display name and the photo audience, from the settings.
     case myProfile
     /// Who can see my profile photo, from Privacy or My profile.
@@ -350,6 +356,10 @@ enum MainRoute: Hashable {
     case blockedContacts
     /// Settings → Notifications: the permission and the link to Notification previews.
     case notifications
+    /// Settings → Notifications → What our server sees.
+    case instantNotificationDetails
+    /// Settings → Notifications → Add MagHop server, on iPhone.
+    case addMagHopServer
     /// Settings → Privacy → Notification previews, also linked from Settings → Notifications.
     case notificationPreviews
     /// Blocked contacts → Block by address.
@@ -394,6 +404,8 @@ struct HomeView: View {
     let onboardingStart: OnboardingStart?
 
     @ViewState private var path: [MainRoute] = []
+    /// What was changed in Get messages sooner, kept while the notice moves between displays.
+    @ViewState private var noticeDraft = InstantNoticeDraft()
     /// Whether the setup is on screen; it stays until the user opens the chats.
     @ViewState private var isOnboarding: Bool
     /// The connection phase last announced to VoiceOver.
@@ -471,7 +483,8 @@ struct HomeView: View {
             try? await Task.sleep(for: .seconds(4))
             mayBecomeDuo = false
         }
-        .onChange(of: model.connectionPhase) { _, phase in
+        .announcesRadioLimit(model)
+        .onChange(of: model.overallPhase) { _, phase in
             announce(phase)
         }
         .onChange(of: model.announcement) { _, announcement in
@@ -496,7 +509,10 @@ struct HomeView: View {
             .standsAboveMeasuredFold()
         } else {
             mainScreens
-            .environment(\.pushRoute, PushRoute(push: push))
+            .modifier(InstantNoticePresenter(
+                instant: model.instantNotifications, style: isOnDuo ? nil : Self.isPad ? .pad : .phone, draft: $noticeDraft
+            ))
+            .environment(\.pushRoute, PushRoute(leavingIn: $path, push: push))
             .environment(\.savedContactReturn, path.contains(.contacts) ? SavedContactReturn(show: showSavedContact) : nil)
             .onAppear {
                 guard path.isEmpty else { return }
@@ -554,7 +570,7 @@ struct HomeView: View {
             }
             // Over every width of the window, so a resized window keeps the sheet as it is.
             .sheet(isPresented: Binding(
-                get: { contactsSheet != nil },
+                get: { contactsSheet != nil && !isNoticeDue },
                 set: { if !$0 { closeContacts() } }
             )) {
                 contactsStack
@@ -591,6 +607,7 @@ struct HomeView: View {
         return splitScreens(layout: layout, listWidth: listWidth, gap: gap, keepsConversation: true)
         // Behind the fold.
         .background(MagHopSurface.background.ignoresSafeArea())
+        .modifier(InstantNoticePresenter(instant: model.instantNotifications, style: .duo, draft: $noticeDraft))
         .environment(\.windowLayout, layout)
         .environment(\.conversationAnchors, anchors)
         .onChange(of: ActivePeerSplit(arrangement: arrangement, seating: nil) != nil, initial: true) { _, hasPanes in
@@ -631,6 +648,11 @@ struct HomeView: View {
         .onChange(of: layout, initial: true) { previous, current in
             changeLayout(from: windowLayout == nil ? current : previous, to: current)
         }
+    }
+
+    /// Whether Get messages sooner is over the chats: the other sheets wait until Continue.
+    private var isNoticeDue: Bool {
+        model.instantNotifications?.isNoticeDue == true
     }
 
     /// Whether the main screens are those of iPhone Duo, which keep their conversation built.
@@ -759,7 +781,7 @@ struct HomeView: View {
                 .environment(\.isConversationCovered, keepsConversation && usesSheets)
                 .environment(\.toggleSidebar, fillsDuo ? nil : sidebarToggle(in: layout))
                 .sheet(isPresented: Binding(
-                    get: { usesSheets && layout != .inspector && SplitRoutes(path: path).contact != nil },
+                    get: { usesSheets && !isNoticeDue && layout != .inspector && SplitRoutes(path: path).contact != nil },
                     set: { if !$0, usesSheets, layout != .inspector { closeContact() } }
                 )) {
                     contactStack(showsClose: true)
@@ -792,7 +814,7 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { usesSheets && contactsSheet == nil && SplitRoutes(path: path).sheet != nil },
+            get: { usesSheets && !isNoticeDue && contactsSheet == nil && SplitRoutes(path: path).sheet != nil },
             set: { if !$0, usesSheets, contactsSheet == nil { closeSheet() } }
         )) {
             sheetStack
@@ -1289,12 +1311,17 @@ struct HomeView: View {
             return FileScreenshot(screen: screen).map { [.chat($0.peer)] } ?? []
         case let screen? where options.useMockEngine && VideoScreenshot(screen: screen) != nil:
             return VideoScreenshot(screen: screen)?.path ?? []
+        case let screen? where options.useMockEngine && RadioSendBoard(screen: screen) != nil:
+            guard let board = RadioSendBoard(screen: screen), board != .connection else { return [.connection] }
+            return [.chat(RadioSendBoard.peer)] + (board.isInfo ? [.messageInfo(RadioSendBoard.peer, nil)] : [])
         #endif
         case "connection", "server-order-connection": return [.connection]
         #if DEBUG
         case let screen? where options.useMockEngine && ActivePeerScreenshot(screen: screen) != nil:
             guard ActivePeerScreenshot(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
+        case let screen? where options.useMockEngine && RadioBoard(screen: screen) != nil:
+            return [.connection] + (RadioBoard(screen: screen)?.routes ?? [])
         case let screen? where options.useMockEngine && PeerSearchBoard(screen: screen) != nil:
             guard PeerSearchBoard(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
@@ -1335,6 +1362,8 @@ struct HomeView: View {
         case "relay-stop-previous": return [.settings, .offlineDelivery, .stopPreviousRelay]
         case let screen? where NotificationPreviewEnvironment.screenshot(options: options) != nil:
             return NotificationPreviewEnvironment.Screenshot(rawValue: screen)?.settingsPath ?? []
+        case "instant-details": return [.settings, .notifications, .instantNotificationDetails]
+        case "instant-server": return [.settings, .notifications, .addMagHopServer]
         case let screen? where AppLockEnvironment.Screenshot(rawValue: screen)?.settingsPath != nil:
             return AppLockEnvironment.Screenshot(rawValue: screen)?.settingsPath ?? []
         case "activity-detail":
@@ -1615,7 +1644,14 @@ struct HomeView: View {
         case .deviceBackups:
             DeviceBackupsView()
         case .notifications:
-            NotificationSettingsView(previews: NotificationPreviewEnvironment.settings)
+            NotificationSettingsView(previews: NotificationPreviewEnvironment.settings, model: model)
+        case .instantNotificationDetails:
+            InstantNotificationExplanation(isPad: Self.isPad)
+        case .addMagHopServer:
+            AddMagHopServerView(model: model, style: isOnDuo ? .duo : .phone) { _ in
+                if path.last == .addMagHopServer { path.removeLast() }
+            }
+            .magHopNavigationTitle()
         case .notificationPreviews:
             NotificationPreviewsView(settings: NotificationPreviewEnvironment.settings)
         case .blockedContacts:
@@ -1656,6 +1692,10 @@ struct HomeView: View {
             ServerDetailView(
                 servers: ServersModel(model: model), serverID: id, parent: path.contains(.connection) ? "Connection" : "Servers"
             )
+        case .radio:
+            if let setup = model.radioSetup { RadioSettingsView(setup: setup) }
+        case .radioSetup(let step):
+            if let setup = model.radioSetup { RadioSetupView(setup: setup, step: step) }
         case .offlineDelivery:
             OfflineDeliveryView(model: model, navigation: relayNavigation)
         case .chooseRelay:

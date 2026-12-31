@@ -116,6 +116,7 @@ struct DuoReader<Content: View>: View {
             content(arrangement)
                 .environment(\.duoArrangement, arrangement)
                 .environment(\.duoSeating, arrangement.seating(in: measured))
+                .environment(\.duoFirstSide, DuoArrangement.firstSide(measured, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize))
                 .environment(\.isDuoCover, measured.fold == nil)
         }
     }
@@ -142,6 +143,10 @@ private struct IsDuoCoverKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    /// The width that a page may use at accessibility text sizes on a display folded like a book;
+    /// nil in every other pose and at every other size (see `DuoArrangement.firstSide`).
+    @Entry var duoFirstSide: CGFloat?
+
     /// Whether the app is on the cover display of an iPhone Duo, or in a window that does not
     /// reach the fold, where Chats has no refresh button; false on every other device.
     var isDuoCover: Bool {

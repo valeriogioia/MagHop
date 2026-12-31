@@ -133,12 +133,12 @@ struct SettingsView: View {
                     NavigationLink(value: MainRoute.connection) {
                         CardRow(
                             systemImage: "wifi",
-                            title: model.connectionPhase.label,
+                            title: model.overallLabel(now: Date()),
                             showsChevron: true
                         )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Connection status, \(model.connectionPhase.label)")
+                    .accessibilityLabel("Connection status, \(model.overallLabel(now: Date()))")
                     Divider().padding(.leading, 56)
                     offlineDeliveryRow
                     Divider().padding(.leading, 56)
@@ -152,6 +152,13 @@ struct SettingsView: View {
                 IdentitySettingsSection(model: model, backUp: backUp, screenshot: screenshot)
             }
             .id(Self.identitySectionID)
+
+            #if DEBUG
+            // Not on the boards, so not in the mock runs that are compared with them.
+            if !MessengerLaunchOptions.current.useMockEngine {
+                section("Development") { RadioTrialRow(radio: model.radio) }
+            }
+            #endif
 
             if showsAppearance {
                 MagHopAppearancePicker(showsSample: false)

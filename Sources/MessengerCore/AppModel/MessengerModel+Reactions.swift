@@ -190,6 +190,7 @@ extension MessengerModel {
         }
         saveNow()
         reloadReactions(message.peer)
+        await (engine as? LXMFMessengerEngine)?.renewRadioAttempts(of: failed.id, to: message.peer)
         await handReactionToEngine(id: failed.id, peer: message.peer, target: target, change: failed.change,
                                    issuedAt: failed.issuedAt, retryUntil: retryUntil)
         return true

@@ -1,6 +1,6 @@
-# Add a radio over Wi-Fi · MH-012
+# Radio connection · MH-012
 
-Design proposal for an update after 1.0.0. Verify supported transport modes, radio settings and readiness on the test RNode before implementation. These local screens simulate the radio and server independently. The reference sends no traffic and asks for no device access.
+The [radio problems](#radio-problems) design is for the update after 1.1.0. Verify transport support, settings and readiness on the test RNode. These local screens simulate the radio and server independently. The reference sends no traffic and asks for no device access.
 
 [Start on iPhone](index.html?device=iphone) · [iPad](index.html?device=ipad) · [Mac](index.html?device=mac) · [iPhone Duo](index.html?device=duo) · [Original combined view](../README.md#tcp-servers-and-a-bluetooth-radio)
 
@@ -12,7 +12,47 @@ Design proposal for an update after 1.0.0. Verify supported transport modes, rad
 - **Connect** attempts this endpoint only. Use platform permission handling if needed, without a separate MagHop permission screen. A trusted local network, hotspot or reachable private connection may be used. The prototype simulates an [unreachable radio](index.html?screen=error) with a host ending in .invalid. Preserve fields and let **Try again** repeat the radio action. Do not retry a denied permission in a loop. Provide **Open Settings** only for a known denial.
 - Wait for a usable radio interface before displaying [Wi-Fi · SF9](index.html?screen=connected) or [Bluetooth LE · SF9](index.html?screen=bluetooth). Use the actual profile value. Tap the radio row to inspect the endpoint or change method. Reuse [Radio settings](../MagHop-iOS.html?screen=settings#library) for all parameters. The prototype demonstrates changing the profile. Keep the saved radio until a replacement succeeds. Make a single route per RNode so a method change cannot double-count it.
 - A Wi-Fi bridge can use TCP locally. Keep it out of the **TCP servers** total and never treat it as a faster server route. Preserve the combined status, peer deduplication and separate reconnect controls from [Connection](../README.md#tcp-servers-and-a-bluetooth-radio).
-- Pass the active RNode’s confirmed bandwidth, spreading factor and coding rate to the [radio attachment preview](../radio-send/README.md#before-transmission). With no saved TCP server, [Send by radio?](../radio-send/index.html?screen=radio-only) offers only **Send by radio** and **Cancel**.
+- Pass the active RNode’s confirmed bandwidth, spreading factor and coding rate to the [radio attachment preview](../radio-send/README.md#before-transmission). Check [whether the file can travel by radio](../radio-send/README.md#file-too-large-for-radio) before asking **Send by radio?**
+- Use `antenna.radiowaves.left.and.right` for [Add radio](index.html?screen=connection) and a [Bluetooth LE radio](index.html?screen=bluetooth). Keep the Wi-Fi glyph for a [Wi-Fi radio](index.html?screen=connected). Always name the method in the row. When a Wi-Fi radio has no name, show the saved host or IP address as its title and keep the port in the details. Preserve long addresses and let them wrap.
+
+## Radio problems
+
+In **Connection**, keep **Disconnected** on the affected radio. Place one short explanation immediately under its row, followed by at most one action. On iPad and Mac the action sits beside the explanation when space permits. While setting up a new radio, put the same feedback under the selected device or endpoint. Leave any previously working route intact until a replacement succeeds.
+
+Keep the header **Connected** whenever another route works. Preserve TCP servers, peers and their controls. With no usable route, the header follows the normal connection state. Omit the spreading factor on an unavailable radio. Clear the explanation only when the condition clears, the reason changes or the radio is removed.
+
+| Condition | Text under the radio | Action |
+| --- | --- | --- |
+| [Bluetooth off](index.html?screen=bt-off) | Bluetooth is off. Turn it on to reconnect. | None. Resume when the system reports that Bluetooth is on. |
+| [Access denied](index.html?screen=bt-denied) | Allow MagHop to use Bluetooth to connect to this radio. | **Open Settings** for a confirmed denial. Recheck access on return. |
+| [Pairing failed](index.html?screen=pairing) | Couldn’t pair with the radio. Check the code and try again. | **Try again** starts system pairing for this device. |
+| [Pairing forgotten](index.html?screen=forgotten) | The radio forgot this device. In Settings → Bluetooth, forget this radio. Then add it again in MagHop. | **Add radio** opens setup after the user removes the old pairing. On [Mac](index.html?device=mac&screen=forgotten) use **System Settings → Bluetooth**. |
+| [Incompatible device](index.html?screen=not-rnode) | This device isn’t an RNode. Choose a different radio. | **Choose radio** opens the radio picker. |
+| [Old firmware](index.html?screen=firmware) | MagHop needs newer radio firmware. Update the radio, then reconnect. | **Reconnect** checks again after an external update. |
+| [Settings rejected](index.html?screen=rejected) | The radio rejected these settings. Review them and try again. | **Review settings** opens the editable draft. **Apply** requests confirmation again. |
+| [No confirmation](index.html?screen=unconfirmed) | The radio didn’t confirm the settings. | **Try again** repeats the settings check. Keep the last confirmed values. |
+| [Hardware error](index.html?screen=hardware) | The radio reported a hardware error. Restart it before reconnecting. | **Reconnect** checks the radio after the restart. Keep the error if it persists. |
+| [Stopped responding](index.html?screen=unresponsive) | The radio stopped responding. Check that it’s on and within range. | **Reconnect** retries this radio alone. |
+
+- Only use the incompatible-device text for a definite `.notARadio` response. For `.notDetected` during discovery show **MagHop couldn’t detect an RNode.** with **Try again**. A previously working radio may be off, restarting or out of range. Avoid guessing the cause.
+- Reserve **Open Settings** for a confirmed permission denial with a supported destination. If unavailable, give the steps in text. Removing a pairing always requires the user to open Bluetooth settings manually. **Add radio** cannot remove the system pairing or jump to its removal screen.
+- When `.settingsNotConfirmed`, `.silent`, `.restarted` or `.bluetoothOff` has a scheduled `retryAt`, keep a single attempt. A manual retry advances that attempt and disables the button while it runs. Wait for Bluetooth to be on and access granted. Respect manual disconnection. Never retry a rejected configuration automatically.
+- Keep any unconfirmed settings as a draft. Use the [power adjustment](#confirmed-transmit-power) only after an explicit success. If an earlier configuration still works, keep that connection active and put the reason by **Apply** in Radio settings.
+- In the gallery, **Bluetooth on** and **Allow access** simulate external changes. **Open Settings** shows a preview only. Retry examples assume that the external cause has been resolved.
+
+## Frequency and power
+
+In **Radio settings**, put the response under the field that triggered it. Both checks come from the engine. Keep **Apply** enabled for a valid change. Do not add a confirmation dialog. While editing, the radio summary shows the last confirmed settings. Announce a change in guidance once through VoiceOver and keep focus on the field. Wrap the text at large sizes.
+
+| Engine result | Location and text | After Apply succeeds |
+| --- | --- | --- |
+| [Alarm frequency](index.html?screen=listen-only) | Under **Frequency**, show **Listen only. MagHop won’t transmit on this alarm frequency.** Disable and dim **TX power**, preserving its value. | Keep reception active. Show **Listen only** in the radio summary and on that radio in Connection. Leave the explanation visible in settings. |
+| [Possible excess power](index.html?screen=power-warning) | Under **TX power**, show **This power may exceed the limit for this frequency in Europe. Check local rules and your antenna gain.** Keep the field editable. | Apply once. Recheck the confirmed value, including any [power adjustment](#confirmed-transmit-power), and retain the advice while it applies. |
+
+- If both conditions occur, show only **Listen only**. Changing to another frequency immediately re-enables **TX power** and rechecks the draft. Changing a draft never unlocks the active radio. Wait for successful confirmation before changing its capabilities.
+- Block every transmission on a listen-only radio, including queued messages, retries, automatic acknowledgments, announcements and forwarding. Do not show a countdown, a send estimate or an automatic restart. Keep other routes independent. With TCP connected, the header stays **Connected** and **Announce now** can use TCP. With only this radio, use **Listen only** in the header and disable **Announce now**.
+- The gallery uses two simulated responses, with [868.650 MHz](https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ%3AL_202500105#page=15) for listening and 867.200 MHz at 20 dBm for the advisory. These examples illustrate the UI only. Use engine signals for the actual radio configuration. MagHop cannot infer the applicable rules or antenna gain from the controls. Absence of a warning never certifies compliance.
+- To compare, open [Power warning](index.html?screen=power-warning), switch to 868.650 MHz, then back to 867.200 MHz. The stored 20 dBm choice and its warning return. Select 14 dBm to see the other simulated response. In [Listen only](index.html?screen=listen-only), choose **Apply**, then **Back** to inspect Connection.
 
 ## Confirmed transmit power
 
@@ -40,7 +80,7 @@ Use a button per route. VoiceOver reads the radio name, method, spreading factor
 
 ## Boards
 
-Open any scene in the [interactive reference](index.html). Change device, theme or appearance and select **View PNG**. Each folder contains eight examples per device, with the device name followed by connection, choose, wifi, connected, error, bluetooth, power or limit.
+Open any scene in the [interactive reference](index.html). Change device, theme or appearance and select **View PNG**. Each folder contains 20 examples per device. The device name precedes the scene key, including the ten [radio problems](#radio-problems) and two [frequency and power checks](#frequency-and-power). For example, [iPhone · Listen only](boards/pop-light/iphone-listen-only.png), [iPad · Power warning](boards/glass-dark/ipad-power-warning.png), [iPhone · Pairing failed](boards/pop-light/iphone-pairing.png) and [Mac · Pairing forgotten](boards/glass-dark/mac-forgotten.png).
 
 | Device | Pop Light | Pop Dark | Glass Light | Glass Dark |
 | --- | --- | --- | --- | --- |

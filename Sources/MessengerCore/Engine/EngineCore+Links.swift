@@ -244,6 +244,8 @@ extension EngineCore {
             linkPathWaits[purpose] = nil
             return (interface, pathNextHop, pathHops)
         case .unknown:
+            // The path went meanwhile; the request asks for it again or ends.
+            if case .notifier = purpose { return nil }
             guard let first = online.first else { return nil }
             if online.count > 1 {
                 if let until = linkPathWaits[purpose] {
@@ -364,6 +366,7 @@ extension EngineCore {
         guard let link = links[linkID] else { return false }
         if let run = inboxSync, link.purpose == .relay(run.node) { return true }
         if relayCopies.active?.linkID == linkID { return true }
+        if case .notifier(_, let request) = link.purpose { return notifier.exchanges[request] != nil }
         return outboundOrder.contains { id in
             guard let message = outbound[id] else { return false }
             switch message.phase {
@@ -580,6 +583,10 @@ extension EngineCore {
 
     /// Resumes the work that waited for a link.
     func linkEstablished(_ linkID: Data, purpose: OutboundLinkPurpose) {
+        if case .notifier(_, let request) = purpose {
+            sendNotifierRequest(request, on: linkID)
+            return
+        }
         if case .relay(let node) = purpose {
             relays[node]?.routeFailure = nil
             relays[node]?.routeRetry = nil
@@ -630,6 +637,10 @@ extension EngineCore {
         }
         // A link that does not open even with small packets: their size was not the problem.
         if !established { defaultMTUDestinations[purpose.destination] = nil }
+        if case .notifier(_, let request) = purpose {
+            notifierLinkFailed(request, established: established, reason: reason)
+            return
+        }
         // Count one failure even when an inbox check and several deposits share the link.
         if case .relay(let node) = purpose, !established, running, recordFailure {
             relayFailures.recordFailure(of: node, at: now())
@@ -674,9 +685,15 @@ extension EngineCore {
 
     /// Routes an event of a link's transfers to the message or the inbox check it concerns.
     func linkTransfer(_ event: LinkTransfers.Event, linkID: Data, purpose: OutboundLinkPurpose) {
+        if case .notifier(_, let request) = purpose {
+            notifierTransfer(event, request: request)
+            return
+        }
         switch event {
         case .data(let plaintext, _, _):
             switch purpose {
+            case .notifier:
+                break
             case .relay(let node):
                 if let code = LXMFPropagationSync.depositRejection(plaintext) {
                     depositRejected(on: linkID, node: node, code: code)

@@ -561,6 +561,8 @@ struct ImportReplaceStep: View {
     let replace: () -> Void
     /// Leaves the import.
     let cancel: () -> Void
+    /// Whether Instant notifications linked the current address, which the final confirmation says.
+    var isLinked = false
     /// Opens the final confirmation at once (screenshots).
     var confirmsAtOnce = false
 
@@ -571,7 +573,8 @@ struct ImportReplaceStep: View {
     private var confirmationMessage: String {
         IdentityImportText.replaceAlert(
             currentSuffix: String(currentAddress.suffix(8)),
-            newSuffix: flow.summary?.addressSuffix ?? ""
+            newSuffix: flow.summary?.addressSuffix ?? "",
+            isLinked: isLinked
         )
     }
 
@@ -728,6 +731,8 @@ struct ImportIdentitySteps: View {
     var restore: (() -> Void)?
     /// Back up first, from Settings.
     var backUpFirst: (() -> Void)?
+    /// Whether Instant notifications linked the address that would be replaced.
+    var isLinked = false
     /// Opens the replacement's final confirmation at once (screenshots).
     var confirmsReplacementAtOnce = false
 
@@ -809,6 +814,7 @@ struct ImportIdentitySteps: View {
                     },
                     replace: install,
                     cancel: cancelImport,
+                    isLinked: isLinked,
                     confirmsAtOnce: confirmsReplacementAtOnce
                 )
             } else {
@@ -929,6 +935,7 @@ struct SettingsIdentityImportFlow: View {
                     leave: close,
                     install: { Task { await replace() } },
                     backUpFirst: backUp,
+                    isLinked: model.instantNotifications?.isIdentityLinked == true,
                     confirmsReplacementAtOnce: screenshot == .replaceAlert
                 )
                 .standsAboveFold()

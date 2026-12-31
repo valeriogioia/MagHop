@@ -271,9 +271,13 @@ public struct ResourceWindowController: Sendable, Equatable {
     ///   - outstandingBytes: Bytes of the missing parts.
     ///   - lastPartArrived: Whether the last part of the request arrived. A sender sends them in order,
     ///     so the missing ones are not behind it.
-    public func silenceTimeout(outstandingBytes: Int, lastPartArrived: Bool) -> TimeInterval? {
-        guard gapSamples >= Self.minimumGapSamples else { return nil }
+    ///   - needsRhythm: False by radio: a few long parts show no rhythm, but behind the last one nothing
+    ///     comes any more, so too few gaps do not matter then.
+    public func silenceTimeout(outstandingBytes: Int, lastPartArrived: Bool, needsRhythm: Bool = true) -> TimeInterval? {
         let gaps = silenceGaps * longestGap
+        guard gapSamples >= Self.minimumGapSamples else {
+            return !needsRhythm && lastPartArrived && hasRTTSample ? max(smoothedRTT, patience, Self.overtakingAllowance) : nil
+        }
         guard !lastPartArrived else { return max(gaps, patience, Self.overtakingAllowance) }
         let silence = gaps + smoothedRTT + Double(max(0, outstandingBytes)) / max(throughput ?? Self.fallbackThroughput, 1)
         return max(silence, patience, Self.timeoutFloor + 4 * rttDeviation)

@@ -304,6 +304,10 @@ actor EngineCore {
     var suspension = SuspensionState()
     /// The messages still to be left on the MagHop inbox (`EngineCore+RelayCopies`).
     var relayCopies = RelayCopyState()
+    /// The requests to the notification service (`EngineCore+Notifier`).
+    var notifier = NotifierState()
+    /// The messages without an alert that the service hears about (`EngineCore+SilentMessages`).
+    var silentMessages = SilentMessageState()
 
     // MARK: Relays and inbox checks
 
@@ -417,6 +421,26 @@ actor EngineCore {
     var receiptState = EngineReceiptState()
     /// Profile photo marker (see `EngineCore+Profile`).
     var profileState = EngineProfileState()
+    /// Our own radio, when one is used (see `EngineCore+Radio`).
+    var radio: EngineRadio?
+    /// The latest radio, once it is gone: the next one goes on with what it did and heard.
+    var earlierRadio: EngineRadio?
+    /// The messages with files that the user chose to send by radio, with the settings of the radio then.
+    var radioFiles: [UUID: RNodeSettings] = [:]
+    /// Reactions and receipts that went by radio: they never go twice.
+    /// Texts that a relay stored and nobody confirmed yet, for the radio.
+    var storedTexts: [UUID: StoredText] = [:]
+    /// The saved contacts and everybody the user wrote to, as the app told. By radio they get more of
+    /// the airtime for confirmations than strangers.
+    var knownContacts: Set<Data> = []
+    /// When the engine was made, to tell what is new from what the app hands back after a restart.
+    let createdAt: Date
+    /// Radios used so far, to number them.
+    var radioCount = 0
+    /// Whether no radio may be used any more, see `retireRadio()`.
+    var isRadioRetired = false
+    /// The messages that the user sent again: they may go by radio at once.
+    var renewedByUser: Set<UUID> = []
 
     /// Creates the core. See `LXMFMessengerEngine.init` for the parameters.
     init(
@@ -438,6 +462,7 @@ actor EngineCore {
         self.maximumContentLength = maximumContentLength
         self.opportunisticLimit = opportunisticLimit
         self.now = now
+        createdAt = now()
         logHandler = log
         activityHandler = activity
         self.events = events
@@ -535,6 +560,7 @@ actor EngineCore {
         }
         publicHubWaitsLogged = []
         running = true
+        radio?.port.resume()
         runNumber += 1
         servers = Self.uniqueServers(newServers)
         self.displayName = displayName
@@ -694,8 +720,11 @@ actor EngineCore {
         let run = runNumber
         let wasRunning = running
         running = false
+        // First of all: nothing leaves by radio any more, not even while the servers are told goodbye.
+        pauseRadio()
         // Its link closes with the run; that is no failed attempt.
         endActiveRelayCopy()
+        endNotifierRequests()
         // Where each message stands before the connections close (which gives back the
         // transmissions of the lost connection), so that `resume` goes on from there.
         let standing = outbound.mapValues { (phase: $0.phase, transmissions: $0.transmissions) }
@@ -734,12 +763,15 @@ actor EngineCore {
 
     /// Stops everything for good, when the engine is released.
     func shutdown() {
+        stopRadio()
         endTransport()
         running = false
         runNumber += 1
         stampTask?.cancel()
         stampTask = nil
         endActiveRelayCopy()
+        endNotifierRequests()
+        useSilentService(nil)
         for task in preparationTasks.values {
             task.cancel()
         }
@@ -758,6 +790,7 @@ actor EngineCore {
     /// announce rate limit. Returns false when no server is connected (nothing is queued).
     @discardableResult
     func announceNow() -> Bool {
+        radio?.announceWanted = true
         guard isConnected else {
             log("ANNOUNCE requested while not connected: it will be sent after the next connect")
             return false
@@ -829,6 +862,7 @@ actor EngineCore {
             )))
             return
         }
+        knownContacts.insert(destination)
         let timestamp = sentAt.timeIntervalSince1970.isFinite ? sentAt.timeIntervalSince1970 : now().timeIntervalSince1970
         let windowStart = now()
         let deadline = retryUntil ?? Date(timeIntervalSince1970: timestamp).addingTimeInterval(max(0, configuration.deliveryWindow))
@@ -887,6 +921,7 @@ actor EngineCore {
         )
         entry.directOnly = directOnly
         entry.leavesRelayCopy = true
+        entry.radioUse = .text
         entry.userRetry = retired[id] != nil
         if let wait = resumeWait(lastAttemptAt: pacedFrom, since: Date(timeIntervalSince1970: timestamp)) {
             entry.lastAttemptAt = pacedFrom
@@ -1027,6 +1062,7 @@ actor EngineCore {
         // Also those of a message a relay stored: a receipt confirmed it, or it was deleted.
         directAttempts.copies[id] = nil
         directAttempts.repeats[id] = nil
+        storedTexts[id] = nil
         dropRelayCopies([id], reason: "no longer needed")
         guard let message = outbound[id] else { return }
         log("MESSAGE \(id) stopped by the user")
@@ -1320,6 +1356,7 @@ actor EngineCore {
     /// win over the other servers' until our next announce, also when our connection there is
     /// gone. One announce settles it.
     func pathOutrunsAnnounce() -> Bool {
+        if radioOutrunsAnnounce { return true }
         guard servers.count > 1, let path = latestPathEmission else { return false }
         return path > (latestAnnounceEmission ?? .distantPast)
     }
@@ -1574,7 +1611,11 @@ actor EngineCore {
     func enqueue(_ raw: Data, purpose: OutgoingPurpose, on interfaces: [InterfaceID]) -> Bool {
         var queued = false
         for id in interfaces {
-            guard let connection = connections[id] else { continue }
+            guard let connection = connections[id] else {
+                // Only the links that others opened by radio name it here.
+                if id == Self.radioInterface, sendOnRadio(raw) { queued = true }
+                continue
+            }
             if connection.queue.add(OutgoingPacket(raw: raw, purpose: purpose)) {
                 queued = true
             }
@@ -1647,6 +1688,7 @@ actor EngineCore {
             }
             restartSuspendedLinks(at: time)
             tickLinks(at: time)
+            advanceNotifierRequests()
             reportTransferProgress()
         }
         if lastRouterCull.map({ time.timeIntervalSince($0) >= 60 }) ?? true {
@@ -1665,6 +1707,8 @@ actor EngineCore {
             case .delivery(let destination):
                 // Leave the expired deadline in place until linkRoute chooses its fallback.
                 resumePathWaiters(for: destination)
+                linkPathWaits[purpose] = nil
+            case .notifier:
                 linkPathWaits[purpose] = nil
             }
         }
@@ -1686,7 +1730,8 @@ actor EngineCore {
         pruneFileRoutes(at: time)
         sendDirectCopies(at: time)
         sendRepeats(at: time)
-        for id in outboundOrder {
+        tickRadio(at: time)
+        for id in outboundOrder where !isOnRadio(id) {
             continueOverLink(id)
             if goToRelayIfDue(id, at: time) { continue }
             guard let message = outbound[id] else { continue }
@@ -1780,7 +1825,7 @@ actor EngineCore {
 
     /// Starts generating the stamp of our destination, once per engine.
     func prepareAnnounceStamp() {
-        guard announceStampValue == nil, stampTask == nil else { return }
+        guard announceStampValue == nil, stampTask == nil, !configuration.sendsRequestsOnly else { return }
         let identity = identity
         let value = configuration.announceStampValue
         log("Generating the announce stamp")
@@ -1832,7 +1877,7 @@ actor EngineCore {
     /// send what is for us through that server, although we are connected to them. The others
     /// then follow its schedule, so that the servers do not announce in turns.
     func sendAnnounceIfReady() {
-        guard !announceWanted.isEmpty, let stamp = announceStampValue else { return }
+        guard !announceWanted.isEmpty, let stamp = announceStampValue, !configuration.sendsRequestsOnly else { return }
         let time = now()
         let ready = onlineInterfaces.filter { id in
             announceWanted.contains(id) && (announceNotBefore[id].map { time >= $0 } ?? true)
@@ -1968,7 +2013,8 @@ actor EngineCore {
     }
 
     /// Takes a received announce. Returns true when it is a valid `lxmf.delivery`
-    /// announce of a peer, or a valid `lxmf.propagation` announce of a node.
+    /// announce of a peer, a valid `lxmf.propagation` announce of a node, or one of the notification
+    /// service in use.
     ///
     /// - Parameter interface: The server it was heard on; nil for a seeded announce.
     @discardableResult
@@ -1977,7 +2023,9 @@ actor EngineCore {
         // default settings requires it.
         guard let announce = try? Announce(packet: packet), announce.isValid,
               announce.stampSatisfies(cost: Self.requiredAnnounceCost) else { return false }
-        guard announce.aspect == .lxmfPropagation || announce.aspect == .lxmfDelivery else { return false }
+        guard announce.aspect == .lxmfPropagation || announce.aspect == .lxmfDelivery else {
+            return learnNotifier(announce, packet: packet, from: interface, at: time)
+        }
         guard announce.destinationHash != ownDestination else {
             log("ANNOUNCE <  our own announce, hops=\(packet.hops)")
             return false
@@ -2068,6 +2116,7 @@ actor EngineCore {
 
     /// Resumes all pending sends and the inbox check that share this destination.
     func resumePathWaiters(for destination: Data) {
+        if notifier.services.contains(destination) { advanceNotifierRequests() }
         for id in outboundOrder {
             guard let message = outbound[id] else { continue }
             switch message.phase {
@@ -2469,7 +2518,7 @@ actor EngineCore {
     /// engine stops: closing its links then leaves their messages queued.
     func advance(_ id: UUID) {
         defer { reportAttemptState(id) }
-        guard let message = outbound[id], canWrite, running else { return }
+        guard let message = outbound[id], running, canWrite || goesByRadio(message) else { return }
         switch message.phase {
         case .preparing, .sending, .awaitingProof, .waitingForPath, .linking, .directSending, .depositPreparing, .depositing,
              .retryWait:
@@ -2478,6 +2527,11 @@ actor EngineCore {
         case .queued:
             break
         }
+        if goesByRadio(message) {
+            advanceByRadio(id)
+            return
+        }
+        leaveRadioToServers(id)
         if message.stage == .relay {
             if relaysAreOff {
                 takeBackDeposit(id)
@@ -2882,6 +2936,13 @@ actor EngineCore {
     func finish(_ id: UUID, keep: Bool = false) {
         guard let message = outbound.removeValue(forKey: id) else { return }
         outboundOrder.removeAll { $0 == id }
+        radioFiles[id] = nil
+        renewedByUser.remove(id)
+        if keep, message.storedOn != nil {
+            keepStoredText(message)
+        } else {
+            storedTexts[id] = nil
+        }
         if !keep || message.storedOn == nil {
             directAttempts.copies[id] = nil
             directAttempts.repeats[id] = nil
@@ -2929,6 +2990,7 @@ actor EngineCore {
         lateProofs = lateProofs.filter { $0.value.id != entry.id }
         directAttempts.copies[entry.id] = nil
         directAttempts.repeats[entry.id] = nil
+        storedTexts[entry.id] = nil
         log("PROOF <  late proof: message \(entry.id) delivered")
         dropRelayCopies([entry.id], reason: "delivered")
         // Sent again meanwhile (Try again): the rest of an upload to a relay is not needed.

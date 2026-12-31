@@ -68,6 +68,9 @@ public struct LinkTransfers: Sendable {
         /// LXMF sources whose incoming resources are dropped unproved once complete (see
         /// `LXMFSourceFilter`). Responses to our own requests are never filtered.
         public var refusedSources: LXMFSourceFilter
+        /// Whether incoming resources ask for lost parts as soon as the sender shows that it waits
+        /// (`ResourceReceiver.asksAgainEarly`). For links by radio.
+        public var asksAgainEarly: Bool
 
         /// Creates a configuration.
         public init(
@@ -81,7 +84,8 @@ public struct LinkTransfers: Sendable {
             minimumReceiptTimeout: TimeInterval = 1,
             minimumSegmentWait: TimeInterval = 30,
             largePacketTimeout: TimeInterval = 8,
-            refusedSources: LXMFSourceFilter = LXMFSourceFilter()
+            refusedSources: LXMFSourceFilter = LXMFSourceFilter(),
+            asksAgainEarly: Bool = false
         ) {
             self.acceptsResources = acceptsResources
             self.maximumResourceSize = max(0, min(maximumResourceSize, ResourceTransfer.maximumSegmentedSize))
@@ -94,6 +98,7 @@ public struct LinkTransfers: Sendable {
             self.minimumSegmentWait = max(0, minimumSegmentWait)
             self.largePacketTimeout = max(0, largePacketTimeout)
             self.refusedSources = refusedSources
+            self.asksAgainEarly = asksAgainEarly
         }
     }
 
@@ -575,6 +580,9 @@ public struct LinkTransfers: Sendable {
             case LinkPacket.Context.cacheRequest:
                 if let cached = sentProofs.first(where: { $0.hash == packet.data })?.packet {
                     output.packets.append(cached)
+                } else if incomingOrder.count == 1, let packets = incoming[incomingOrder[0]]?.handleProofQuery(at: now), !packets.isEmpty {
+                    // The sender of a resource sent all of it and waits for a proof that we cannot give yet.
+                    output.packets += packets
                 } else {
                     output.events.append(.dropped("cache request for an unknown packet"))
                 }
@@ -843,8 +851,15 @@ public struct LinkTransfers: Sendable {
             return
         }
         let hash = advertisement.hash
-        if incoming[hash] != nil {
-            // RNS.Resource.accept ignores an advertisement for a resource already in transfer.
+        if var receiver = incoming[hash] {
+            // RNS.Resource.accept ignores an advertisement for a resource already in transfer. We ask
+            // again by radio when the sender got no request yet.
+            let packets = receiver.handleRepeatedAdvertisement(at: now)
+            incoming[hash] = receiver
+            guard packets.isEmpty else {
+                output.packets += packets
+                return
+            }
             output.events.append(.dropped("advertisement of a resource already in transfer"))
             return
         }
@@ -892,7 +907,8 @@ public struct LinkTransfers: Sendable {
                 receiver = try ResourceReceiver(
                     advertisement: advertisement, cipher: cipher, mtu: mtu, linkRTT: rtt,
                     establishmentCost: establishmentCost, maximumSize: limit,
-                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses, at: now
+                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses,
+                    asksAgainEarly: configuration.asksAgainEarly, at: now
                 )
             } catch {
                 refusal = error
@@ -977,7 +993,8 @@ public struct LinkTransfers: Sendable {
                 receiver = try ResourceReceiver(
                     advertisement: advertisement, cipher: cipher, mtu: mtu, linkRTT: rtt,
                     establishmentCost: establishmentCost, maximumSize: assembly.limit,
-                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses, at: now
+                    previousWindow: lastWindow, previousExpectedRate: lastExpectedRate, previousLosses: lastLosses,
+                    asksAgainEarly: configuration.asksAgainEarly, at: now
                 )
             } catch {
                 failure = error

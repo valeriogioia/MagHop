@@ -97,6 +97,21 @@ public final class LXMFMessengerEngine: MessengerEngine {
         await core.start(servers: servers, displayName: displayName, knownPeers: knownPeers)
     }
 
+    /// Sets who gets the larger share of the airtime for confirmations by radio: the saved contacts and
+    /// everybody the user wrote to. Whom the user writes to later is added by itself.
+    func setKnownContacts(_ destinations: Set<Data>) async {
+        await core.setKnownContacts(destinations)
+    }
+
+    /// Lets a message go by our radio although it carries files, also before it is sent, or no longer.
+    /// Files that the user did not choose the radio for wait for a server.
+    ///
+    /// - Parameter settings: The settings of the radio that the user chose it with, or nil to take the
+    ///   choice back. With slower ones the file waits again.
+    func setRadioChoice(_ settings: RNodeSettings?, for id: UUID) async {
+        await core.setRadioChoice(settings, for: id)
+    }
+
     /// Connects new servers, closes removed ones, and reconnects one whose address changed,
     /// without touching the others.
     public func updateServers(_ servers: [ServerEndpoint]) async {
@@ -297,5 +312,18 @@ public final class LXMFMessengerEngine: MessengerEngine {
             length -= 1
         }
         return 0
+    }
+}
+
+extension LXMFMessengerEngine: NotifierRequesting {
+    /// Sends one request to the notification service (see `NotifierRequesting.ask`). It waits for a
+    /// connection, too.
+    public func ask(_ request: NotifierRequest, of service: NotifierDestination, within limit: TimeInterval) async throws -> NotifierAnswer {
+        try await core.askNotifier(request, of: service, within: limit)
+    }
+
+    /// Tells the service about the messages that need no alert (see `NotifierRequesting`).
+    public func announceSilentMessages(to service: NotifierDestination?) async {
+        await core.useSilentService(service)
     }
 }

@@ -48,7 +48,7 @@ extension EngineCore {
 
     /// Whether relay selection is Off: no relay is used at all.
     var relaysAreOff: Bool {
-        relayPreference == .off
+        relayPreference == .off || configuration.sendsRequestsOnly
     }
 
     /// The relay that comes first in Automatic whenever it is eligible; nil without a preference.

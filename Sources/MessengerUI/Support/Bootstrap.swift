@@ -56,6 +56,12 @@ enum EngineFactory {
         return engine
     }
 
+    /// Returns an engine for one request without an identity of the app, as the removal of a link
+    /// after Delete identity. It counts its connection with the others of the process.
+    static func makeRequestEngine(identity: Identity, configuration: EngineConfiguration) -> LXMFMessengerEngine {
+        LXMFMessengerEngine(identity: identity, configuration: configuration, hubGuard: hubGuardStore)
+    }
+
     /// Keychain service of the hub guard mirror: the app's service (`MessengerBootstrap.keychainService`).
     private static let hubGuardKeychainService = "MagHop"
 
@@ -69,6 +75,33 @@ enum EngineFactory {
             keychain: MessengerBootstrap.secretStore(service: hubGuardKeychainService)
         )
     }()
+
+    #if DEBUG
+    /// The access to Bluetooth radios, one for the process. The system is asked at the first use.
+    static let bluetoothRadios = BluetoothRadios()
+    /// The airtime of our radio. It is about the air, not the identity, so one store serves every engine.
+    static let radioStore = radioDirectory.map { RadioStore(file: $0.appendingPathComponent("airtime.json")) }
+    private static let radioDirectory = try? MessengerStore.defaultDirectory(name: "Radio")
+
+    /// The radio of this device for `engine`, not connected yet. Debug builds only, until the
+    /// feature ships.
+    @MainActor
+    static func makeRadio(engine: any MessengerEngine) -> RadioModel? {
+        guard let engine = engine as? LXMFMessengerEngine, let radioDirectory, let radioStore else { return nil }
+        let radio = RadioModel(engine: engine, directory: radioDirectory, store: radioStore) { way in
+            switch way {
+            case .bluetooth(let id, _): bluetoothRadios.transport(to: id)
+            case .wifi(let host, let port): TCPRadioTransport(host: host, port: port)
+            }
+        }
+        bluetoothRadios.onAvailability = { [weak radio] availability in
+            guard availability == .on else { return }
+            Task { @MainActor in radio?.bluetoothReturned() }
+        }
+        radio.search = { bluetoothRadios.search() }
+        return radio
+    }
+    #endif
 
     /// Waits until the engine has its announce stamp (for up to an hour) and saves it when it
     /// differs from the saved one.
@@ -188,6 +221,12 @@ enum MessengerBootstrap {
             FileScreenshot.action = SharedScreenshot(screen: options.screen)?.fileAction
             try store.flush()
         }
+        if options.useMockEngine, let board = RadioSendBoard(screen: options.screen) {
+            // Maya Chen's conversation of the boards about files and our radio.
+            RadioSendBoard.seed(store, now: Date())
+            RadioSendScreenshot.requested = board
+            try store.flush()
+        }
         if options.useMockEngine, let screenshot = FileScreenshot(screen: options.screen) {
             // One message with files from Maya Chen or Alex Rivera (File details boards).
             screenshot.seed(store, now: Date())
@@ -245,6 +284,18 @@ enum MessengerBootstrap {
         let engine = EngineFactory.makeEngine(identity: identity, directory: directory, activity: activity.handler)
         #endif
         let model = MessengerModel(engine: engine, store: store)
+        #if DEBUG
+        if options.useMockEngine, RadioSendBoard(screen: options.screen) != nil {
+            RadioSendBoard.addRadio(to: model)
+        } else {
+            model.radio = EngineFactory.makeRadio(engine: engine)
+            // Not for a demo model, whose deletion must not touch what the real identity left.
+            if model.radio != nil { model.radioStore = EngineFactory.radioStore }
+            model.radio?.connectSaved()
+        }
+        // The radio boards (`--screen radio-…`), with a radio that exists only on the screen.
+        if options.useMockEngine, let board = RadioBoard(screen: options.screen) { model.radio = board.radio() }
+        #endif
         // Reports go to the report service, signed with the identity; the mock never sends.
         #if DEBUG
         model.reportSubmitter = options.useMockEngine
@@ -326,6 +377,9 @@ enum LaunchActions {
         if options.useMockEngine, ActivePeerScreenshot(screen: options.screen) != nil {
             await ActivePeerScreenshot.prepare(model)
         }
+        if options.useMockEngine, let board = RadioBoard(screen: options.screen) {
+            await board.prepare(model)
+        }
         if options.useMockEngine, [.peerSearch, .peerSearchQuiet].contains(options.mockScenario) {
             await PeerSearchBoard.prepare(model)
         }
@@ -333,6 +387,9 @@ enum LaunchActions {
             await board.prepare(model)
         }
         if options.useMockEngine, let board = SharedContactBoard(screen: options.screen) {
+            await board.prepare(model)
+        }
+        if options.useMockEngine, let board = RadioSendBoard(screen: options.screen) {
             await board.prepare(model)
         }
         if options.useMockEngine, let screenshot = SafetyScreenshot(screen: options.screen) {
@@ -471,6 +528,13 @@ enum LaunchActions {
         }
         return false
     }
+}
+
+/// The board about files and our radio that the open chat plays (`--screen radio-send-…`).
+@MainActor
+enum RadioSendScreenshot {
+    /// The board, until the chat played it.
+    static var requested: RadioSendBoard?
 }
 
 /// The pull to refresh states that `--screen` opens in Chats with the mock engine, for
