@@ -92,9 +92,10 @@ extension EngineCore {
         let message = LXMFMessage(
             destinationHash: destination, sourceHash: ownDestination, timestamp: timestamp, content: content, fields: fields
         )
-        let entry = OutboundMessage(
+        var entry = OutboundMessage(
             id: id, destination: Data(destination), message: message, windowStart: now(), deadline: retryUntil
         )
+        entry.needsNoAlert = Self.needsNoAlert(message)
         outbound[id] = entry
         outboundOrder.append(id)
         log("\(prefix) \(id) queued for \(destination.hex): \(logName), trying until \(clock.string(from: retryUntil))")

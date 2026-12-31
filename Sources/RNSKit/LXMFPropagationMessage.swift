@@ -214,6 +214,8 @@ public struct LXMFPropagationDeposit: Sendable, Equatable {
     ///   - timestamp: Time to write into the container.
     ///   - workerCount: Number of parallel workers of the stamp search.
     ///   - priority: Priority of the stamp search.
+    ///   - onSealed: Receives the transient ID as soon as the message is sealed, before the search
+    ///     for the stamp.
     public static func prepare(
         message: LXMFMessage,
         signer: Identity,
@@ -223,13 +225,15 @@ public struct LXMFPropagationDeposit: Sendable, Equatable {
         minimumStampCost: Double = 0,
         timestamp: Double = Date().timeIntervalSince1970,
         workerCount: Int? = nil,
-        priority: TaskPriority? = nil
+        priority: TaskPriority? = nil,
+        onSealed: (@Sendable (Data) -> Void)? = nil
     ) async throws -> LXMFPropagationDeposit {
         guard node.isEnabled else { throw PreparationError.nodeDisabled }
         let packed = try message.pack(signer: signer, stamp: messageStamp)
         let sealed = try LXMFPropagatedMessage.seal(packed, recipient: recipient)
         let size = sealed.lxmfData.count + LXMFPropagationStamp.length
         guard node.accepts(messageSize: size) else { throw PreparationError.tooLargeForNode(size) }
+        onSealed?(sealed.transientID)
         let search = try await LXMFPropagationStamp.generate(
             transientID: sealed.transientID, cost: max(node.requiredStampCost, minimumStampCost), workerCount: workerCount, priority: priority
         )
