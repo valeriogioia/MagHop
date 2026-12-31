@@ -500,7 +500,8 @@ extension EngineCore {
     /// The radio took a packet: only now a copy, a confirmation or an announce counts as sent.
     private func radioTook(_ copy: UUID, leavesAt: Date) {
         if let announcement = radio?.announcements.removeValue(forKey: copy) {
-            announceLeft(announcement, at: leavesAt)
+            // Not when it leaves: that is still ahead, and a time in the future is not believed.
+            announceLeft(announcement, at: now())
             return
         }
         if let message = radio?.waitingConfirmations.removeValue(forKey: copy) {

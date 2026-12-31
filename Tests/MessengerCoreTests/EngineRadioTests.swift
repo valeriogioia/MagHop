@@ -629,6 +629,11 @@ struct EngineRadioTests {
         await harness.pass(10)
         #expect(await harness.engine.core.radio?.port.store.record.announcedAt == nil)
         let next = try await harness.reconnect()
+        for _ in 0 ..< 10 where next.sent.isEmpty { await harness.pass(1) }
+        #expect(await eventuallyAsync { await harness.engine.core.radio?.port.store.record.announcedAt != nil })
+        // It is still on the air, and yet not due again.
+        await harness.engine.core.tickRadio(at: harness.clock.now())
+        #expect(await harness.engine.core.radio?.announcements.isEmpty == true)
         await harness.pass(10)
         #expect(await eventually { next.sent.count { (try? Packet(raw: $0))?.packetType == .announce } == 1 })
         #expect(await harness.engine.core.radio?.port.store.record.announcedAt != nil)
