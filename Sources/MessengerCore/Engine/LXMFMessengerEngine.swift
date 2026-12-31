@@ -97,6 +97,12 @@ public final class LXMFMessengerEngine: MessengerEngine {
         await core.start(servers: servers, displayName: displayName, knownPeers: knownPeers)
     }
 
+    /// Sets who gets the larger share of the airtime for confirmations by radio: the saved contacts and
+    /// everybody the user wrote to. Whom the user writes to later is added by itself.
+    func setKnownContacts(_ destinations: Set<Data>) async {
+        await core.setKnownContacts(destinations)
+    }
+
     /// Connects new servers, closes removed ones, and reconnects one whose address changed,
     /// without touching the others.
     public func updateServers(_ servers: [ServerEndpoint]) async {

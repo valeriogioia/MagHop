@@ -23,7 +23,7 @@ enum RadioUse: Sendable {
 struct EngineRadio {
     /// The way of one text over the radio.
     struct Text {
-        /// Copies the radio took.
+        /// Copies the radio took, those of earlier runs of the app included.
         var copies = 0
         /// Bytes of the latest one.
         var length = 0
@@ -31,13 +31,31 @@ struct EngineRadio {
         var waiting: UUID?
         /// Whether the three copies are used up: the next one goes when the contact is heard.
         var isExhausted = false
-        /// Whether the servers have the text now.
+        /// Whether the servers have the text now. The radio then only helps out
+        /// (`EngineCore.sendBesideServers(at:)`).
         var isWithServers = false
+        /// Whether its packet is longer than the airtime limit ever allows with these settings.
+        var isTooLong = false
+        /// When the first of the copies that count for the present path left.
+        var firstLeftAt: Date?
+        /// Beside the servers: until when the latest copy waits for its confirmation.
+        var waitsUntil: Date?
 
         /// The text once its radio is gone.
         func leftBehind(limit: Int) -> Text {
-            Text(copies: copies, length: length, waiting: nil, isExhausted: isExhausted || copies >= limit, isWithServers: true)
+            var text = self
+            text.waiting = nil
+            text.isExhausted = isExhausted || copies >= limit
+            text.isWithServers = true
+            return text
         }
+    }
+
+    /// An announce that waits in the port.
+    struct Announcement {
+        let isAnswer: Bool
+        /// Its emission time, when only the radio carries it.
+        let emittedAt: Date?
     }
 
     /// A search for the path to somebody a text waits for.
@@ -67,8 +85,14 @@ struct EngineRadio {
     var departures: [Data: (message: UUID, copy: UUID, leavesAt: Date?)] = [:]
     var patience: [Data: RadioPatience] = [:]
     var searches: [Data: Search] = [:]
-    /// Since when a text waits for somebody that neither the servers nor the radio know.
-    var unknownSince: [Data: Date] = [:]
+    /// Since when each text is with the servers without a confirmation.
+    var unconfirmedSince: [UUID: Date] = [:]
+    /// When each contact last confirmed something by radio.
+    var confirmedAt: [Data: Date] = [:]
+    /// Our announces that wait in the port.
+    var announcements: [UUID: Announcement] = [:]
+    /// The message of each confirmation that waits in the port.
+    var waitingConfirmations: [UUID: Data] = [:]
     /// How often each of the latest messages was confirmed by radio, by message hash.
     var confirmations: [Data: Int] = [:]
     var confirmationOrder: [Data] = []
@@ -94,6 +118,28 @@ struct EngineRadio {
         router.addInterface(EngineCore.radioInterface)
         patience = [:]
         searches = [:]
+        for id in texts.keys { texts[id]?.isTooLong = false }
+    }
+
+    /// Lets one more copy of a text go, since its contact was heard. Returns whether it had used up
+    /// its copies.
+    mutating func renew(_ id: UUID) -> Bool {
+        guard texts[id]?.isExhausted == true else { return false }
+        texts[id]?.isExhausted = false
+        texts[id]?.copies = EngineCore.radioCopies - 1
+        texts[id]?.firstLeftAt = nil
+        texts[id]?.waitsUntil = nil
+        unconfirmedSince[id] = .distantPast
+        return true
+    }
+
+    /// Notes that a contact confirmed something. Beyond the memory the oldest is forgotten.
+    mutating func noteConfirmation(from destination: Data, at time: Date) {
+        searches[destination] = nil
+        confirmedAt[destination] = time
+        if confirmedAt.count > EngineCore.radioMemory, let oldest = confirmedAt.min(by: { $0.value < $1.value })?.key {
+            confirmedAt[oldest] = nil
+        }
     }
 
     /// Forgets a text and all its copies.
@@ -107,6 +153,16 @@ struct EngineRadio {
     mutating func forget(copy: UUID) {
         departures = departures.filter { $0.value.copy != copy }
     }
+}
+
+/// A text that a relay stored and nobody confirmed yet: the radio may still bring it.
+struct StoredText {
+    let message: LXMFMessage
+    let destination: Data
+    let stamp: Data?
+    let stampCost: Double?
+    /// Until when it is tried.
+    let deadline: Date
 }
 
 /// Texts, confirmations, announces and path requests over our own radio.
@@ -134,8 +190,9 @@ extension EngineCore {
     /// Seconds without a server before texts go by radio: a connection that comes back at once, or
     /// the first one after the start, still carries them.
     static let radioServerGrace: TimeInterval = 10
-    /// Seconds the servers have to find a recipient before the radio asks too.
-    static let radioSearchDelay: TimeInterval = 10
+    /// Seconds the servers have for a confirmation before the radio helps out: with a copy when it
+    /// knows a path, else with a search. A relay that took the text meanwhile changes nothing.
+    static let radioHelpDelay: TimeInterval = 10
     /// Bytes of an explicit delivery proof, the longer kind.
     static let radioProofLength = 115
     /// Texts, contacts and confirmations remembered.
@@ -213,7 +270,7 @@ extension EngineCore {
     /// Forgets the radio, and gives its texts back to the servers.
     private func leaveRadio(_ failure: RadioFailure?) {
         guard let current = radio else { return }
-        let texts = current.texts.keys
+        let texts = current.texts.keys.filter(isOnRadio)
         earlierRadio = current
         radio = nil
         current.status.yield(.off(failure))
@@ -235,11 +292,12 @@ extension EngineCore {
     /// Profile photos and statuses always wait for a server. A reaction or a receipt goes once, and
     /// only to somebody whose key is known: nobody is looked for because of it.
     func goesByRadio(_ message: OutboundMessage) -> Bool {
-        guard let radio, radio.settings != nil, fitsOnePacket(message),
-              radio.texts[message.id]?.isExhausted != true else { return false }
+        guard let radio, radio.settings != nil, fitsOnePacket(message) else { return false }
+        let text = radioText(message.id)
+        guard !text.isExhausted, !text.isTooLong else { return false }
         switch message.radioUse {
         case .never, .onceHeard: return false
-        case .once: guard !sentOnceByRadio.contains(message.id), peers.entry(for: message.destination) != nil else { return false }
+        case .once: guard text.copies == 0, peers.entry(for: message.destination) != nil else { return false }
         case .text: break
         }
         guard canWrite else {
@@ -247,6 +305,38 @@ extension EngineCore {
         }
         return message.stage == .direct && router.path(to: message.destination, at: now()) == nil
             && radio.router.path(to: message.destination, at: now()) != nil
+    }
+
+    /// The way of a text by radio, also of one whose copies left before a restart of the app.
+    private func radioText(_ id: UUID) -> EngineRadio.Text {
+        if let text = radio?.texts[id] { return text }
+        let copies = radio?.port.store.record.copies?[id]?.count ?? 0
+        return EngineRadio.Text(copies: copies, isExhausted: copies >= Self.radioCopies)
+    }
+
+    /// Remembers a text that used up its copies before a restart of the app.
+    private func recallUsedUpCopies(of id: UUID) {
+        guard radio != nil, radio?.texts[id] == nil else { return }
+        var text = radioText(id)
+        guard text.isExhausted else { return }
+        text.isWithServers = true
+        radio?.texts[id] = text
+    }
+
+    /// Leaves a text to the servers, and takes back a copy that did not go yet.
+    func leaveRadioToServers(_ id: UUID) {
+        guard radio?.texts[id]?.isWithServers == false else { return }
+        if let copy = radio?.texts[id]?.waiting { takeBack(copy, of: id) }
+        radio?.texts[id]?.isWithServers = true
+        radio?.unconfirmedSince[id] = now()
+    }
+
+    /// Takes a copy back that did not leave yet.
+    private func takeBack(_ copy: UUID, of id: UUID) {
+        radio?.port.remove(copy)
+        radio?.forget(copy: copy)
+        radio?.copies[copy] = nil
+        radio?.texts[id]?.waiting = nil
     }
 
     /// How a reaction or a receipt may go by radio: at once only when it is new.
@@ -292,17 +382,20 @@ extension EngineCore {
     /// Hands the next copy of a text to the radio, or looks for its recipient first.
     func advanceByRadio(_ id: UUID) {
         guard let message = outbound[id] else { return }
-        var text = radio?.texts[id] ?? EngineRadio.Text()
         // One that is left from before the engine stopped.
-        if let copy = text.waiting {
-            radio?.port.remove(copy)
-            radio?.copies[copy] = nil
-            radio?.forget(copy: copy)
-            text.waiting = nil
-        }
+        if let copy = radio?.texts[id]?.waiting { takeBack(copy, of: id) }
+        var text = radioText(id)
         text.isWithServers = false
+        // The latest copy beside the servers still has its time.
+        if let deadline = text.waitsUntil, deadline > now() {
+            text.waitsUntil = nil
+            radio?.texts[id] = text
+            outbound[id]?.phase = .awaitingProof(deadline: deadline)
+            return
+        }
+        text.waitsUntil = nil
         radio?.texts[id] = text
-        guard let peer = peers.entry(for: message.destination) else {
+        guard peers.entry(for: message.destination) != nil else {
             // Without its key nothing can be sealed for it.
             searchByRadio(message.destination)
             outbound[id]?.phase = .waitingForPath(deadline: message.deadline)
@@ -316,11 +409,7 @@ extension EngineCore {
         // The radio is tried without a path too: a neighbor hears it, and a node that knows the
         // recipient passes it on. The search runs beside it.
         if path == nil, message.radioUse == .text { searchByRadio(message.destination) }
-        let recipient = LXMFRecipient(
-            destinationHash: message.destination, publicKey: peer.recipient.publicKey, ratchet: peer.recipient.ratchet,
-            stampCost: peer.recipient.stampCost, displayName: peer.recipient.displayName,
-            pathHops: path?.hops ?? 1, receivedFrom: path?.receivedFrom ?? message.destination
-        )
+        guard let recipient = radioRecipient(message.destination) else { return }
         if let cost = recipient.stampCost, message.stamp == nil || message.stampCost != cost {
             guard cost.isFinite, cost <= configuration.maximumMessageStampCost else {
                 fail(id, reason: String(format: "The recipient requires too much work per message (stamp cost %.1f)", cost))
@@ -329,67 +418,113 @@ extension EngineCore {
             prepareStamp(id, cost: cost)
             return
         }
-        let built: LXMFOpportunisticDelivery
+        let isFirst = text.copies == 0
         do {
-            built = try LXMFOpportunisticDelivery.build(
-                message: message.message, signer: identity, recipient: recipient, stamp: recipient.stampCost == nil ? nil : message.stamp
+            let isTaken = try sendRadioCopy(
+                id, of: message.message, stamp: message.stamp, to: recipient, for: isFirst && message.radioUse == .text ? .text : .background
             )
+            guard isTaken else { return }
+            outbound[id]?.transmissionConnection = nil
+            outbound[id]?.phase = .sending
         } catch {
             fail(id, reason: "The message cannot be sent to this recipient: \(error)")
-            return
+        }
+    }
+
+    /// The recipient as our radio reaches it, or nil without its key.
+    private func radioRecipient(_ destination: Data) -> LXMFRecipient? {
+        guard let recipient = peers.entry(for: destination)?.recipient else { return nil }
+        let path = radio?.router.path(to: destination, at: now())
+        return LXMFRecipient(
+            destinationHash: destination, publicKey: recipient.publicKey, ratchet: recipient.ratchet, stampCost: recipient.stampCost,
+            displayName: recipient.displayName, pathHops: path?.hops ?? 1, receivedFrom: path?.receivedFrom ?? destination
+        )
+    }
+
+    /// Builds a copy of a text, hands it to the radio, and accepts its proof as a delivery. Returns
+    /// false when the radio cannot take it: it is off, too many others wait, or the packet is too long
+    /// for the airtime limit (`EngineRadio.Text.isTooLong`).
+    private func sendRadioCopy(
+        _ id: UUID, of message: LXMFMessage, stamp: Data?, to recipient: LXMFRecipient, for use: RadioBudget.Use
+    ) throws -> Bool {
+        guard let port = radio?.port, port.hasRoom(for: use) else { return false }
+        let built = try LXMFOpportunisticDelivery.build(
+            message: message, signer: identity, recipient: recipient, stamp: recipient.stampCost == nil ? nil : stamp
+        )
+        guard port.fits(built.packet.count, for: use) else {
+            log("MESSAGE \(id) is too long for the airtime limit of the radio, \(built.packet.count) B")
+            radio?.texts[id]?.isTooLong = true
+            return false
         }
         let copy = UUID()
+        guard port.add(built.packet, for: use, id: copy) else { return false }
         let key = Data(built.packetHash.prefix(RNSHash.truncatedLength))
-        let isFirst = radio?.texts[id]?.copies == 0
         radio?.copies[copy] = id
         radio?.departures[key] = (id, copy, nil)
         radio?.texts[id]?.waiting = copy
         radio?.texts[id]?.length = built.packet.count
-        outbound[id]?.packetHashes.append(built.packetHash)
-        outbound[id]?.recipientPublicKey = recipient.publicKey
-        outbound[id]?.transmissionConnection = nil
-        outbound[id]?.phase = .sending
-        proofIndex[key] = id
-        guard radio?.port.add(built.packet, for: isFirst && message.radioUse == .text ? .text : .background, id: copy) == true else {
-            radioDropped(copy)
-            return
+        if outbound[id] != nil {
+            outbound[id]?.packetHashes.append(built.packetHash)
+            outbound[id]?.recipientPublicKey = recipient.publicKey
+            proofIndex[key] = id
+        } else {
+            lateProofs[key] = (id, built.packetHash, recipient.publicKey)
+            lateProofOrder.append(key)
         }
         log("MESSAGE \(id) by radio, copy \((radio?.texts[id]?.copies ?? 0) + 1), \(built.packet.count) B, packet \(built.packetHash.hex)")
+        return true
     }
 
-    /// The radio took a copy: from the moment it left, the text waits for its confirmation.
+    /// The radio took a packet: only now a copy, a confirmation or an announce counts as sent.
     private func radioTook(_ copy: UUID, leavesAt: Date) {
+        if let announcement = radio?.announcements.removeValue(forKey: copy) {
+            announceLeft(announcement, at: leavesAt)
+            return
+        }
+        if let message = radio?.waitingConfirmations.removeValue(forKey: copy) {
+            countRadioConfirmation(of: message)
+            return
+        }
         guard let id = radio?.copies.removeValue(forKey: copy) else { return }
         for (key, departure) in radio?.departures ?? [:] where departure.copy == copy {
             radio?.departures[key]?.leavesAt = leavesAt
         }
         radio?.texts[id]?.copies += 1
-        if outbound[id]?.radioUse == .once { sentOnceByRadio.insert(id) }
-        guard let message = outbound[id], message.phase == .sending, let text = radio?.texts[id], text.waiting == copy,
-              let settings = radio?.settings else { return }
+        if radio?.texts[id]?.firstLeftAt == nil { radio?.texts[id]?.firstLeftAt = leavesAt }
+        radio?.port.store.countCopy(of: id, at: leavesAt)
+        guard let text = radio?.texts[id], text.waiting == copy, let settings = radio?.settings,
+              let destination = outbound[id]?.destination ?? storedTexts[id]?.destination else { return }
         radio?.texts[id]?.waiting = nil
-        let hops = radio?.router.path(to: message.destination, at: now())?.hops ?? 1
-        let patience = radio?.patience[message.destination] ?? RadioPatience()
+        let hops = radio?.router.path(to: destination, at: now())?.hops ?? 1
+        let patience = radio?.patience[destination] ?? RadioPatience()
         let wait = patience.wait(length: text.length, answerLength: Self.radioProofLength, hops: hops, settings: settings)
             ?? RadioPatience.minimumWait
-        let delay = RadioPatience.delay(afterTransmissions: text.copies, wait: wait) ?? wait
-        outbound[id]?.phase = .awaitingProof(deadline: leavesAt.addingTimeInterval(delay))
+        let deadline = leavesAt.addingTimeInterval(RadioPatience.delay(afterTransmissions: text.copies, wait: wait) ?? wait)
+        if text.isWithServers {
+            radio?.texts[id]?.waitsUntil = deadline
+        } else {
+            guard outbound[id]?.phase == .sending else { return }
+            outbound[id]?.phase = .awaitingProof(deadline: deadline)
+            noteOutboundRoute(id, .opportunistic)
+        }
+        guard let message = outbound[id] else { return }
         noteAttempt(id)
-        noteOutboundRoute(id, .opportunistic)
-        if !message.sentReported {
+        if !message.sentReported, message.stage == .direct {
             outbound[id]?.sentReported = true
             emit(.outbound(id: id, status: .sent(at: leavesAt)))
         }
         reportAttemptState(id)
     }
 
-    /// The port gave a copy up before it left: the text goes back in the queue.
+    /// The port gave a packet up before it left: a text goes back in the queue.
     private func radioDropped(_ copy: UUID) {
+        radio?.announcements[copy] = nil
+        radio?.waitingConfirmations[copy] = nil
         guard let id = radio?.copies.removeValue(forKey: copy) else { return }
         radio?.forget(copy: copy)
         guard radio?.texts[id]?.waiting == copy else { return }
         radio?.texts[id]?.waiting = nil
-        if outbound[id]?.phase == .sending { outbound[id]?.phase = .queued }
+        if radio?.texts[id]?.isWithServers == false, outbound[id]?.phase == .sending { outbound[id]?.phase = .queued }
     }
 
     /// Runs the timers of the radio.
@@ -397,38 +532,106 @@ extension EngineCore {
         guard radio?.settings != nil else { return }
         // The timer of the port stands still while the app sleeps.
         radio?.port.pump()
-        for id in (radio?.texts ?? [:]).keys where outbound[id] == nil { forgetRadioText(id) }
+        storedTexts = storedTexts.filter { time < $0.value.deadline }
+        for id in (radio?.texts ?? [:]).keys where outbound[id] == nil && storedTexts[id] == nil { forgetRadioText(id) }
         let since = radio?.withoutServerSince
         radio?.withoutServerSince = canWrite ? nil : since ?? time
         for id in outboundOrder where isOnRadio(id) { tickRadioText(id, at: time) }
         offerToRadio()
-        let missing = missingBesideServers(at: time)
-        for destination in missing { searchByRadio(destination) }
-        for (destination, search) in radio?.searches ?? [:] where time >= search.nextAt && !missing.contains(destination) {
-            if outbound.values.contains(where: { $0.destination == destination && isOnRadio($0.id) }) {
-                searchByRadio(destination)
-            } else {
-                radio?.searches[destination] = nil
-            }
-        }
+        sendBesideServers(at: time)
+        searchForWaiting(at: time)
         announceByRadio(at: time)
     }
 
-    /// The recipients of waiting texts that the connected servers did not find within
-    /// `radioSearchDelay`, so that the radio asks for them too.
-    private func missingBesideServers(at time: Date) -> Set<Data> {
-        guard canWrite else {
-            radio?.unknownSince = [:]
-            return []
+    /// The texts without a confirmation, with their recipients: those on their way, and those that a
+    /// relay stored.
+    private var unconfirmedTexts: [(id: UUID, destination: Data)] {
+        outboundOrder.compactMap { id in
+            guard let message = outbound[id], message.radioUse == .text, fitsOnePacket(message) else { return nil }
+            return (id, message.destination)
+        } + storedTexts.map { ($0.key, $0.value.destination) }
+    }
+
+    /// Whether the servers had their time for a text.
+    private func isDueByRadio(_ id: UUID, at time: Date) -> Bool {
+        radio?.unconfirmedSince[id].map { time.timeIntervalSince($0) >= Self.radioHelpDelay } ?? false
+    }
+
+    /// Helps the servers out with the texts that nobody confirmed within `radioHelpDelay`, also when a
+    /// relay has them: somebody in reach of the radio only would not look there. The three copies and
+    /// their waits are those of every text by radio, and end with a confirmation.
+    private func sendBesideServers(at time: Date) {
+        let texts = unconfirmedTexts
+        let earlier = radio?.unconfirmedSince ?? [:]
+        radio?.unconfirmedSince = Dictionary(texts.map { ($0.id, min(earlier[$0.id] ?? time, time)) }, uniquingKeysWith: min)
+        for (id, destination) in texts where !isOnRadio(id) && isDueByRadio(id, at: time) {
+            // Without a server a text on its way goes the ordinary way.
+            guard canWrite || outbound[id] == nil, outbound[id]?.phase != .sending else { continue }
+            sendBesideServers(id, to: destination, at: time)
         }
-        let unknown = Set(outbound.values.filter { message in
-            message.stage == .direct && message.radioUse == .text && fitsOnePacket(message) && !isOnRadio(message.id)
-                && router.path(to: message.destination, at: time) == nil
-        }.map(\.destination)).filter { radio?.router.path(to: $0, at: time) == nil }
-        let earlier = radio?.unknownSince ?? [:]
-        let since = Dictionary(uniqueKeysWithValues: unknown.map { ($0, earlier[$0] ?? time) })
-        radio?.unknownSince = since
-        return unknown.filter { since[$0].map { time.timeIntervalSince($0) >= Self.radioSearchDelay } ?? false }
+    }
+
+    /// Sends the next copy of one of these texts, when it is time and the radio knows a path.
+    private func sendBesideServers(_ id: UUID, to destination: Data, at time: Date) {
+        var text = radioText(id)
+        text.isWithServers = true
+        guard !text.isExhausted, !text.isTooLong, text.waiting == nil else { return }
+        if let deadline = text.waitsUntil {
+            guard time >= deadline else { return }
+            text.waitsUntil = nil
+        }
+        radio?.texts[id] = text
+        guard text.copies < Self.radioCopies else {
+            useUpRadioCopies(of: id, to: destination)
+            return
+        }
+        guard radio?.router.path(to: destination, at: time) != nil, !refusedSources.refuses(source: destination),
+              let recipient = radioRecipient(destination) else { return }
+        let message = outbound[id]?.message ?? storedTexts[id]?.message
+        let stamp = outbound[id].map { ($0.stamp, $0.stampCost) } ?? (storedTexts[id]?.stamp, storedTexts[id]?.stampCost)
+        // The way to the servers or the relay finds the stamp that the recipient wants.
+        guard let message, recipient.stampCost == nil || (stamp.0 != nil && stamp.1 == recipient.stampCost) else { return }
+        do {
+            _ = try sendRadioCopy(id, of: message, stamp: stamp.0, to: recipient, for: text.copies == 0 ? .text : .background)
+        } catch {
+            radio?.texts[id]?.isExhausted = true
+        }
+    }
+
+    /// Ends the copies of a text. A path that carried three of them without any answer is dropped, so
+    /// that the next search may find another one.
+    private func useUpRadioCopies(of id: UUID, to destination: Data) {
+        log("MESSAGE \(id): no confirmation by radio after \(radio?.texts[id]?.copies ?? 0) copies")
+        radio?.texts[id]?.isExhausted = true
+        let firstLeftAt = radio?.texts[id]?.firstLeftAt ?? .distantPast
+        if let confirmedAt = radio?.confirmedAt[destination], confirmedAt >= firstLeftAt { return }
+        radio?.router.removePath(to: destination)
+    }
+
+    /// Looks for the recipients without a path by radio, for as long as a text waits for them. The pace
+    /// slows down to once an hour and starts again only when the recipient confirmed something: a node
+    /// may answer again and again with a path that leads nowhere.
+    private func searchForWaiting(at time: Date) {
+        let texts = unconfirmedTexts
+        let waiting = Set(texts.map(\.destination))
+        for destination in (radio?.searches ?? [:]).keys where !waiting.contains(destination) { radio?.searches[destination] = nil }
+        for (id, destination) in texts where isOnRadio(id) || isDueByRadio(id, at: time) {
+            guard radio?.texts[id]?.isTooLong != true, !refusedSources.refuses(source: destination),
+                  radio?.router.path(to: destination, at: time) == nil else { continue }
+            searchByRadio(destination)
+        }
+    }
+
+    /// Keeps a text that a relay stored, for the radio.
+    func keepStoredText(_ message: OutboundMessage) {
+        guard radio != nil || earlierRadio != nil, message.radioUse == .text, fitsOnePacket(message) else { return }
+        if storedTexts.count >= Self.radioMemory, let oldest = storedTexts.min(by: { $0.value.deadline < $1.value.deadline })?.key {
+            storedTexts[oldest] = nil
+        }
+        storedTexts[message.id] = StoredText(
+            message: message.message, destination: message.destination, stamp: message.stamp, stampCost: message.stampCost,
+            deadline: message.hasRetryWindow ? message.deadline : now().addingTimeInterval(configuration.deliveryWindow)
+        )
     }
 
     /// Sends the next copy of a text whose confirmation did not come, or ends its way by radio.
@@ -445,22 +648,18 @@ extension EngineCore {
         case .sending:
             // A copy that still waits for its turn is not needed when a server can take the text.
             guard !goesByRadio(message), let copy = radio?.texts[id]?.waiting else { return }
-            radio?.port.remove(copy)
-            radio?.forget(copy: copy)
-            radio?.copies[copy] = nil
-            radio?.texts[id]?.waiting = nil
+            takeBack(copy, of: id)
         case .awaitingProof(let deadline):
             guard time >= deadline else { return }
             if let text = radio?.texts[id], text.copies >= Self.radioCopies {
-                log("MESSAGE \(id): no confirmation by radio after \(text.copies) copies")
-                radio?.texts[id]?.isExhausted = true
+                useUpRadioCopies(of: id, to: message.destination)
             }
         default:
             return
         }
         outbound[id]?.phase = .queued
         if !goesByRadio(message) {
-            radio?.texts[id]?.isWithServers = true
+            leaveRadioToServers(id)
             outbound[id]?.pathRequestConnection = nil
         }
         advance(id)
@@ -498,8 +697,9 @@ extension EngineCore {
                 lateDeliveryProof(packet, at: time)
             }
             // Only a valid proof ended the message, and only it measures.
-            if outbound[id] == nil, let destination, let leavesAt = departure?.leavesAt {
-                noteRadioAnswer(from: destination, after: time.timeIntervalSince(leavesAt))
+            if proofIndex[packet.destinationHash] == nil, lateProofs[packet.destinationHash] == nil, let destination {
+                radio?.noteConfirmation(from: destination, at: time)
+                if let leavesAt = departure?.leavesAt { noteRadioAnswer(from: destination, after: time.timeIntervalSince(leavesAt)) }
             }
         case .data:
             if packet.destinationHash == PathRequest.controlDestinationHash {
@@ -538,21 +738,34 @@ extension EngineCore {
         let result = receiver.receive(plaintext: opened.lxmfData, linkID: Self.opportunisticLinkID, linkIdentityPublicKey: nil, at: time)
         var sender = RadioBudget.Sender.stranger
         var isConfirmed = true
+        var hash: Data?
         if case .success(let delivery) = result {
             let message = delivery.message
-            if delivery.signature == .valid, contactPaths.recent.contains(message.sourceHash) { sender = .contact(message.sourceHash) }
-            isConfirmed = countRadioConfirmation(of: message.hash)
+            hash = message.hash
+            if delivery.signature == .valid, isKnownContact(message.sourceHash) { sender = .contact(message.sourceHash) }
+            let waiting = radio?.waitingConfirmations.values.count { $0 == message.hash } ?? 0
+            isConfirmed = (radio?.confirmations[message.hash] ?? 0) + waiting < Self.radioConfirmations
         }
         if isConfirmed, let proof = PacketProof.packet(provingPacketHash: opened.packetHash, identity: identity) {
-            radio?.port.add(proof, for: .confirmation(sender))
+            let id = UUID()
+            if radio?.port.add(proof, for: .confirmation(sender), id: id) == true, let hash { radio?.waitingConfirmations[id] = hash }
         }
         report(result, route: .opportunistic, at: time)
     }
 
-    /// Counts a confirmation of a message. Returns false when it had enough of them.
-    private func countRadioConfirmation(of message: Data) -> Bool {
+    /// See `LXMFMessengerEngine.setKnownContacts(_:)`.
+    func setKnownContacts(_ destinations: Set<Data>) {
+        knownContacts = destinations.union(outbound.values.filter { $0.radioUse == .text }.map(\.destination))
+    }
+
+    /// Whether somebody is a saved contact, or the user wrote to them. Whoever is blocked is not.
+    func isKnownContact(_ destination: Data) -> Bool {
+        knownContacts.contains(destination) && !refusedSources.refuses(source: destination)
+    }
+
+    /// Counts a confirmation of a message that the radio took.
+    private func countRadioConfirmation(of message: Data) {
         let count = radio?.confirmations[message] ?? 0
-        guard count < Self.radioConfirmations else { return false }
         if count == 0 {
             radio?.confirmationOrder.append(message)
             if let order = radio?.confirmationOrder, order.count > Self.radioMemory {
@@ -561,7 +774,6 @@ extension EngineCore {
             }
         }
         radio?.confirmations[message] = count + 1
-        return true
     }
 
     /// Takes an announce heard by radio: the key serves everywhere, the path only the radio.
@@ -597,37 +809,32 @@ extension EngineCore {
         contactHeardByRadio(destination)
     }
 
-    /// Sends the texts that waited for a contact: the first copy of those that waited for its key,
-    /// one more of those whose copies are used up.
+    /// Sends the texts that waited for a contact: the first copy of those that waited for its key or
+    /// path, one more of those whose copies are used up.
     private func contactHeardByRadio(_ destination: Data) {
-        radio?.searches[destination] = nil
         for id in outboundOrder where outbound[id]?.destination == destination {
             if outbound[id]?.radioUse == .onceHeard { outbound[id]?.radioUse = .once }
-            let isLeft = radio?.texts[id].map { $0.isWithServers && !$0.isExhausted } ?? true
-            guard !isLeft, let text = radio?.texts[id] else {
-                guard let message = outbound[id] else { continue }
-                switch message.phase {
-                case .retryWait where !canWrite:
-                    // One from before a restart does not wait any longer.
-                    outbound[id]?.resumesOnRoute = false
-                case .waitingForPath where goesByRadio(message), .retryWait where goesByRadio(message):
-                    // The servers did not find the recipient, and the radio did.
-                    outbound[id]?.phase = .queued
-                    advance(id)
-                default: break
-                }
+            if outbound[id]?.radioUse == .text { recallUsedUpCopies(of: id) }
+            let wasUsedUp = radio?.renew(id) ?? false
+            guard let message = outbound[id] else { continue }
+            switch message.phase {
+            case .waitingForPath where isOnRadio(id): break
+            case .waitingForPath where goesByRadio(message), .retryWait where canWrite && goesByRadio(message): break
+            case .retryWait where !canWrite:
+                // One from before a restart does not wait any longer.
+                outbound[id]?.resumesOnRoute = false
                 continue
+            case .queued where wasUsedUp: break
+            default: continue
             }
-            if text.isExhausted, !canWrite {
-                radio?.texts[id]?.isExhausted = false
-                radio?.texts[id]?.copies = Self.radioCopies - 1
-            } else if case .waitingForPath? = outbound[id]?.phase {
-                outbound[id]?.phase = .queued
-            } else {
-                continue
-            }
+            outbound[id]?.phase = .queued
             advance(id)
         }
+        for id in storedTexts.keys where storedTexts[id]?.destination == destination {
+            recallUsedUpCopies(of: id)
+            _ = radio?.renew(id)
+        }
+        sendBesideServers(at: now())
     }
 
     // MARK: - Paths and announces
@@ -660,15 +867,23 @@ extension EngineCore {
     private func answerByRadio(_ packet: Packet, at time: Date) {
         guard let request = PathRequest(data: packet.data), request.destinationHash == ownDestination,
               isRadioDue(radio?.port.store.record.answeredAt, after: Self.radioAnswerInterval, at: time) else { return }
-        if sendRadioAnnounce(at: time, isAnswer: true) { radio?.port.store.update { $0.answeredAt = time } }
+        sendRadioAnnounce(at: time, isAnswer: true)
     }
 
     /// Announces us when it is due: with a new radio, then every six hours, or when the user asks.
     private func announceByRadio(at time: Date) {
         let interval = radio?.announceWanted == true ? Self.radioWantedAnnounceInterval : Self.radioAnnounceInterval
-        guard isRadioDue(radio?.port.store.record.announcedAt, after: interval, at: time), sendRadioAnnounce(at: time, isAnswer: false) else { return }
-        radio?.port.store.update { $0.announcedAt = time }
-        radio?.announceWanted = false
+        guard isRadioDue(radio?.port.store.record.announcedAt, after: interval, at: time) else { return }
+        sendRadioAnnounce(at: time, isAnswer: false)
+    }
+
+    /// Notes that the radio took an announce. One that is lost with the connection before that is still due.
+    private func announceLeft(_ announcement: EngineRadio.Announcement, at time: Date) {
+        radio?.port.store.update { record in
+            if announcement.isAnswer { record.answeredAt = time } else { record.announcedAt = time }
+            if let emittedAt = announcement.emittedAt { record.latestEmission = max(emittedAt, record.latestEmission ?? .distantPast) }
+        }
+        if !announcement.isAnswer { radio?.announceWanted = false }
     }
 
     /// Whether something is due again. A time in the future, from a clock set back, is not believed.
@@ -682,21 +897,22 @@ extension EngineCore {
         return latest > (latestAnnounceEmission ?? .distantPast)
     }
 
-    /// Hands our announce to the radio, after a random moment. Returns whether the radio took it.
+    /// Hands our announce to the radio, after a random moment, unless the last one still waits there.
     ///
     /// The other end of the radio may be connected to the servers too. While a server is connected,
     /// the announce therefore carries the emission time of our latest one there: a later time would
     /// draw what is for us from the servers to the radio.
-    private func sendRadioAnnounce(at time: Date, isAnswer: Bool) -> Bool {
-        guard let port = radio?.port, let stamp = announceStampValue else { return false }
+    private func sendRadioAnnounce(at time: Date, isAnswer: Bool) {
+        guard let port = radio?.port, let stamp = announceStampValue,
+              radio?.announcements.values.contains(where: { $0.isAnswer == isAnswer }) == false else { return }
+        let id = UUID()
         let known = canWrite ? latestAnnounceEmission : nil
         let emitted = known ?? nextAnnounceEmission(at: time)
         guard let prepared = try? LXMFDeliveryAnnounce.prepare(
             identity: identity, displayName: displayName.isEmpty ? nil : displayName, stamp: stamp, linkCost: configuration.linkCost,
             emitted: emitted, pathResponse: isAnswer
-        ), port.add(prepared.packet, for: .background, delay: .random(in: RadioQueue.backgroundSpread)) else { return false }
-        if known == nil { radio?.port.store.update { $0.latestEmission = emitted } }
+        ), port.add(prepared.packet, for: .background, id: id, delay: .random(in: RadioQueue.backgroundSpread)) else { return }
+        radio?.announcements[id] = EngineRadio.Announcement(isAnswer: isAnswer, emittedAt: known == nil ? emitted : nil)
         log("ANNOUNCE by radio\(isAnswer ? ", an answer to a path request" : ""), \(prepared.packet.count) B")
-        return true
     }
 }

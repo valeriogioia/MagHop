@@ -422,7 +422,11 @@ actor EngineCore {
     /// The latest radio, once it is gone: the next one goes on with what it did and heard.
     var earlierRadio: EngineRadio?
     /// Reactions and receipts that went by radio: they never go twice.
-    var sentOnceByRadio = BoundedRecentSet<UUID>(capacity: 512)
+    /// Texts that a relay stored and nobody confirmed yet, for the radio.
+    var storedTexts: [UUID: StoredText] = [:]
+    /// The saved contacts and everybody the user wrote to, as the app told. By radio they get more of
+    /// the airtime for confirmations than strangers.
+    var knownContacts: Set<Data> = []
     /// When the engine was made, to tell what is new from what the app hands back after a restart.
     let createdAt: Date
     /// Radios used so far, to number them.
@@ -842,6 +846,7 @@ actor EngineCore {
             )))
             return
         }
+        knownContacts.insert(destination)
         let timestamp = sentAt.timeIntervalSince1970.isFinite ? sentAt.timeIntervalSince1970 : now().timeIntervalSince1970
         let windowStart = now()
         let deadline = retryUntil ?? Date(timeIntervalSince1970: timestamp).addingTimeInterval(max(0, configuration.deliveryWindow))
@@ -1041,6 +1046,7 @@ actor EngineCore {
         // Also those of a message a relay stored: a receipt confirmed it, or it was deleted.
         directAttempts.copies[id] = nil
         directAttempts.repeats[id] = nil
+        storedTexts[id] = nil
         dropRelayCopies([id], reason: "no longer needed")
         guard let message = outbound[id] else { return }
         log("MESSAGE \(id) stopped by the user")
@@ -2498,6 +2504,7 @@ actor EngineCore {
             advanceByRadio(id)
             return
         }
+        leaveRadioToServers(id)
         if message.stage == .relay {
             if relaysAreOff {
                 takeBackDeposit(id)
@@ -2902,6 +2909,11 @@ actor EngineCore {
     func finish(_ id: UUID, keep: Bool = false) {
         guard let message = outbound.removeValue(forKey: id) else { return }
         outboundOrder.removeAll { $0 == id }
+        if keep, message.storedOn != nil {
+            keepStoredText(message)
+        } else {
+            storedTexts[id] = nil
+        }
         if !keep || message.storedOn == nil {
             directAttempts.copies[id] = nil
             directAttempts.repeats[id] = nil
@@ -2949,6 +2961,7 @@ actor EngineCore {
         lateProofs = lateProofs.filter { $0.value.id != entry.id }
         directAttempts.copies[entry.id] = nil
         directAttempts.repeats[entry.id] = nil
+        storedTexts[entry.id] = nil
         log("PROOF <  late proof: message \(entry.id) delivered")
         dropRelayCopies([entry.id], reason: "delivered")
         // Sent again meanwhile (Try again): the rest of an upload to a relay is not needed.

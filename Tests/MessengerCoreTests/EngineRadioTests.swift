@@ -23,11 +23,15 @@ struct EngineRadioTests {
         let start: Date
 
         /// Starts them. The radio announced us a moment ago, unless `isNew`.
-        static func start(server: Bool = false, isNew: Bool = false, budget: RadioBudget = RadioBudget()) async throws -> Harness {
+        static func start(
+            server: Bool = false, isNew: Bool = false, budget: RadioBudget = RadioBudget(), knownPeers: [Data] = [],
+            store earlierStore: RadioStore? = nil, _ change: (inout EngineConfiguration) -> Void = { _ in }
+        ) async throws -> Harness {
             let start = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
             let clock = ManualClock(start: start)
             var configuration = testConfiguration()
             configuration.proofTimeout = 30
+            change(&configuration)
             let engine = LXMFMessengerEngine(
                 identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: configuration, now: clock.now
             )
@@ -36,14 +40,14 @@ struct EngineRadioTests {
             if server {
                 let fake = try FakeNode()
                 let port = try await fake.start()
-                await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Radio", knownPeers: [])
+                await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Radio", knownPeers: knownPeers)
                 #expect(await eventually { events.connectedCount >= 1 && fake.connections >= 1 })
                 node = fake
             } else {
-                await engine.core.start(servers: [], displayName: "Radio", knownPeers: [])
+                await engine.core.start(servers: [], displayName: "Radio", knownPeers: knownPeers)
             }
             let line = FakeLine(clock: clock)
-            let store = RadioStore(record: .init(budget: budget, announcedAt: isNew ? nil : clock.now()))
+            let store = earlierStore ?? RadioStore(record: .init(budget: budget, announcedAt: isNew ? nil : clock.now()))
             _ = await engine.core.useRadio(line, store: store)
             line.say(.session(.ready(EngineRadioTests.settings)))
             #expect(await eventuallyAsync { await engine.core.isRadioReady })
@@ -75,6 +79,19 @@ struct EngineRadioTests {
                 await clock.step()
                 try? await Task.sleep(for: .milliseconds(30))
             }
+        }
+
+        /// The radio disconnects, and another connection to it opens.
+        func reconnect(after wait: Int = 0) async throws -> FakeLine {
+            let store = try #require(await engine.core.radio?.port.store)
+            line.say(.closed(.lost(nil)))
+            #expect(await eventuallyAsync { await engine.core.radio == nil })
+            await pass(wait)
+            let next = FakeLine(clock: clock)
+            _ = await engine.core.useRadio(next, store: store)
+            next.say(.session(.ready(EngineRadioTests.settings)))
+            #expect(await eventuallyAsync { await engine.core.isRadioReady })
+            return next
         }
 
         /// Stops the engine and the node.
@@ -195,7 +212,7 @@ struct EngineRadioTests {
         await harness.finish()
     }
 
-    /// With a server that knows the recipient, the radio carries nothing, although it heard the
+    /// With a server that brings the confirmation, the radio carries nothing, although it heard the
     /// recipient itself.
     @Test func prefersTheServer() async throws {
         let harness = try await Harness.start(server: true)
@@ -208,8 +225,19 @@ struct EngineRadioTests {
         let id = UUID()
         await harness.send(id)
         #expect(await eventually { harness.events.outbound(id).contains { if case .sent = $0 { true } else { false } } })
-        await harness.pass(40)
+        await harness.pass(5)
+        let copy = try #require(node.parsed(.data).last { $0.packet.destinationHash == PeerFactory.destination }?.packet)
+        node.send(try Self.proof(of: copy))
+        await harness.pass(35)
         #expect(harness.line.sent.isEmpty)
+        // Without a confirmation the radio helps out, three times at most.
+        await harness.send(UUID())
+        await harness.pass(8)
+        #expect(harness.texts == 0)
+        await harness.pass(6)
+        #expect(await eventually { harness.texts == 1 })
+        await harness.pass(200)
+        #expect(harness.texts == 3)
         await harness.finish()
     }
 
@@ -327,8 +355,11 @@ struct EngineRadioTests {
             line.say(.session(.ready(Self.settings)))
             #expect(await eventuallyAsync { await harness.engine.core.isRadioReady })
             await harness.pass(20)
-            // The path is still known, so nothing but copies goes.
-            copies += line.sent.count
+            let packets = line.sent.compactMap { try? Packet(raw: $0) }
+            let sent = packets.count { $0.packetType == .data && $0.destinationHash == PeerFactory.destination }
+            copies += sent
+            // After the third copy the path is dropped, and the contact looked for.
+            #expect(packets.count == sent || (copies == 3 && packets.count == sent + 1))
             await harness.engine.core.stopRadio()
         }
         #expect(copies == 3)
@@ -406,6 +437,199 @@ struct EngineRadioTests {
         harness.line.say(.closed(.lost(nil)))
         #expect(await eventuallyAsync { await harness.engine.core.radio == nil })
         #expect(await harness.engine.core.outbound[id]?.phase == .queued)
+        await harness.finish()
+    }
+
+    // MARK: - Beside a relay
+
+    /// A harness with a relay that stores everything, and a saved contact whom the server does not find.
+    private static func startWithRelay() async throws -> (Harness, LinkAgent) {
+        let contact = try PeerFactory.announce(emitted: Date().addingTimeInterval(-3600))
+        let harness = try await Harness.start(server: true, knownPeers: [PeerFactory.relayed(contact)]) {
+            $0.relayDelay = EngineConfiguration().relayDelay
+        }
+        let node = try #require(harness.node)
+        let relay = LinkAgent(node: node, identity: RelayKeys.north, fullName: KnownAspect.lxmfPropagation.rawValue, mode: .answer)
+        node.send(try RelayFactory.announce(RelayKeys.north, stamp: RelayKeys.northStamp, name: "North Ridge"))
+        #expect(await eventually { !harness.events.relaysHeard.isEmpty })
+        return (harness, relay)
+    }
+
+    /// A contact in reach of the radio only: a relay stores the text after three seconds, and the radio
+    /// looks for the contact all the same and brings it the text.
+    @Test func helpsOutBesideARelay() async throws {
+        let (harness, relay) = try await Self.startWithRelay()
+        let id = UUID()
+        await harness.send(id)
+        await harness.pass(8)
+        #expect(await eventually { harness.events.outbound(id).contains { if case .storedForDelivery = $0 { true } else { false } } })
+        #expect(harness.searches == 0)
+        await harness.pass(6)
+        #expect(await eventually { harness.searches == 1 })
+        #expect(harness.texts == 0)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        await harness.pass(2)
+        #expect(await eventually { harness.texts == 1 })
+        harness.hear(try Self.proof(of: harness.sent(.data, to: PeerFactory.destination)[0]))
+        #expect(await eventually { harness.events.outbound(id).contains { if case .delivered = $0 { true } else { false } } })
+        await harness.pass(200)
+        #expect(harness.texts == 1)
+        #expect(await harness.engine.core.storedTexts.isEmpty)
+        relay.stop()
+        await harness.finish()
+    }
+
+    /// A text that a relay stored ends for the radio too when the app says that it arrived.
+    @Test func endsWithTheRelay() async throws {
+        let (harness, relay) = try await Self.startWithRelay()
+        let id = UUID()
+        await harness.send(id)
+        await harness.pass(14)
+        #expect(await harness.engine.core.storedTexts[id] != nil)
+        await harness.engine.stopSending(id: id)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        await harness.pass(30)
+        #expect(harness.texts == 0)
+        relay.stop()
+        await harness.finish()
+    }
+
+    // MARK: - Copies, paths and searches
+
+    /// A text that used up its copies gets one more when its contact is heard, also while a server is
+    /// connected that does not know the contact.
+    @Test func sendsAgainBesideAServer() async throws {
+        let harness = try await Harness.start(server: true)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        await harness.send(UUID())
+        await harness.pass(200)
+        #expect(harness.texts == 3)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        await harness.pass(5)
+        #expect(await eventually { harness.texts == 4 })
+        await harness.pass(100)
+        #expect(harness.texts == 4)
+        await harness.finish()
+    }
+
+    /// The search goes on after the three copies, at its pace, for somebody whose key is known.
+    @Test func searchesOnAfterTheCopies() async throws {
+        let contact = try PeerFactory.announce(emitted: Date().addingTimeInterval(-3600))
+        let harness = try await Harness.start(knownPeers: [contact])
+        await harness.send(UUID())
+        await harness.pass(290)
+        #expect(harness.texts == 3)
+        #expect(harness.searches == 2)
+        await harness.pass(30)
+        #expect(await eventually { harness.searches == 3 })
+        #expect(harness.texts == 3)
+        await harness.finish()
+    }
+
+    /// A path that carried three copies without an answer is dropped, the contact is looked for, and the
+    /// next copy takes the new way.
+    @Test func dropsADeadPath() async throws {
+        let harness = try await Harness.start()
+        harness.hear(PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now().addingTimeInterval(-60))))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        await harness.send(UUID())
+        await harness.pass(45)
+        #expect(harness.searches == 0)
+        await harness.pass(150)
+        #expect(harness.texts == 3)
+        #expect(harness.searches >= 1)
+        #expect(harness.sent(.data, to: PeerFactory.destination).allSatisfy { $0.transportID == TestKeys.nodeTransportID })
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        await harness.pass(5)
+        #expect(await eventually { harness.texts == 4 })
+        #expect(harness.sent(.data, to: PeerFactory.destination).last?.transportID == nil)
+        await harness.finish()
+    }
+
+    /// Three copies are three copies, also when the app starts again.
+    @Test func countsCopiesAcrossRestarts() async throws {
+        let contact = try PeerFactory.announce(emitted: Date().addingTimeInterval(-3600))
+        let store = RadioStore(record: .init(announcedAt: Date()))
+        let id = UUID()
+        var harness = try await Harness.start(knownPeers: [contact], store: store)
+        let sentAt = harness.clock.now()
+        await harness.send(id)
+        await harness.pass(200)
+        #expect(harness.texts == 3)
+        await harness.finish()
+
+        harness = try await Harness.start(knownPeers: [contact], store: store)
+        await harness.engine.core.send(
+            id: id, to: PeerFactory.destination, content: "Hello", sentAt: sentAt, retryUntil: sentAt.addingTimeInterval(7200)
+        )
+        await harness.pass(60)
+        #expect(harness.texts == 0)
+        // The contact is looked for, and gets one more when it is heard.
+        #expect(harness.searches >= 1)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        await harness.pass(100)
+        #expect(harness.texts == 1)
+        await harness.finish()
+    }
+
+    // MARK: - What counts as sent
+
+    /// An announce that is lost with the connection before the radio took it is still due.
+    @Test func announcesAgainWhenLost() async throws {
+        let harness = try await Harness.start(isNew: true)
+        harness.line.state.withLock { $0.error = .airtimeLimit }
+        await harness.pass(10)
+        #expect(await harness.engine.core.radio?.port.store.record.announcedAt == nil)
+        let next = try await harness.reconnect()
+        await harness.pass(10)
+        #expect(await eventually { next.sent.count { (try? Packet(raw: $0))?.packetType == .announce } == 1 })
+        #expect(await harness.engine.core.radio?.port.store.record.announcedAt != nil)
+        await harness.pass(700)
+        #expect(next.sent.count == 1)
+        await harness.finish()
+    }
+
+    /// Confirmations that found no airtime do not count: a later copy of the message is confirmed.
+    @Test func confirmsAfterAPause() async throws {
+        let harness = try await Harness.start()
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        let timestamp = harness.clock.now().timeIntervalSince1970
+        harness.line.state.withLock { $0.error = .airtimeLimit }
+        for _ in 0 ..< 3 {
+            harness.hear(try PeerFactory.message("By radio", timestamp: timestamp).packet)
+            await harness.pass(2)
+        }
+        await harness.pass(70)
+        harness.line.state.withLock { $0.error = nil }
+        #expect(harness.sent(.proof).isEmpty)
+        harness.hear(try PeerFactory.message("By radio", timestamp: timestamp).packet)
+        await harness.pass(5)
+        #expect(await eventually { harness.sent(.proof).count == 1 })
+        await harness.finish()
+    }
+
+    /// Saved contacts and people the user wrote to have a larger share of the airtime for confirmations
+    /// than strangers, whatever is on screen. Whoever is blocked has none.
+    @Test func confirmsMoreToContacts() async throws {
+        let harness = try await Harness.start()
+        let core = harness.engine.core
+        await harness.engine.setKnownContacts([PeerFactory.destination])
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        for number in 0 ..< 40 {
+            harness.hear(try PeerFactory.message("Message \(number)", timestamp: harness.clock.now().timeIntervalSince1970).packet)
+            await harness.pass(2)
+        }
+        let airtime = try #require(Self.settings.airtime(ofPacket: harness.sent(.proof)[0].raw.count))
+        #expect(harness.sent(.proof).count == Int(7.2 / airtime))
+        await harness.engine.setKnownContacts([])
+        #expect(await !core.isKnownContact(PeerFactory.destination))
+        await harness.send(UUID())
+        #expect(await core.isKnownContact(PeerFactory.destination))
+        await core.setBlockedSources([PeerFactory.destination])
+        #expect(await !core.isKnownContact(PeerFactory.destination))
         await harness.finish()
     }
 }
