@@ -1,6 +1,6 @@
 # MagHop for iPad
 
-[Open the prototype](../MagHop-iPadOS.html) · [Browse 178 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
+[Open the prototype](../MagHop-iPadOS.html) · [Browse 180 screens](Boards.html) · [Try the design system](Boards.html#system) · [SwiftUI example](MagHopPadKit.swift)
 
 ![Chats and a conversation in Pop Light](boards/pop-light/chat.png)
 
@@ -267,17 +267,23 @@ After the public name step, including after restore or import, open [Choose a se
 
 For a local address, show **For this local server, join the same network.** inline during setup, Add server and Edit server. Once validation passes, **Connect** starts the connection immediately. Let iPadOS handle any permission request. Show **Connection** while connecting, then open **Chats** automatically on success. On failure keep **Connection** visible with recovery actions. The prototype’s shortcut to empty Chats illustrates a successful result.
 
+**MH-032 · First setup.** [Server unreachable](../MagHop-iPadOS.html?screen=setup-unreachable) and [Local access off](../MagHop-iPadOS.html?screen=setup-denied) both end with a quiet **Open chats** below the recovery actions. Keep 44 pt targets or larger, wrap text and scroll the sheet as a unit. Open the empty Chats list with **Disconnected** and preserve any scheduled retries. Tap that status to see the same server with Close and two recovery actions. An ordinary timeout allows **Try again** and **Edit server** with all values retained.
+
+**Profile in this version.** Follow the [regular layout](../MagHop-iPadOS.html?screen=profile) with **Sharing** below the status panel. In a [narrow window](../MagHop-iPadOS.html?screen=profile&layout=compact) keep one column, with status privacy and photo visibility directly after the relevant fields. Retain the same values through resizing.
+
 If iPadOS reports that access was denied, keep the address, port and name. Show **Local access off** with **Open Settings** and **Choose another server**. Recheck when the app returns to the foreground. A timeout alone does not establish a denial. Follow the [shared validation and permission rules](../README.md#server-setup).
 
 ### TCP servers and a Bluetooth radio
 
+For the first release, use [manual Radio settings](../radio/index.html?device=ipad&screen=setup) for **Bandwidth**, **Spreading factor** and **Coding rate**, then [Review your radio](../radio/index.html?device=ipad&screen=review). Named [LoRa presets](../README.md#lora-profiles) in earlier examples are for a future release. Keep at least one saved server even when the radio is the only active route. If that radio can only receive, show [Listen only](../radio/README.md#frequency-and-power) instead of Connected.
+
 [Both connected](../MagHop-iPadOS.html?screen=connection-radio) · [Add radio](../MagHop-iPadOS.html?screen=radio-add) · [Reconnect](../MagHop-iPadOS.html?screen=radio-down) · [Radio only](../MagHop-iPadOS.html?screen=radio-only)
 
-Open **Connection** from the status under Chats or from Settings. Keep the status, **Last announce** and **Announce now** above one card. Open **TCP servers** for the saved list. Open **RNode Alba** to change the LoRa profile or disconnect the radio. Display the active spreading factor, for example **Bluetooth LE · SF9**. Keep **Offline delivery**, peer search and the activity log in the same sheet.
+Open **Connection** from the status under Chats or from Settings. Keep the status, **Last announce** and **Announce now** above one card. Open **TCP servers** for the saved list. Open **RNode Alba** to edit the radio settings or disconnect the radio. Display the active spreading factor, for example **Bluetooth LE · SF9**. Keep **Offline delivery**, peer search and the activity log in the same sheet.
 
-- After first server setup show **Add radio**. Request Bluetooth access only when the user chooses that action. The prototype simulates a nearby RNode and profile selection. Cancel discards the draft. Connect and Save leave the TCP list, sessions and retry deadlines intact.
+- After first server setup show **Add radio**. Request Bluetooth access only after the user chooses Bluetooth LE. Cancel discards the draft. Connect and Apply leave the TCP list, sessions and retry deadlines intact.
 - For an unknown disconnection, choose **Reconnect** to retry only that radio. Show **Connecting** until the interface is ready. When the cause is known, show the [radio explanation and action](../radio/README.md#radio-problems). With radio alone, select **TCP servers**, choose a saved server and tap **Connect**. The bulk actions in **TCP servers** affect only those servers.
-- Keep Chats **Connected** whenever any route works, even with no peers. In the example, Nina Vale was heard on both routes. She appears once among four destinations and remains searchable when only the radio works. Keep individual server counts and the selected relay independent.
+- Keep Chats **Connected** whenever any route can send, even with no peers. In the example, Nina Vale was heard on both routes. She appears once among four destinations and remains searchable when only the radio works. Keep individual server counts and the selected relay independent.
 - In compact windows, let the sheet scroll and keep the route actions at least 44 pt high. Preserve the radio draft and selected server on resize. Escape returns one step. Restore focus to the originating row. VoiceOver reads the name, transport, status and action together and announces each change once.
 
 See the [shared rules](../README.md#tcp-servers-and-a-bluetooth-radio) and compare [Pop Light](boards/pop-light/connection-radio.png), [Pop Dark](boards/pop-dark/connection-radio.png), [Glass Light](boards/glass-light/connection-radio.png) and [Glass Dark](boards/glass-dark/connection-radio.png).
@@ -350,6 +356,6 @@ Use [MagHopPadKit.swift](MagHopPadKit.swift) alongside [MagHopDesignSystem.swift
 
 For responsive scrolling, page history by stable ID, decode thumbnails at display size off the main actor and cancel obsolete work. Coalesce transfer updates and keep playback ticks local to the visible player. Profile fast scrolling and keyboard rotation on hardware. Check 779/780 and 1,099/1,100 pt while the inspector is open. Verify both themes, all text sizes, VoiceOver focus, a floating keyboard and a hardware keyboard before release.
 
-The [gallery](Boards.html) contains 178 screens and 712 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
+The [gallery](Boards.html) contains 180 screens and 720 PNGs under `boards/{pop,glass}-{light,dark}/`. The reference sizes are 1,194 × 834, 834 × 1,194 and 510 × 744. The **screen**, **theme**, **scheme** and **layout** query parameters allow [direct review](../MagHop-iPadOS.html?screen=contact&theme=glass&scheme=dark&layout=portrait). Use `board=1` at the appropriate viewport to omit the frame and reference controls.
 
 The prototype keeps changes in memory. Scanning, identity operations, camera and microphone access, permissions, transfers and reports use samples. Dropped files select fixtures. The demo never sends messages. Use sample values only. These files are a design handoff and do not add a target to the app.

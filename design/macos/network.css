@@ -206,3 +206,9 @@ html[data-theme=pop] .net-server-options{--n-selection:var(--primary);--n-tick:v
  html[data-theme=glass] .net-window{background:var(--bg);backdrop-filter:none}
  .net-window{--n-edge:var(--muted)}
 }
+
+/* First setup uses desktop controls at their natural width. */
+.net-recovery .net-footer .net-btn { min-width:0; padding:8px 14px }
+.net-recovery .net-footer .net-quiet { padding:8px 12px }
+.net-recovery .net-setup-exit { margin-top:9px }
+.net-recovery .net-aside { max-width:40%; text-align:end }

@@ -29,6 +29,8 @@ window.PadScenes={
  'onboarding-imported':['Name after import','An imported identity starts without a status. Ask only for a public name.'],
  'server-choice':['Choose a server','On first setup, Connect uses Prometheus One (1.maghop.app:4242). Custom server changes the action to Continue. Back keeps the selection. Existing installations and Add server keep their own settings.'],
  setup:['Connect to a server','Start with a blank address and port 4242. The optional name is a local label. Back keeps the draft. For local addresses, show a same-network hint inline. Connect starts the connection immediately.'],
+ 'setup-unreachable':['Server unreachable','First setup only. Open chats keeps the failed server and any scheduled retry. Select Disconnected to reopen the same issue with only Try again and Edit server.'],
+ 'setup-denied':['Local access off','Only after a confirmed denial. Recheck access on return from Settings. Open chats leaves setup and preserves the server. Select Disconnected to see both recovery actions again.'],
  restore:['Restore from backup','Use an encrypted MagHop backup. All example files and passwords are simulated.'],
  import:['Import identity','Review the raw key warning and resulting address. Never accept real keys in this prototype.']
  },
