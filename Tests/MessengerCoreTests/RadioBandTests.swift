@@ -38,6 +38,13 @@ struct RadioBandTests {
         #expect(share(center + 1, 20_000) == across)
     }
 
+    /// A channel may fill its band: the usual one of 250 kHz sends, and would not some Hz beside. So the
+    /// session keeps the frequency asked for, see `RNodeSession`.
+    @Test func fillsItsBand() {
+        #expect(share(869_525_000, 250_000) == 0.1)
+        #expect(share(869_524_939, 250_000) == 0)
+    }
+
     /// Nothing is sent inside the parts for alarms.
     @Test(arguments: [868_650_000, 869_300_000, 869_675_000, 868_600_000, 869_400_000] as [UInt32])
     func leavesAlarmsAlone(center: UInt32) {

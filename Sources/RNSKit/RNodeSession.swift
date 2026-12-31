@@ -260,7 +260,7 @@ public struct RNodeSession: Sendable {
     /// The radio reports temperatures as degrees plus this.
     private static let temperatureOffset = 120
     /// Most Hz between the frequency asked for and the one reported, as in the reference: the
-    /// chip counts in steps of its own.
+    /// chip counts in steps of its own, 61 Hz with an SX127x and 1 Hz with an SX126x.
     private static let frequencyTolerance: UInt32 = 100
     /// Preambles that are believed, in symbols: the firmware needs 375 at most (24 ms at SF5 and
     /// 500 kHz). A damaged report must not make every packet count as minutes of airtime.
@@ -610,10 +610,13 @@ public struct RNodeSession: Sendable {
         case .configuring where step == .turningOff && !isOn:
             begin(.settings, &output, at: now)
         case .configuring where step == .turningOn:
-            guard isOn, let confirmed = reportedSettings else {
+            guard isOn, var confirmed = reportedSettings else {
                 fail(.radioOff, &output)
                 return
             }
+            // The one asked for counts, not where the chip tuned to: a channel may touch the edge of its
+            // band, and a report some Hz beside it must not move it into the next one.
+            confirmed.frequency = settings.frequency
             state = .ready(confirmed)
             output.events.append(.ready(confirmed))
             if let powerReduction { output.events.append(.powerReduced(powerReduction)) }
