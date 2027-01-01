@@ -30,6 +30,8 @@ struct MacConnectionTests {
         #expect(MacConnectionLine(phase: .connected, connected: 1, total: 1) == .count("1 server connected"))
         #expect(MacConnectionLine(besideRadioConnected: 1, total: 1) == .count("1 of 1 TCP server connected"))
         #expect(MacConnectionLine(besideRadioConnected: 1, total: 2) == .count("1 of 2 TCP servers connected"))
+        #expect(MacConnectionLine(besideRadioConnected: 0, total: 1) == .count("Radio only · 0 of 1 TCP server connected"))
+        #expect(MacConnectionLine.tcpCount(connected: 0, total: 1) == .count("0 of 1 TCP server connected"))
         #expect(MacConnectionLine(phase: .off, connected: 0, total: 2) == .connect)
         #expect(MacConnectionLine(phase: .localNetworkDenied, connected: 0, total: 1) == .systemSettings)
         for phase in [ConnectionPhase.lost(retryAt: Self.retryAt, reason: ""), .unreachable(retryAt: Self.retryAt, reason: "")] {

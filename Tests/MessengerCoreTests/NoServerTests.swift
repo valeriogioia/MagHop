@@ -291,11 +291,11 @@ struct NoServerTests {
         form.displayName = "Maya"
         #expect(await model.apply(form))
         #expect(bench.engine.calls.contains(.setDisplayName("Maya")) && model.settings.servers.isEmpty && bench.starts == 1)
+        // A connection that worked is restored; that is said until the attempt ends.
         await bench.say(.off(.session(.silent)))
-        #expect(await until { model.overallPhase == .off })
-        // A new attempt after a failure is told by the radio, not by the overall status.
-        bench.radio.reconnect()
-        #expect(bench.radio.state == .connecting && model.overallPhase == .off)
+        #expect(await until { bench.radio.failure != nil })
+        #expect(model.overallPhase == .connecting && model.overallSummary == .reconnecting)
+        #expect(model.overallLabel(now: Date()) == "Reconnecting to radio…")
     }
 
     /// A radio that may only receive is no connection for messages, also as the only route.

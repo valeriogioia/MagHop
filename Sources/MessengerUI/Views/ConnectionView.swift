@@ -348,7 +348,7 @@ struct ConnectionOverviewView: View {
             let notices = Self.noticePlace(in: model) == .row ? serverNotices(now: now) : []
             ForEach(notices) { notice in
                 Divider()
-                RadioNote(systemImage: Self.symbol(of: notice.kind), text: AttributedString(notice.text), look: .neutral)
+                RadioNote(systemImage: Self.symbol(of: notice.kind), text: AttributedString(notice.text), look: .neutral, route: "TCP servers")
             }
             // Under a note the line has its whole width, as the one above it.
             Divider().magHopGroupDividerInsets(leading: notices.isEmpty ? 56 : 0)
@@ -465,6 +465,7 @@ struct ConnectionOverviewView: View {
                     }
                 }
                 .keyboardShortcut(endsSheet && action == .openChats ? .cancelAction : nil)
+                .accessibilityLabel(spokenTitle(of: action))
             }
         }
     }
@@ -479,6 +480,15 @@ struct ConnectionOverviewView: View {
         case .editServer: "Edit server"
         case .openSystemSettings: SystemSettingsLink.buttonTitle
         case .chooseAnotherServer: "Choose another server"
+        }
+    }
+
+    /// The words that VoiceOver says: with a radio saved too, a new attempt names the server as what it is for.
+    private func spokenTitle(of action: EndAction) -> Text {
+        switch action {
+        case .tryAgain where model.hasSavedRadio, .retryNow where model.hasSavedRadio:
+            Text("\(Text(Self.title(of: action))), server")
+        default: Text(Self.title(of: action))
         }
     }
 
@@ -521,7 +531,7 @@ struct ConnectionOverviewView: View {
                 panePeers(now: now)
                 paneDelivery(now: now)
             }
-            if offersOpenChats {
+            if offersOpenChats || !paneRecovery(for: phase).isEmpty {
                 paneEndActions(for: phase)
             }
         }
@@ -596,11 +606,13 @@ struct ConnectionOverviewView: View {
     private func paneHero(phase: ConnectionPhase, now: Date) -> some View {
         let (connected, total) = model.connectedServerCount
         return MacConnectionHero(
-            title: model.isListeningOnly || model.isConnectingToRadio || model.isWithoutAnyRoute
+            title: model.isListeningOnly || model.isConnectingToRadio || model.isReconnectingToRadio || model.isWithoutAnyRoute
                 ? model.overallLabel(now: now) : MacConnectionLine.title(of: phase, now: now),
-            line: !hasServers ? .count("Radio only") : model.radio?.configuration == nil || phase != .connected
-                ? MacConnectionLine(phase: phase, connected: connected, total: total)
-                : MacConnectionLine(besideRadioConnected: connected, total: total),
+            line: !hasServers ? .count("Radio only") : model.hasSavedRadio && phase == .connected
+                ? MacConnectionLine(besideRadioConnected: connected, total: total)
+                : model.isConnectingToRadio || model.isReconnectingToRadio || !paneRecovery(for: phase).isEmpty
+                ? .tcpCount(connected: connected, total: total)
+                : MacConnectionLine(phase: phase, connected: connected, total: total),
             tone: tone(of: phase),
             serverCount: total,
             isAnnounced: model.showsAnnounceReceipt(now: now),
@@ -612,12 +624,27 @@ struct ConnectionOverviewView: View {
         )
     }
 
+    /// What helps against the problem of the servers while a radio is saved and away too (`both-failed` in
+    /// design/radio): it stands at the end, as under the line of the status it would seem to be for both.
+    private func paneRecovery(for phase: ConnectionPhase) -> [EndAction] {
+        guard hasServers, model.hasSavedRadio, phase.isProblem else { return [] }
+        return Self.endActions(for: phase, isFirstSetup: isFirstSetup, hasRadio: true).filter { $0 != .openChats }
+    }
+
     /// Disconnect while the connection is on, and Open chats, which is the primary action unless
-    /// the line under the status has one. The first setup has only Open chats.
+    /// the line under the status has one. The first setup has only Open chats. With a radio that is away too,
+    /// the recovery of the servers comes first, and Disconnect is in the details of each server; a sheet has
+    /// that recovery alone.
     private func paneEndActions(for phase: ConnectionPhase) -> some View {
-        HStack(spacing: 8) {
+        let recovery = paneRecovery(for: phase)
+        return HStack(spacing: 8) {
+            ForEach(recovery, id: \.self) { action in
+                Button(Self.title(of: action)) { perform(action) }
+                    .buttonStyle(.macPanel(action == recovery.first ? .main : .plain))
+                    .accessibilityLabel(spokenTitle(of: action))
+            }
             Spacer(minLength: 0)
-            if isFirstSetup {
+            if isFirstSetup || !recovery.isEmpty {
                 EmptyView()
             } else if model.connectionPhase != .off {
                 paneDisconnectButton
@@ -626,8 +653,10 @@ struct ConnectionOverviewView: View {
                 connectServersButton
                     .buttonStyle(.macPanel(.plain))
             }
-            Button("Open chats", action: openChats)
-                .buttonStyle(.macPanel(offersRecovery(phase) ? .plain : .main))
+            if offersOpenChats {
+                Button("Open chats", action: openChats)
+                    .buttonStyle(.macPanel(offersRecovery(phase) ? .plain : .main))
+            }
         }
     }
 
@@ -648,18 +677,26 @@ struct ConnectionOverviewView: View {
     }
 
     /// "Servers": every saved server in this device's display order with its status, each opening
-    /// its details, then Add server in the same group.
+    /// its details, then Add server in the same group. With a radio saved a server that failed only reads
+    /// Disconnected, and while the radio is away too, the reason stands under it.
     private func paneServers(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: radioSetup == nil ? "Servers" : "TCP servers")
             RowGroup {
                 ServerReorderList(servers: servers) { server in
-                    ServerRow(
-                        server: server,
-                        status: servers.status(of: server.id),
-                        activePeerCount: servers.activePeerCount(on: server.id, now: now),
-                        now: now
-                    )
+                    let status = servers.status(of: server.id)
+                    VStack(spacing: 0) {
+                        ServerRow(
+                            server: server,
+                            status: model.hasSavedRadio && status.hasFailed ? .disconnected : status,
+                            activePeerCount: servers.activePeerCount(on: server.id, now: now),
+                            now: now
+                        )
+                        if let notice = paneNotice(of: server, status: status, now: now) {
+                            Divider()
+                            RadioNote(systemImage: Self.symbol(of: notice.kind), text: AttributedString(notice.text), look: .neutral)
+                        }
+                    }
                 }
                 Divider().magHopGroupDividerInsets(leading: 56)
                 NavigationLink {
@@ -671,6 +708,12 @@ struct ConnectionOverviewView: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    /// Why a server is away, under its row, while the saved radio is away too.
+    private func paneNotice(of server: ServerEntry, status: ServerStatus, now: Date) -> ServerNotice? {
+        guard Self.noticePlace(in: model) == .row, case .connection(let phase) = status else { return nil }
+        return ServerNotice.notice(for: phase, server: server, namesServer: false, now: now)
     }
 
     /// The search with the people heard in the last 30 minutes, each opening what can be done with

@@ -251,6 +251,10 @@ struct RadioModelTests {
         #expect(connected.name == "RNode 1A2B" && connected.detail == "Bluetooth LE · SF8" && connected.status == "Connected")
         let wifi = RadioConfiguration(way: Self.way, settings: Self.settings)
         #expect(RadioPresentation(wifi, state: .connecting).status == "Connecting…")
+        let again = RadioPresentation(wifi, state: .connecting, problem: RadioProblem(.session(.silent)), isRecovering: true)
+        #expect(again.status == "Reconnecting…")
+        let check = RadioProblem(.session(.settingsNotConfirmed))
+        #expect(RadioPresentation(wifi, state: .connecting, problem: check, isRecovering: true).status == "Checking…")
         let lost = RadioPresentation(wifi, state: .failed(.transport(.lost(nil)), retryAt: Date()))
         #expect(lost.detail == "Wi-Fi" && lost.status == "Disconnected" && lost.spoken == "radio.local, Wi-Fi, Disconnected")
         let off = RadioPresentation(wifi, state: .off)
@@ -319,23 +323,31 @@ struct RadioModelTests {
         #expect(label() == "Connecting…")
         model.handle(.connection(failed))
         #expect(label() == "Server unreachable" && !model.isWithoutAnyRoute, "no radio is saved")
-        #expect(model.overallAnnouncement(of: model.overallPhase, from: .connecting) == "Server unreachable.")
+        #expect(model.overallStatus.announcement(from: OverallStatus(phase: .connecting, route: nil)) == "Server unreachable.")
+        var heard = model.overallStatus
+        /// What VoiceOver says about the status since the last time.
+        func news() -> String? {
+            defer { heard = model.overallStatus }
+            return model.overallStatus.announcement(from: heard)
+        }
 
         radio.use(RadioConfiguration(way: Self.way, settings: Self.settings))
         #expect(label() == "Connecting to radio…" && model.overallPhase == .connecting && !model.isWithoutAnyRoute)
+        #expect(model.overallSummary == .connecting && model.overallSummary.label == "Connecting", "a failed server is no radio that dropped")
+        #expect(model.chatsSyncStatus(now: Date()).label == "Connecting" && news() == "Connecting to radio." && news() == nil)
         await bench.say(.closed(.pairingRemoved), on: 1)
         #expect(await until { radio.failure != nil && radio.state != .connecting })
         #expect(label() == "Disconnected" && model.overallSummary == .disconnected && model.isWithoutAnyRoute)
         #expect(model.overallPhase == model.connectionPhase, "the actions are those of the server")
-        #expect(model.overallAnnouncement(of: model.overallPhase, from: .connecting) == "Disconnected.")
+        #expect(news() == "Disconnected.")
         // The server tries again, and the radio too: both are still away.
         model.handle(.connection(.connecting))
         radio.reconnect()
-        #expect(radio.state == .connecting && label() == "Disconnected")
+        #expect(radio.state == .connecting && label() == "Disconnected" && news() == nil)
         await bench.turnOn(2)
         #expect(await until { radio.isReady })
         #expect(label() == "Connected" && model.connectionPhase != .connected)
-        #expect(model.overallAnnouncement(of: .connected, from: model.connectionPhase) == "Connection restored.")
+        #expect(news() == "Connection restored.")
         await bench.say(.closed(.pairingRemoved), on: 2)
         #expect(await until { model.isWithoutAnyRoute })
         model.handle(.connection(.connected))
@@ -346,7 +358,7 @@ struct RadioModelTests {
         radio.disconnect()
         #expect(label() == "Connection lost" && model.overallSummary == .reconnecting, "the radio is only turned off")
         radio.reconnect()
-        #expect(label() == "Connecting to radio…")
+        #expect(label() == "Connecting to radio…" && model.overallSummary == .connecting, "nothing dropped")
         var alarm = Self.settings
         alarm.frequency = 868_650_000
         await bench.turnOn(3, with: alarm)
@@ -354,6 +366,74 @@ struct RadioModelTests {
         #expect(label() == "Listen only" && !model.isWithoutAnyRoute)
         radio.remove()
         #expect(label() == "Connection lost")
+        bench.finish()
+    }
+
+    /// A radio that worked and dropped is being restored until the attempt ends. Then the status is
+    /// Disconnected, and the attempts that follow by themselves do not change it, until the user asks for one.
+    @Test(arguments: [false, true])
+    func restoresADroppedRadio(hasServer: Bool) async throws {
+        let bench = Bench()
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        store.updateSettings(hasServer
+            ? AppSettings(endpoint: NodeEndpoint(host: "127.0.0.1", port: 4242), displayName: "Me") : AppSettings(servers: .none, displayName: "Me"))
+        let model = MessengerModel(
+            engine: MockMessengerEngine(ownDestination: Fixture.destination(0x99), maximumContentLength: 20), store: store
+        )
+        let radio = bench.model()
+        model.radio = radio
+        if hasServer { model.handle(.connection(.waitingToReconnect(retryAt: Date().addingTimeInterval(30), reason: "timed out"))) }
+        radio.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        #expect(model.overallSummary == .connecting)
+        await bench.turnOn(1)
+        #expect(await until { radio.isReady })
+        var heard = [model.overallStatus]
+        /// Notes the status when it changed, as the screens do.
+        func follow() { if model.overallStatus != heard.last { heard.append(model.overallStatus) } }
+
+        await bench.say(.closed(.lost(nil)), on: 1)
+        #expect(await until { radio.failure != nil })
+        follow()
+        #expect(radio.isRestoring && model.isReconnectingToRadio && !model.isConnectingToRadio && !model.isWithoutAnyRoute)
+        #expect(model.overallSummary == .reconnecting && model.overallLabel(now: Date()) == "Reconnecting to radio…")
+        #expect(radio.presentation?.status == "Reconnecting…" && radio.problem?.action == .reconnect)
+        #expect(await until { radio.state == .connecting })
+        follow()
+        #expect(model.isReconnectingToRadio && radio.presentation?.status == "Reconnecting…")
+        await bench.say(.closed(.lost(nil)), on: 2)
+        #expect(await until { !radio.isRestoring })
+        follow()
+        #expect(model.overallSummary == .disconnected && model.overallLabel(now: Date()) == "Disconnected")
+        // The next attempts by themselves: only the row of the radio says so.
+        #expect(await until { bench.lines.count == 3 && radio.state == .connecting })
+        follow()
+        #expect(model.overallLabel(now: Date()) == "Disconnected" && radio.presentation?.status == "Reconnecting…")
+        await bench.say(.closed(.pairingRemoved), on: 3)
+        #expect(await until { radio.state == .failed(.transport(.pairingRemoved), retryAt: nil) })
+        follow()
+        #expect(radio.presentation?.status == "Disconnected")
+        radio.reconnect()
+        follow()
+        #expect(model.overallLabel(now: Date()) == "Reconnecting to radio…")
+        await bench.turnOn(4)
+        #expect(await until { radio.isReady })
+        follow()
+        #expect(model.overallSummary == .connected && !radio.isRestoring)
+        let said = zip(heard, heard.dropFirst()).compactMap { $1.announcement(from: $0) }
+        #expect(said == ["Reconnecting to radio.", "Disconnected.", "Reconnecting to radio.", "Connection restored."])
+
+        // A working server keeps Connected, without one the radio is being restored, and nothing comes back by itself while Bluetooth is off.
+        if hasServer { model.handle(.connection(.connected)) }
+        await bench.say(.closed(.lost(nil)), on: 4)
+        #expect(await until { radio.isRestoring })
+        #expect(model.overallSummary == (hasServer ? .connected : .reconnecting) && radio.presentation?.status == "Reconnecting…")
+        await bench.turnOn(5)
+        #expect(await until { radio.isReady })
+        await bench.say(.closed(.bluetoothOff), on: 5)
+        #expect(await until { radio.failure == .transport(.bluetoothOff) })
+        #expect(!radio.isRestoring)
+        radio.remove()
         bench.finish()
     }
 

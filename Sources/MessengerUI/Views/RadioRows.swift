@@ -125,7 +125,7 @@ struct RadioRows: View {
             .modifier(returnedFocus)
         if let problem = presentation.problem {
             Divider()
-            RadioProblemNote(problem: problem, isTrying: radio.state == .connecting) { act(on: problem) }
+            RadioProblemNote(problem: problem, isTrying: radio.state == .connecting, route: presentation.name) { act(on: problem) }
         } else if let wait = radio.airtimeWait {
             Divider()
             RadioLimitNote(wait: wait, now: now)
@@ -229,6 +229,9 @@ struct RadioNote<Action: View>: View {
     let systemImage: String
     let text: AttributedString
     let look: Look
+    /// The way into the network that the note is about, which VoiceOver names before the sentence; nil where
+    /// the screen is about one way alone.
+    var route: String?
     /// What to do, if anything.
     @ViewBuilder let action: () -> Action
 
@@ -266,6 +269,7 @@ struct RadioNote<Action: View>: View {
     /// The sentence, over as many lines as it needs.
     private var sentence: some View {
         Text(text)
+            .accessibilityLabel(route.map { Text(verbatim: "\($0). \(String(text.characters))") } ?? Text(text))
             .foregroundStyle(look == .wrong ? AnyShapeStyle(MagHopTone.badText) : AnyShapeStyle(.foreground))
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -298,8 +302,8 @@ struct RadioNote<Action: View>: View {
 
 extension RadioNote where Action == EmptyView {
     /// Creates a note that only tells something.
-    init(systemImage: String = "info.circle", text: AttributedString, look: Look) {
-        self.init(systemImage: systemImage, text: text, look: look) { EmptyView() }
+    init(systemImage: String = "info.circle", text: AttributedString, look: Look, route: String? = nil) {
+        self.init(systemImage: systemImage, text: text, look: look, route: route) { EmptyView() }
     }
 
     /// Creates the guidance under a setting.
@@ -320,16 +324,20 @@ struct RadioProblemNote: View {
     let isTrying: Bool
     /// Whether an action that connects the radio stands here; false where the screen has its own button.
     var offersConnection = true
+    /// The name of the radio, which VoiceOver says with the note and its button; nil where the screen is about
+    /// the radio alone.
+    var route: String?
     let act: () -> Void
     @Environment(\.magHopSettingsPane) private var settingsPane
     @Environment(\.isDuo) private var isDuo
 
     /// The sentence and the button.
     var body: some View {
-        RadioNote(systemImage: "info.circle", text: AttributedString(problem.text), look: .neutral) {
+        RadioNote(systemImage: "info.circle", text: AttributedString(problem.text), look: .neutral, route: route) {
             if let action = problem.action, offersConnection || !action.connects {
                 button(action)
                     .disabled(isTrying && action.connects)
+                    .accessibilityLabel(route.map { Text("\(Text(action.title)), \($0)") } ?? Text(action.title))
             }
         }
     }
@@ -402,6 +410,14 @@ struct RadioLimitNote: View {
 }
 
 extension View {
+    /// Says each change of the overall connection once with VoiceOver, never a new attempt or a retry time.
+    func announcesConnection(_ model: MessengerModel) -> some View {
+        onChange(of: model.overallStatus) { previous, status in
+            guard let text = status.announcement(from: previous) else { return }
+            AccessibilityNotification.Announcement(text).post()
+        }
+    }
+
     /// Says once with VoiceOver that the radio used up its airtime, however many messages wait.
     func announcesRadioLimit(_ model: MessengerModel) -> some View {
         onChange(of: model.radio?.airtimeWait != nil) { _, waits in

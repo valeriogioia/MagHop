@@ -92,6 +92,10 @@ public final class RadioModel {
     /// Why the radio is away. It stays while a new attempt runs, until the radio is on again or another
     /// one is chosen.
     public private(set) var failure: RadioFailure?
+    /// Whether a radio that worked before is being restored: from the moment its connection breaks, or the
+    /// user asks for it again, until the attempt ends. The attempts that follow a failed one do not count, so
+    /// that the overall status does not change with each of them.
+    public private(set) var isRestoring = false
     /// Set while messages wait for airtime.
     public private(set) var airtimeWait: AirtimeWait?
     /// A lower transmit power that the radio chose at the latest connection.
@@ -182,6 +186,9 @@ public final class RadioModel {
 
     /// Whether a radio is chosen and the user did not disconnect it.
     public var isInUse: Bool { configuration != nil && !isDisconnected }
+
+    /// Whether a radio that worked before is away, so that an attempt connects it again.
+    var isRecovering: Bool { failure != nil && isConfirmed }
 
     /// Chooses a radio, saves the choice and connects.
     public func use(_ configuration: RadioConfiguration) {
@@ -302,6 +309,7 @@ public final class RadioModel {
         runNumber += 1
         clear()
         isApplying = false
+        isRestoring = false
         state = .off
         // The next connection waits for this one to end.
         run = Task { [stop] in
@@ -329,6 +337,7 @@ public final class RadioModel {
         let number = runNumber
         clear()
         isApplying = change != nil && candidate == nil
+        isRestoring = change == nil && isRecovering
         state = .connecting
         run = Task { [weak self, open, stop, delays, pauseAfterBluetooth, leavesBluetooth] in
             // One radio takes one connection: the earlier one must be gone.
@@ -380,6 +389,7 @@ public final class RadioModel {
         case .on(let settings):
             state = .connected(settings)
             failure = nil
+            isRestoring = false
             isApplying = false
             // The radio may have less power than it was asked for. Other values may only be rounded.
             var confirmed = asked
@@ -402,6 +412,7 @@ public final class RadioModel {
                 state = .off
                 self.failure = nil
                 isApplying = false
+                isRestoring = false
             }
         }
     }
@@ -428,6 +439,8 @@ public final class RadioModel {
     private func failed(_ failure: RadioFailure, retryAfter delay: TimeInterval?, number: Int) {
         guard runNumber == number else { return }
         self.failure = failure
+        // A connection that worked broke. While Bluetooth is off nothing brings it back.
+        isRestoring = isReady && delay != nil && failure != .transport(.bluetoothOff)
         switch failure {
         case .session(.settingsRejected), .session(.invalidSettings):
             // Settings the radio refuses are none to go back to.

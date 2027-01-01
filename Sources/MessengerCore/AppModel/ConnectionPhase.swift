@@ -306,7 +306,7 @@ public enum ConnectionPhase: Equatable, Sendable {
     }
 }
 
-/// The connection reduced to the three states of the Chats header (`mvp-inbox-*` boards).
+/// The connection reduced to the states of the Chats header (`mvp-inbox-*` boards).
 ///
 /// The model's `connectionPhase` already combines every server in use (connected when any is
 /// connected, else connecting, else waiting to retry), so the summary of several servers is the
@@ -314,6 +314,9 @@ public enum ConnectionPhase: Equatable, Sendable {
 public enum ConnectionSummary: Equatable, Sendable {
     /// Connected and listening.
     case connected
+    /// Our radio is being connected for the first time while nothing else works
+    /// (`MessengerModel.isConnectingToRadio`). Servers alone never have this state.
+    case connecting
     /// Not connected, and the engine is trying again: a dropped connection, an attempt in
     /// progress, or a public hub that waits a few seconds before it connects.
     case reconnecting
@@ -324,7 +327,7 @@ public enum ConnectionSummary: Equatable, Sendable {
     /// No server is connected, and our radio may only receive (`MessengerModel.isListeningOnly`).
     case listenOnly
 
-    /// Reduces a connection phase to its state; listening depends on the radio, not on the phase.
+    /// Reduces a connection phase to its state; connecting and listening depend on the radio, not on the phase.
     public init(_ phase: ConnectionPhase) {
         switch phase {
         case .connected: self = .connected
@@ -333,10 +336,11 @@ public enum ConnectionSummary: Equatable, Sendable {
         }
     }
 
-    /// "Connected", "Reconnecting", "Disconnected", or "Listen only".
+    /// "Connected", "Connecting", "Reconnecting", "Disconnected", or "Listen only".
     public var label: String {
         switch self {
         case .connected: return "Connected"
+        case .connecting: return "Connecting"
         case .reconnecting: return "Reconnecting"
         case .disconnected: return "Disconnected"
         case .listenOnly: return "Listen only"
