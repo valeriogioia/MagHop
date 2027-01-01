@@ -297,8 +297,8 @@ enum MessengerBootstrap {
         #endif
         let model = MessengerModel(engine: engine, store: store)
         #if DEBUG
-        if options.useMockEngine, RadioSendBoard(screen: options.screen) != nil {
-            RadioSendBoard.addRadio(to: model)
+        if options.useMockEngine, let board = RadioSendBoard(screen: options.screen) {
+            RadioSendBoard.addRadio(to: model, for: board)
         } else {
             model.radio = EngineFactory.makeRadio(engine: engine)
             // Not for a demo model, whose deletion must not touch what the real identity left.

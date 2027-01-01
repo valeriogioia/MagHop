@@ -62,8 +62,8 @@ struct ChatView: View {
     @ViewState private var revealed: Set<UUID> = []
     /// The delivery state of each outgoing message as last seen, to announce changes once.
     @ViewState private var knownDeliveries: [UUID: DeliveryState] = [:]
-    /// The messages that waited for a signal of the contact when they were last seen.
-    @ViewState private var knownUnanswered: Set<UUID> = []
+    /// What VoiceOver heard about the texts that wait because of our radio.
+    @ViewState private var radioWaits = RadioWaitAnnouncements()
     /// Whether the conversation is the screen on top, so delivery changes are announced.
     @ViewState private var isOnScreen = false
     /// Whether the conversation was closed because a sheet covers it, on iPhone Duo.
@@ -459,6 +459,7 @@ struct ChatView: View {
                 // Below the fold it is on screen, wherever the thread is.
                 if let latest { pendingNew.removeAll { $0 == latest } }
             }
+            .onChange(of: currentRadioWaits(in: messages)) { announceDeliveryChanges(in: messages) }
             .onChange(of: messages) { _, updated in
                 receive(updated, proxy: proxy)
                 announceDeliveryChanges(in: updated)
@@ -660,7 +661,7 @@ struct ChatView: View {
         .onAppear {
             if knownDeliveries.isEmpty {
                 knownDeliveries = Self.deliveries(in: messages)
-                knownUnanswered = unanswered(in: messages)
+                _ = radioWaits.follow(messages, wait: model.radioTextWait)
             }
             if isCovered {
                 isClosedBehindSheet = true
@@ -1089,22 +1090,21 @@ struct ChatView: View {
         return states
     }
 
-    /// The messages that only wait until our radio hears the contact.
-    private func unanswered(in messages: [StoredMessage]) -> Set<UUID> {
-        Set(messages.lazy.filter { $0.isUnansweredByRadio == true && model.attemptState(for: $0) == .waitingForContact }.map(\.id))
+    /// What the texts wait for because of our radio, which changes with the radio and not only with them.
+    private func currentRadioWaits(in messages: [StoredMessage]) -> [RadioTextWait?] {
+        model.radio == nil ? [] : messages.filter { $0.direction == .outbound }.map(model.radioTextWait)
     }
 
     /// Announces once to VoiceOver an outgoing message that was stored on a relay or
     /// delivered while the conversation is on screen ("Message stored for delivery.",
-    /// "Message delivered."), or that got no answer by radio. States seen earlier, or reached while another
-    /// screen was on top, stay quiet.
+    /// "Message delivered."), or that waits because of our radio now. States seen earlier, or reached while
+    /// another screen was on top, stay quiet.
     private func announceDeliveryChanges(in messages: [StoredMessage]) {
         let current = Self.deliveries(in: messages)
-        let waiting = unanswered(in: messages)
-        let isNew = waiting.contains { knownDeliveries[$0] != nil && !knownUnanswered.contains($0) }
-        defer { (knownDeliveries, knownUnanswered) = (current, waiting) }
+        let waits = radioWaits.follow(messages, wait: model.radioTextWait)
+        defer { knownDeliveries = current }
         guard isOnScreen else { return }
-        if isNew { AccessibilityNotification.Announcement(DeliveryReceipt.unansweredText).post() }
+        for text in waits { AccessibilityNotification.Announcement(text).post() }
         for (id, state) in current {
             guard let previous = knownDeliveries[id], previous != state,
                   let text = DeliveryReceipt.transitionAnnouncement(for: state) else { continue }
@@ -1207,6 +1207,7 @@ struct ChatView: View {
             editDraft: { editDraft(message.id) },
             sendDirectly: { sendDirectly(message.id) },
             radioDecision: model.radioDecision(for: message),
+            radioWait: model.radioTextWait(for: message),
             reviewRadio: { reviewRadio(message.id) },
             unreadAtOpen: unread.isInterleaved && unread.contains(message.id),
             reportMessage: message.direction == .inbound
@@ -2909,6 +2910,8 @@ struct MessageRow: View {
     var sendDirectly: (() -> Void)?
     /// What has to be decided before our message goes by our radio.
     var radioDecision: RadioFileQuestion?
+    /// What our text waits for when our radio cannot bring it further now.
+    var radioWait: RadioTextWait?
     /// Review, on a message that waits for that decision.
     var reviewRadio: (() -> Void)?
     /// Whether "Unread at open" follows the time: a captured row of interleaved relay history.
@@ -3498,7 +3501,8 @@ struct MessageRow: View {
         guard message.direction == .outbound else { return nil }
         return DeliveryReceipt(
             message: message, recipientName: recipientName, now: now, chosenRelayName: model?.chosenRelayName, transfer: transfer,
-            attempt: attempt, radioDecision: radioDecision, needsNewServer: model?.needsNewServer(message) ?? false
+            attempt: attempt, radioDecision: radioDecision, needsNewServer: model?.needsNewServer(message) ?? false,
+            radioWait: radioWait
         )
     }
 
@@ -4086,11 +4090,11 @@ struct MessageRow: View {
         return stacked ? Text("\(base)\n\(marker)") : Text("\(base) · \(marker)")
     }
 
-    /// The receipt below our message. The two sentences about a radio without an answer share a line, or have
-    /// one each where the room is short.
+    /// The receipt below our message. The two sentences of a text that waits because of our radio share a
+    /// line, or have one each where the room is short.
     @ViewBuilder
     private func receiptLabel(_ receipt: DeliveryReceipt?) -> some View {
-        if receipt?.kind == .waitingForContact {
+        if radioWait != nil, receipt?.text.contains(". ") == true {
             ViewThatFits(in: .horizontal) {
                 receiptText(receipt)
                 receiptText(receipt, splitsSentences: true)
@@ -4490,6 +4494,7 @@ extension MessageRow: Equatable {
                 && lhs.transfer == rhs.transfer
                 && lhs.attempt == rhs.attempt
                 && lhs.radioDecision == rhs.radioDecision
+                && lhs.radioWait == rhs.radioWait
                 && lhs.unreadAtOpen == rhs.unreadAtOpen
                 && (lhs.reportMessage == nil) == (rhs.reportMessage == nil)
                 && lhs.deliveredLater == rhs.deliveredLater

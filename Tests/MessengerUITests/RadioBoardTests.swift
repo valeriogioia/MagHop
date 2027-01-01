@@ -17,8 +17,8 @@ struct RadioBoardTests {
     @Test(arguments: RadioBoard.allCases)
     func opens(_ board: RadioBoard) {
         let options = MessengerLaunchOptions(arguments: ["MagHop", "--mock-engine", "--screen", board.rawValue])
-        #expect(options.mockScenario == (board == .firstBoth ? .unreachable : .servers))
-        #expect(board.servers?.count == (board == .firstBoth ? 1 : 3))
+        #expect(options.mockScenario == (board.hasFailedServer ? .unreachable : .servers))
+        #expect(board.servers?.count == (board.hasFailedServer ? 1 : 3))
         #expect(MessengerLaunchOptions(arguments: ["MagHop", "--screen", board.rawValue]).mockScenario == .normal)
         #expect(options.opensSetup == board.rawValue.hasPrefix("radio-first"))
     }

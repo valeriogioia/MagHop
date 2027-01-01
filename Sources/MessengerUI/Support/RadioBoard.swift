@@ -92,6 +92,11 @@ enum RadioBoard: String, CaseIterable, Sendable {
     case firstWiFiFailed = "radio-first-wifi-failed"
     /// The end with a server that failed and a radio that is on.
     case firstBoth = "radio-first-both"
+    /// Connection with a server that failed: beside a radio that is on, one that is still being connected, and
+    /// one that failed too.
+    case serverFailed = "radio-server-failed"
+    case connectingAlone = "radio-connecting"
+    case bothFailed = "radio-both-failed"
 
     /// What Radio settings opens with.
     @MainActor static var edit: (@MainActor (RadioSettingsModel) -> Void)?
@@ -137,14 +142,17 @@ enum RadioBoard: String, CaseIterable, Sendable {
         [.noServers, .emptyServers, .removeOnlyRadio, .noRoutes].contains(self) || isFirstSetup && !isWithoutRadio && self != .firstBoth
     }
 
-    /// The servers that the board starts with: three, or the one that the first setup saved.
+    /// Whether the board has one server, which failed.
+    var hasFailedServer: Bool { [.firstBoth, .serverFailed, .connectingAlone, .bothFailed].contains(self) }
+
+    /// The servers that the board starts with: three, or the one that failed.
     var servers: ServerList? {
         let servers = DemoNetwork.boardServers
-        return self == .firstBoth ? servers.flatMap { ServerList(servers: [$0.primary]) } : servers
+        return hasFailedServer ? servers.flatMap { ServerList(servers: [$0.primary]) } : servers
     }
 
     /// The story of those servers.
-    var scenario: DemoScenario { self == .firstBoth ? .unreachable : .servers }
+    var scenario: DemoScenario { hasFailedServer ? .unreachable : .servers }
 
     /// Whether the board is a step of the first setup.
     var isFirstSetup: Bool { rawValue.hasPrefix("radio-first-") }
@@ -201,7 +209,8 @@ enum RadioBoard: String, CaseIterable, Sendable {
     @MainActor
     func prepare(_ model: MessengerModel) async {
         if let setup = model.radioSetup { prepare(setup) }
-        if self == .firstBoth {
+        if hasFailedServer {
+            guard self == .firstBoth || self == .serverFailed else { return }
             // Heard by the radio; a new start of the servers would reach them.
             if let peer = DemoNetwork.boardPeers.first {
                 let heardAt = Date().addingTimeInterval(-peer.heardSecondsAgo)
@@ -245,7 +254,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
         case .unreachable, .noAnswer, .firstWiFiFailed: .transport(.unreachable(nil))
         case .reviewProblem: .transport(.pairingFailed)
         case .reviewDenied: .transport(.unreachable("-65570: PolicyDenied"))
-        case .awaySettings, .removeLastAway, .firstFailed: .session(.silent)
+        case .awaySettings, .removeLastAway, .firstFailed, .bothFailed: .session(.silent)
         default: nil
         }
     }
@@ -292,7 +301,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
         let way: RadioConfiguration.Way = isWiFi ? .wifi(host: "192.168.1.50", port: 7633) : .bluetooth(id: UUID(), name: "RNode Alba")
         let chosen = isWithoutRadio ? nil : RadioConfiguration(way: way, settings: settings)
         let radio = RadioModel.demo(chosen, isConfirmed: self != .unreachable && !isFirstSetup, delay: 1) { [self] number, asked in
-            if self == .connecting { return [] }
+            if self == .connecting || self == .connectingAlone { return [] }
             if number == 0, let failure { return [.off(failure)] }
             if self == .refused, asked.spreadingFactor == 6 { return [.off(.session(.settingsRejected([.spreadingFactor])))] }
             if self == .unsupportedFrequency, asked.frequency == 915_000_000 { return [.off(.session(.settingsRejected([.frequency])))] }

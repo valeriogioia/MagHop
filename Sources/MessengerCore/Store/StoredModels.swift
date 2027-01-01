@@ -268,8 +268,8 @@ public struct StoredMessage: Codable, Equatable, Identifiable, Sendable {
     /// was not sent. Nil otherwise.
     public var awaitsRadioChoice: Bool?
     /// Whether our radio sent this outbound text as often as it may without an answer, while no server was
-    /// saved. It stays until the user sends the message again, so that the end of its 24 hours can say that
-    /// only the radio tried it. Nil otherwise.
+    /// connected. It stays until a server sends the message or the user sends it again, so that the end of its
+    /// 24 hours can say that only the radio tried it. Nil otherwise.
     public var isUnansweredByRadio: Bool?
     /// The original this message answers, when it is a reply: the reference we sent, or the one
     /// received (resolved within this conversation when shown). Nil for other messages and for

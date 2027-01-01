@@ -129,7 +129,7 @@ extension EngineCore {
         ) ?? RadioPatience.minimumWait
         radio?.texts[id]?.step = .opening
         radio?.texts[id]?.linkRequests += 1
-        radio?.port.store.countCopy(of: id, at: now())
+        radio?.port.store.countCopy(of: id, at: now(), isWithServers: false)
         radio?.openingLink = id
         noteAttempt(id)
         log("RADIO LINK opening to \(destination.hex) (\(hops) hops)")

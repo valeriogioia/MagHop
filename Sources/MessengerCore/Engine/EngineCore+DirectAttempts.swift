@@ -432,6 +432,7 @@ extension EngineCore {
                 what: "transmission \(number) beside the relay"
             ) else { continue }
             noteTextSent(id, at: time)
+            noteSentByServer(id)
             directAttempts.copies[id]?.sent = number
             directAttempts.copies[id]?.next = time.addingTimeInterval(configuration.proofTimeout)
             directAttempts.copies[id]?.usedFreshRoute = isLiveConnection(peer.heardOnConnection)

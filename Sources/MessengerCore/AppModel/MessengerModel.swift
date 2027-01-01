@@ -122,10 +122,7 @@ public struct MessageDeletion: Equatable, Sendable {
 @Observable
 public final class MessengerModel {
     /// The saved settings.
-    public internal(set) var settings: AppSettings {
-        // Without the last server a text may have only the radio left.
-        didSet { noteUnansweredByRadio() }
-    }
+    public internal(set) var settings: AppSettings
     /// The latest connection state reported by the engine.
     public private(set) var connection: ConnectionStatus = .disconnected {
         didSet {
@@ -261,6 +258,8 @@ public final class MessengerModel {
     @ObservationIgnored var photoWork = PhotoWork()
     /// What waits for the end of the 24 hours of a message that is still being prepared.
     @ObservationIgnored var preparationExpiry: Task<Void, Never>?
+    /// What waits for the end of the 24 hours of a message while the engine does not run.
+    @ObservationIgnored var waitExpiry: Task<Void, Never>?
     /// The reply target of each conversation's draft, by message id, kept while the app runs
     /// (see `MessengerModel+Replies`).
     public internal(set) var replyTargets: [Data: UUID] = [:]
@@ -750,7 +749,7 @@ public final class MessengerModel {
         guard eventTask == nil, identityDeletion.isIdentityActive else { return }
         // Messages whose 24-hour window ended while the app was closed fail now; the others are
         // handed to the engine again when it starts.
-        _ = store.resumeOutbound(now: now())
+        _ = store.resumeOutbound(now: now(), hasRadio: radio != nil)
         pruneStrangers()
         // Unchecked messages with no bytes left to check (stored by earlier versions, expired or
         // dropped) can never be verified, whether or not the sender's key is known: they show
@@ -776,6 +775,7 @@ public final class MessengerModel {
         // The messages that were sent before their photo or video was ready.
         resumePreparations()
         await startEngineIfReady()
+        expireWithoutEngine()
     }
 
     /// Called when the app returns to the foreground: restarts the engine when it should be
@@ -796,6 +796,7 @@ public final class MessengerModel {
         pruneStrangersIfDue()
         expirePreparations()
         resumeInterruptedVideos()
+        expireWithoutEngine()
         restartServerGrace()
         await reconcileReachability()
         guard isEngineRunning, settings.isComplete, settings.connectionEnabled else { return }
@@ -1206,6 +1207,7 @@ public final class MessengerModel {
         serverStatuses = [:]
         finishAllServerRetries()
         openDirectLinks = []
+        expireWithoutEngine()
     }
 
     // MARK: - Conversations
@@ -1302,6 +1304,7 @@ public final class MessengerModel {
         reloadConversation(destination)
         noteStatusConversation(with: destination)
         await dispatchOutbound(stored, resuming: false)
+        expireWithoutEngine()
         return true
     }
 
@@ -1328,7 +1331,10 @@ public final class MessengerModel {
             prepareAgain(message)
             return true
         }
-        guard isEngineRunning else { return true }
+        guard isEngineRunning else {
+            expireWithoutEngine()
+            return true
+        }
         await prepareReceiptChoice(for: message)
         await (engine as? LXMFMessengerEngine)?.renewRadioAttempts(of: messageID, to: message.peer)
         // The same message, its attachments and its reply reference.
@@ -1712,6 +1718,7 @@ public final class MessengerModel {
         case .outbound(let id, let reported):
             let status = namingRadioExpiry(namingMissedRadioChoice(withoutRelayFailure(reported), of: id), of: id)
             settleOutboundAttempt(id: id, status: status)
+            noteSentByServer(id, status: status)
             if let message = store.updateOutbound(id: id, status: status) {
                 settleOutboundTransfer(id: id, status: status)
                 saveNow()
@@ -2034,7 +2041,7 @@ public final class MessengerModel {
     /// path request and a transmission for each of them at once.
     private func resumePendingMessages() async {
         expirePreparations()
-        let pending = store.resumeOutbound(now: now())
+        let pending = store.resumeOutbound(now: now(), hasRadio: radio != nil)
         saveNow()
         reloadAll()
         let pacing = engine as? any PacingPersisting

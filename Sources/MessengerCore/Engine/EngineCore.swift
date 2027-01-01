@@ -2937,6 +2937,7 @@ actor EngineCore {
             noteCopy(packetHash, to: message.destination, on: answerRoute(to: message.destination, at: time), at: time)
         }
         noteTextSent(id, at: time)
+        if error == nil { noteSentByServer(id) }
         noteOutboundRoute(id, .opportunistic)
         if !message.sentReported, error == nil {
             outbound[id]?.sentReported = true

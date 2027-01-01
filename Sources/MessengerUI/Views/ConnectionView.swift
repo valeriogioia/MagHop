@@ -114,9 +114,10 @@ struct ConnectionOverviewView: View {
         ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer, marked: $markedPeer)
     }
 
-    /// The color of the overall status; a radio that may only receive is neither good nor bad.
+    /// The color of the overall status; a radio that may only receive is neither good nor bad, and without
+    /// any route the status is the plain Disconnected.
     private func tone(of phase: ConnectionPhase) -> MagHopTone {
-        model.isListeningOnly ? .neutral : MagHopTone(phase)
+        model.isListeningOnly || model.isWithoutAnyRoute ? .neutral : MagHopTone(phase)
     }
 
     /// Whether the active peers are on screen; a failure takes their place, unless a radio still hears
@@ -168,7 +169,9 @@ struct ConnectionOverviewView: View {
             if split == nil, !hasNoRoutes {
                 relaySection(now: now)
             }
-            notice(for: model.connectionPhase, now: now)
+            if Self.noticePlace(in: model) == .page {
+                ForEach(serverNotices(now: now)) { callout($0) }
+            }
         } below: {
             if split != nil, !hasNoRoutes {
                 relaySection(now: now)
@@ -342,60 +345,60 @@ struct ConnectionOverviewView: View {
                 )
             }
             .buttonStyle(.plain)
-            Divider().magHopGroupDividerInsets(leading: 56)
+            let notices = Self.noticePlace(in: model) == .row ? serverNotices(now: now) : []
+            ForEach(notices) { notice in
+                Divider()
+                RadioNote(systemImage: Self.symbol(of: notice.kind), text: AttributedString(notice.text), look: .neutral)
+            }
+            // Under a note the line has its whole width, as the one above it.
+            Divider().magHopGroupDividerInsets(leading: notices.isEmpty ? 56 : 0)
             RadioRows(setup: setup, now: now)
         }
-        // The note under the radio follows the corners of the card.
+        // The notes under the rows follow the corners of the card.
         .clipShape(RoundedRectangle(
             cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius, style: .continuous
         ))
     }
 
-    /// The notices of problems: the retry countdown, the first-attempt failure, or the blocked
-    /// local network. With one server, the notice of the overall phase; with several, one per
+    /// Where Connection says what is wrong with the servers.
+    enum NoticePlace {
+        /// Under all the rows, where the servers are the only way.
+        case page
+        /// Under the row of the servers, as the problem of a radio stands under that of the radio.
+        case row
+        /// Only in TCP servers, at the server: a radio works.
+        case servers
+    }
+
+    /// Where the problems of the servers stand now.
+    static func noticePlace(in model: MessengerModel) -> NoticePlace {
+        !model.hasSavedRadio ? .page : model.radio?.canSend == true ? .servers : .row
+    }
+
+    /// The notices of problems with the servers: the retry countdown, the first-attempt failure, or the
+    /// blocked local network. With one server, the notice of the overall phase; with several, one per
     /// affected server, each starting with the server's name.
-    @ViewBuilder
-    private func notice(for phase: ConnectionPhase, now: Date) -> some View {
-        if servers.namesServers {
-            ForEach(servers.notices(now: now)) { notice in
-                callout(kind: notice.kind, text: notice.text)
-            }
-        } else {
-            switch phase {
-            case .delayed(_, let reason):
-                // A public hub that waits on purpose: the status counts down, this says why.
-                callout(kind: .retry, text: ConnectionPhase.shortReason(reason))
-            case .lost(let retryAt, let reason):
-                callout(kind: .retry, text: Self.retryText(reason: reason, retryAt: retryAt, now: now))
-            case .unreachable(let retryAt, let reason) where phase.isGuardWait:
-                // Paused or blocked, not a server that did not respond.
-                callout(kind: .retry, text: Self.retryText(reason: reason, retryAt: retryAt, now: now))
-            case .unreachable:
-                callout(kind: .unreachable, text: ConnectionPhase.unreachableNotice)
-            case .localNetworkDenied:
-                callout(kind: .localNetworkDenied, text: ConnectionPhase.localNetworkNotice)
-            case .connected, .connecting, .off:
-                EmptyView()
-            }
-        }
+    private func serverNotices(now: Date) -> [ServerNotice] {
+        guard !servers.namesServers else { return servers.notices(now: now) }
+        return [ServerNotice.notice(
+            for: model.connectionPhase, server: model.settings.servers.primary, namesServer: false, now: now
+        )].compactMap(\.self)
     }
 
-    /// The callout of one kind of problem.
-    private func callout(kind: ServerNotice.Kind, text: String) -> CalloutBox {
+    /// The symbol of one kind of problem.
+    private static func symbol(of kind: ServerNotice.Kind) -> String {
         switch kind {
-        case .retry:
-            return CalloutBox(systemImage: "clock", text: text, tone: .warning)
-        case .unreachable:
-            return CalloutBox(systemImage: "exclamationmark.triangle", text: text)
-        case .localNetworkDenied:
-            return CalloutBox(systemImage: "wifi", text: text)
+        case .retry: "clock"
+        case .unreachable: "exclamationmark.triangle"
+        case .localNetworkDenied: "wifi"
         }
     }
 
-    /// The short reason and the countdown, for example
-    /// `The server stopped responding. Retrying in 8 s.`
-    static func retryText(reason: String, retryAt: Date?, now: Date) -> String {
-        ConnectionPhase.retryText(reason: reason, retryAt: retryAt, now: now)
+    /// The callout of a problem.
+    private func callout(_ notice: ServerNotice) -> CalloutBox {
+        let symbol = Self.symbol(of: notice.kind)
+        return notice.kind == .retry
+            ? CalloutBox(systemImage: symbol, text: notice.text, tone: .warning) : CalloutBox(systemImage: symbol, text: notice.text)
     }
 
     /// "Last announce received" with the time of the latest announce of any peer.
@@ -428,12 +431,15 @@ struct ConnectionOverviewView: View {
     ///
     /// The boards of a server never reached and of blocked local network access have no way to the
     /// chats. Elsewhere Back leads there; the first setup has nothing to go back to, so it gets Open
-    /// chats as well. The engine goes on trying to connect behind the chats.
+    /// chats as well, and so does every state with a radio saved beside the server. The engine goes on
+    /// trying to connect behind the chats.
     ///
     /// Without a saved server there is nothing to connect here: the radio has its own row.
-    static func endActions(for phase: ConnectionPhase, isFirstSetup: Bool, hasServers: Bool = true) -> [EndAction] {
+    static func endActions(
+        for phase: ConnectionPhase, isFirstSetup: Bool, hasServers: Bool = true, hasRadio: Bool = false
+    ) -> [EndAction] {
         guard hasServers else { return [.openChats] }
-        let wayOut: [EndAction] = isFirstSetup ? [.openChats] : []
+        let wayOut: [EndAction] = isFirstSetup || hasRadio ? [.openChats] : []
         switch phase {
         case .connected, .connecting, .delayed: return [.openChats]
         case .off: return [.connect, .openChats]
@@ -445,7 +451,10 @@ struct ConnectionOverviewView: View {
 
     /// The primary action of the state and the quiet ones under it.
     private func actions(for phase: ConnectionPhase) -> some View {
-        let actions = Self.endActions(for: phase, isFirstSetup: isFirstSetup, hasServers: isFirstSetup || hasServers)
+        let actions = Self.endActions(
+            for: phase, isFirstSetup: isFirstSetup, hasServers: isFirstSetup || hasServers,
+            hasRadio: model.hasSavedRadio
+        )
         return VStack(spacing: 4) {
             ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
                 Group {
@@ -587,7 +596,8 @@ struct ConnectionOverviewView: View {
     private func paneHero(phase: ConnectionPhase, now: Date) -> some View {
         let (connected, total) = model.connectedServerCount
         return MacConnectionHero(
-            title: model.isListeningOnly ? model.overallLabel(now: now) : MacConnectionLine.title(of: phase, now: now),
+            title: model.isListeningOnly || model.isConnectingToRadio || model.isWithoutAnyRoute
+                ? model.overallLabel(now: now) : MacConnectionLine.title(of: phase, now: now),
             line: !hasServers ? .count("Radio only") : model.radio?.configuration == nil || phase != .connected
                 ? MacConnectionLine(phase: phase, connected: connected, total: total)
                 : MacConnectionLine(besideRadioConnected: connected, total: total),

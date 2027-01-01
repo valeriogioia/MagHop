@@ -140,7 +140,7 @@ struct MacHomeView: View {
         .onChange(of: model.overallPhase) { _, phase in
             let previous = announcedPhase
             announcedPhase = phase
-            if let text = phase.announcement(from: previous) {
+            if let text = model.overallAnnouncement(of: phase, from: previous) {
                 AccessibilityNotification.Announcement(text).post()
             }
         }
