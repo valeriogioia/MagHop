@@ -23,6 +23,11 @@ public struct StartingStatus: Sendable {
         ? "Your name and status “\(text)” are public on the network. Change both in Settings." : nameNote
     /// What it says for a restored or imported identity, which starts without a status.
     public static let nameNote = "Your name is public on the network. Change it in Settings."
+    /// What the guided setup says under the name of a new identity: what is public, and how the status
+    /// starts (design/onboarding).
+    public static let guidedNote = audience == .everyone
+        ? (title: "Your name and status are public.", text: "Your status starts as “\(text)”. You can change both in Settings.")
+        : (title: "Your name is public.", text: "You can change it in Settings.")
     /// Name of the note. It is hidden, so a directory that holds nothing else still counts as new
     /// (`MessengerStore`, `DeviceBackupLocations.holdsEarlierData`).
     static let noteName = ".new-identity"

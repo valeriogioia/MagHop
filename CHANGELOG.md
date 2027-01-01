@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- iPhone: a new first setup. It explains what your identity is, asks for a name, connects you to Prometheus
+  One with one tap, and then helps you add a friend or show your code. If you close the app halfway, it
+  goes on where you left. iPad, Mac and iPhone Duo keep the setup they had.
 - Your personal status can be public. Choose **Everyone** in **Status privacy**, and anyone on the network
   can read it, including servers and people without MagHop. A public status isn’t encrypted. **My Contacts**,
   **Everyone I chat with** and **Nobody** work as before.

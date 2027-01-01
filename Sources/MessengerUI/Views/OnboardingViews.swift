@@ -34,6 +34,10 @@ struct OnboardingStart: Equatable {
 /// Where a radio can be used the choice has LoRa radio too, whose steps are those of Add radio. That way
 /// ends on the connection with the radio (`FirstRadioView`), on every device. A server or a radio that was
 /// kept, as after Delete identity, skips the choice.
+///
+/// In the guided setup of iPhone (`isGuided`, design/onboarding) Connect to MagHop has the place of the
+/// choice, and You’re connected follows the first server that connects. The forms, the problems and the
+/// radio are the same.
 struct OnboardingFlow: View {
     /// The steps after the first one.
     private enum Step: Hashable {
@@ -49,6 +53,8 @@ struct OnboardingFlow: View {
         case radio(RadioSetupModel.Step)
         /// The settings of the saved radio, from the connection.
         case radioSettings
+        /// You’re connected, the end of the guided setup.
+        case ready
 
         /// Whether the step belongs to the radio.
         var isRadio: Bool {
@@ -68,7 +74,18 @@ struct OnboardingFlow: View {
         }
     }
 
+    /// The sheets of the guided setup.
+    private enum Sheet: String, Identifiable {
+        case connection
+        case friend
+        case code
+
+        var id: String { rawValue }
+    }
+
     let model: MessengerModel
+    /// Whether the setup is the guided one; see `IdentitySetupFlow.isGuided`.
+    let isGuided: Bool
     /// Called when the user leaves the setup: with a peer to open its conversation, or nil for
     /// the chat list.
     let finish: (Data?) -> Void
@@ -83,6 +100,17 @@ struct OnboardingFlow: View {
     @ViewState private var hasStarted = false
     /// Whether the panel of a problem was on screen: it stays while the app connects to the changed server.
     @ViewState private var hasShownIssue = false
+    /// Whether Connect was pressed on Connect to MagHop and has no result yet.
+    @ViewState private var isTrying = false
+    /// The open sheet of the guided setup.
+    @ViewState private var sheet: Sheet?
+    /// The VoiceOver focus on what opens a sheet.
+    @AccessibilityFocusState private var othersFocus: Bool
+    @AccessibilityFocusState private var rowFocus: String?
+    /// The friend who was just added, to open the conversation.
+    @ViewState private var newFriend: Data?
+    /// The row that opened the last sheet.
+    @ViewState private var lastRow: String?
     /// Whether the name step says "Identity imported".
     private let importedIdentity: Bool
     /// The restore confirmation of the name step, if the identity was just restored.
@@ -102,14 +130,19 @@ struct OnboardingFlow: View {
     ///   form, `setup-server-filled` with a documentation address (`192.0.2.10`) in it, and
     ///   `setup-lan` with a placeholder `.local` server, which shows the same-network hint (on the
     ///   Mac, the local network step for that server).
-    ///   `setup-connect` presses Connect on that documentation address.
+    ///   `setup-connect` presses Connect on that documentation address. In the guided setup the first
+    ///   is Connect to MagHop, and the second opens Connection options over it, as `setup-options` does;
+    ///   `setup-connecting` waits for the connection, `setup-ready` is You’re connected, and
+    ///   `setup-add-friend` and `setup-my-code` open its sheets. Elsewhere those are the server choice
+    ///   and the connection.
     /// - Parameter start: Where the setup continues after the identity was chosen, with the name
     ///   typed then; nil starts at the name step.
     init(
-        model: MessengerModel, screen: String? = nil, start: OnboardingStart? = nil, finish: @escaping (Data?) -> Void,
-        openRoute: ((MainRoute) -> Void)? = nil
+        model: MessengerModel, screen: String? = nil, start: OnboardingStart? = nil, isGuided: Bool = false,
+        finish: @escaping (Data?) -> Void, openRoute: ((MainRoute) -> Void)? = nil
     ) {
         self.model = model
+        self.isGuided = isGuided
         self.finish = finish
         self.openRoute = openRoute
         self.screen = screen
@@ -137,7 +170,8 @@ struct OnboardingFlow: View {
         _setup = ViewState(initialValue: setup)
         let initialPath: [Step]
         switch screen {
-        case "setup-choice", "setup-choice-custom": initialPath = [.serverChoice]
+        case "setup-choice", "setup-choice-custom", "setup-options", "setup-connecting": initialPath = [.serverChoice]
+        case "setup-ready", "setup-add-friend", "setup-my-code": initialPath = isGuided ? [.serverChoice, .ready] : [.connection]
         case "setup-server", "setup-server-filled", "setup-connect": initialPath = [.serverChoice, .server]
         case "setup-lan":
             #if os(macOS)
@@ -148,7 +182,9 @@ struct OnboardingFlow: View {
         default:
             // A name chosen in the identity step, or one already saved without a server (the
             // `--display-name` launch argument), opens at the server choice.
-            let nameChosen = start?.startsAtServer == true || (start == nil && !model.settings.displayName.isEmpty)
+            // The guided setup goes on there too when the app was closed after the name.
+            let nameChosen = start?.startsAtServer == true
+                || (start == nil && (!model.settings.displayName.isEmpty || isGuided && setup.hasKeptName))
             if nameChosen, setup.nameForm.displayNameError == nil {
                 initialPath = setup.hasSavedRoute ? [.connection] : [.serverChoice]
             } else {
@@ -157,8 +193,19 @@ struct OnboardingFlow: View {
         }
         _path = ViewState(initialValue: initialPath)
         #if DEBUG
+        if isGuided {
+            switch screen {
+            case "setup-choice-custom", "setup-options": _sheet = ViewState(initialValue: .connection)
+            case "setup-connecting": _isTrying = ViewState(initialValue: true)
+            case "setup-add-friend": _sheet = ViewState(initialValue: .friend)
+            case "setup-my-code": _sheet = ViewState(initialValue: .code)
+            default: break
+            }
+        }
         if let board = RadioBoard(screen: screen), board.isFirstSetup {
             if board != .firstChoice { setup.choice = .radio }
+            // In the guided setup the choice is a sheet over Connect to MagHop.
+            if isGuided, [.firstChoice, .firstRadio].contains(board) { _sheet = ViewState(initialValue: .connection) }
             let steps: [Step] = switch board {
             case .firstChoice, .firstRadio: [.serverChoice]
             case .firstMethod: [.serverChoice, .radio(.method)]
@@ -183,17 +230,11 @@ struct OnboardingFlow: View {
             .navigationBarHiddenOnIOS()
             .navigationDestination(for: Step.self) { step in
                 switch step {
+                case .serverChoice where isGuided && !path.contains(.connection):
+                    guidedConnect
                 case .serverChoice:
-                    ServerChoiceStep(setup: setup, back: goBack) {
-                        switch setup.choice {
-                        case .defaultServer: connect()
-                        case .custom: path.append(.server)
-                        case .radio:
-                            setup.beginRadio()
-                            path.append(.radio(.method))
-                        }
-                    }
-                    .magHopNavigationTitle()
+                    ServerChoiceStep(setup: setup, back: goBack) { proceed(with: setup.choice) }
+                        .magHopNavigationTitle()
                 case .server:
                     ServerSetupStep(draft: $setup.draft, back: goBack, connect: connectToCustomServer)
                         .magHopNavigationTitle()
@@ -210,13 +251,42 @@ struct OnboardingFlow: View {
                 case .serverDetail(let id):
                     ServerDetailView(servers: ServersModel(model: model), serverID: id, parent: "Connection")
                 case .radio(let step):
-                    if let radio = model.radioSetup { RadioSetupView(setup: radio, step: step, connectFirst: connectRadio) }
+                    if let radio = model.radioSetup {
+                        RadioSetupView(setup: radio, step: step, connectFirst: connectRadio, showsLimits: isGuided)
+                    }
                 case .radioSettings:
                     if let radio = model.radioSetup {
                         RadioSettingsView(setup: radio, hasServers: !model.settings.servers.isEmpty, isFirstSetup: true)
                     }
+                case .ready:
+                    GuidedReadyStep(
+                        isConnected: model.connectionPhase == .connected,
+                        addFriend: { open(.friend) }, showCode: { open(.code) }, openChats: { finish(nil) }, focus: $rowFocus
+                    )
+                    .navigationBarBackButtonHidden(true)
+                    .navigationBarHiddenOnIOS()
                 }
             }
+        }
+        .sheet(item: $sheet, onDismiss: sheetClosed) { sheet in
+            switch sheet {
+            case .connection: ConnectionOptionsSheet(choices: setup.choices, choose: choose)
+            case .friend:
+                AddFriendSheet(contacts: .shared(for: model)) { peer in
+                    newFriend = peer
+                    self.sheet = nil
+                }
+            case .code: MyCodeSheet(model: model)
+            }
+        }
+        .onChange(of: followedPlace, initial: true) { _, place in
+            if let place { go(to: place) }
+        }
+        .onChange(of: isGuided) { _, isGuided in
+            // An iPhone Duo was found: the same place in its own setup.
+            guard !isGuided else { return }
+            sheet = nil
+            if let end = path.firstIndex(of: .ready) { path = Array(path[..<end]) + [.connection] }
         }
         .onChange(of: model.connectionPhase == .connected && path.last == .connection, initial: true) { _, isConnected in
             #if DEBUG
@@ -224,7 +294,7 @@ struct OnboardingFlow: View {
             if RadioBoard(screen: screen) != nil { return }
             #endif
             // Not while a server is being changed: the setup ends on its last step.
-            if isConnected, Self.opensChatsWhenConnected {
+            if isConnected, !isGuided, Self.opensChatsWhenConnected {
                 finish(nil)
             }
         }
@@ -278,6 +348,103 @@ struct OnboardingFlow: View {
             )
             .magHopNavigationTitle()
             .navigationBarBackButtonHidden(needsRecovery)
+        }
+    }
+
+    // MARK: - Guided setup
+
+    /// Connect to MagHop. It has no Back: the identity exists, and its name can be changed in Settings.
+    private var guidedConnect: some View {
+        GuidedConnectStep(
+            isConnecting: isTrying || setup.isSaving,
+            offersOthers: !(isTrying && model.connectionPhase == .connecting || setup.isSaving),
+            connect: connectToDefaultServer, showOthers: { sheet = .connection }, othersFocus: $othersFocus
+        )
+        .navigationBarBackButtonHidden(true)
+        .navigationBarHiddenOnIOS()
+    }
+
+    /// Where the guided setup is and the connection leads somewhere else: that place, or nil to stay. It
+    /// waits for an open sheet, and for a form over the connection.
+    private var followedPlace: GuidedSetup.Place? {
+        guard isGuided, sheet == nil, !setup.isSaving else { return nil }
+        #if DEBUG
+        // The boards of the radio take their servers away only after those connected.
+        if RadioBoard(screen: screen) != nil || screen == "setup-connecting" { return nil }
+        #endif
+        let place: GuidedSetup.Place
+        switch path.last {
+        case .serverChoice where !path.contains(.connection): place = .connect(isTrying: isTrying)
+        case .connection: place = .connection
+        case .ready: place = .ready
+        default: return nil
+        }
+        let isFirstServer = !setup.hasSavedRoute && !model.settings.servers.isEmpty
+        let next = place.following(model.connectionPhase, isFirstServer: isFirstServer)
+        return next == place ? nil : next
+    }
+
+    /// Goes to You’re connected or to the connection: over the present step, or back to it.
+    private func go(to place: GuidedSetup.Place) {
+        let step: Step
+        switch place {
+        case .connect: return
+        case .connection: step = .connection
+        case .ready: step = .ready
+        }
+        isTrying = false
+        path = path.firstIndex(of: step).map { Array(path[...$0]) } ?? path + [step]
+    }
+
+    /// Connect on Connect to MagHop: saves Prometheus One, whatever was looked at before, and waits there.
+    private func connectToDefaultServer() {
+        guard !isTrying, !setup.isSaving else { return }
+        setup.choice = .defaultServer
+        isTrying = true
+        Task {
+            if await !setup.connect() { isTrying = false }
+        }
+    }
+
+    /// A choice of Connection options: only opens its step, or goes back to Connect to MagHop.
+    private func choose(_ choice: FirstServerChoice) {
+        setup.choice = choice
+        isTrying = false
+        if choice != .defaultServer { proceed(with: choice) }
+        sheet = nil
+    }
+
+    /// Opens a sheet of You’re connected, and remembers its row for the VoiceOver focus.
+    private func open(_ sheet: Sheet) {
+        lastRow = sheet == .friend ? GuidedReadyStep.addFriendID : GuidedReadyStep.showCodeID
+        self.sheet = sheet
+    }
+
+    /// Opens the conversation with a friend who was just added, once the sheet is gone: a notice that is
+    /// due over the chats could not open before. Else puts the VoiceOver focus back on what opened the
+    /// sheet, unless that led somewhere.
+    private func sheetClosed() {
+        if let newFriend {
+            finish(newFriend)
+            return
+        }
+        switch path.last {
+        case .serverChoice: othersFocus = true
+        case .ready: rowFocus = lastRow
+        default: break
+        }
+    }
+
+    // MARK: - Steps
+
+    /// Goes on with an option of the choice: connects, or opens its next step.
+    private func proceed(with choice: FirstServerChoice) {
+        switch choice {
+        case .defaultServer: connect()
+        case .custom: path.append(.server)
+        case .radio:
+            setup.beginRadio()
+            path.append(.radio(.method))
         }
     }
 
@@ -369,6 +536,7 @@ struct OnboardingFlow: View {
     /// Continue on the name step: the choice, or the connection when a server or a radio was kept.
     private func continueFromName() {
         guard setup.hasSavedRoute else {
+            if isGuided { setup.keepName() }
             path.append(.serverChoice)
             return
         }

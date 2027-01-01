@@ -51,7 +51,8 @@ reaches everybody.
 **Choose your name** says what becomes public: `StartingStatus.setupNote` with the text of the status, or
 `nameNote` for a restored or imported identity. The identity does not exist before Continue, so nothing can
 be announced earlier. If the app ends before the setup does, the page comes back and names the status again
-(`OwnPersonalStatus.setupNote`).
+(`OwnPersonalStatus.setupNote`). The guided setup of iPhone says the same in the words of its board
+(`StartingStatus.guidedNote`) above **Create my identity**, and goes on at the server after a relaunch.
 
 An identity created in the setup, also after Delete identity, starts with the status of `StartingStatus`
 (`text` and `audience`). It is an ordinary saved status from the first launch on: `model.ownStatus` holds

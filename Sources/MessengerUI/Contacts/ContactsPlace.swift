@@ -65,7 +65,17 @@ struct SavedContactReturn {
     let show: @MainActor (Data) -> Void
 }
 
+/// Opens the conversation with a contact as soon as it is saved, or found saved already: the end of Add a
+/// friend in the guided setup.
+struct SavedContactChat {
+    /// Opens it.
+    let open: @MainActor (Data) -> Void
+}
+
 extension EnvironmentValues {
+    /// Set inside Add a friend: how Review contact opens the conversation; nil shows the contact.
+    @Entry var savedContactChat: SavedContactChat?
+
     /// Set inside Contacts: where Save contact goes; nil opens the saved contact.
     @Entry var savedContactReturn: SavedContactReturn?
 }

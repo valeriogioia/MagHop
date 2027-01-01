@@ -22,6 +22,8 @@ struct ReviewContactView: View {
     @Environment(\.pushRoute) private var pushRoute
     /// Goes back to Contacts, when Add contact was opened there.
     @Environment(\.savedContactReturn) private var savedContactReturn
+    /// Opens the conversation, when the guided setup adds a friend.
+    @Environment(\.savedContactChat) private var savedContactChat
     #if os(macOS)
     @ViewState private var copied = false
     @FocusState private var aliasFocused: Bool
@@ -84,7 +86,7 @@ struct ReviewContactView: View {
                     .foregroundStyle(MagHopStyle.error)
             }
         } footer: {
-            MagHopPrimaryButton(title: saved == nil ? "Save contact" : "Open contact") {
+            MagHopPrimaryButton(title: saved == nil ? "Save contact" : savedContactChat == nil ? "Open contact" : "Open chat") {
                 save()
             }
         }
@@ -270,20 +272,40 @@ struct ReviewContactView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Saves the contact, or reuses the saved one, and shows it.
+    /// Where the review leads on iPhone and iPad.
+    enum Next {
+        /// The review stays, with the reason.
+        case stay
+        /// The conversation with the contact.
+        case chat
+        /// The list of Contacts.
+        case contacts
+        /// The contact.
+        case contact
+    }
+
+    /// Where Save leads.
+    ///
+    /// - Parameters:
+    ///   - opensChat: Whether it ends Add a friend (`SavedContactChat`).
+    ///   - returns: Whether it was opened in Contacts (`SavedContactReturn`).
+    static func next(after result: ContactsModel.SaveOutcome, opensChat: Bool, returns: Bool) -> Next {
+        switch result {
+        case .rejected: .stay
+        case .saved where !opensChat && returns: .contacts
+        case .saved, .alreadySaved: opensChat ? .chat : .contact
+        }
+    }
+
+    /// Saves the contact, or reuses the saved one, and goes on.
     private func save() {
-        switch contacts.save(destination, alias: alias) {
-        case .saved:
-            AccessibilityNotification.Announcement("Contact saved.").post()
-            if let savedContactReturn {
-                savedContactReturn.show(destination)
-            } else {
-                pushRoute?(.contact(destination, offersMessage: true))
-            }
-        case .alreadySaved:
-            pushRoute?(.contact(destination, offersMessage: true))
-        case .rejected:
-            break
+        let result = contacts.save(destination, alias: alias)
+        if case .saved = result { AccessibilityNotification.Announcement("Contact saved.").post() }
+        switch Self.next(after: result, opensChat: savedContactChat != nil, returns: savedContactReturn != nil) {
+        case .stay: break
+        case .chat: savedContactChat?.open(destination)
+        case .contacts: savedContactReturn?.show(destination)
+        case .contact: pushRoute?(.contact(destination, offersMessage: true))
         }
     }
 }

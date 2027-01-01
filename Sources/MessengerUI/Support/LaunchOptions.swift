@@ -77,7 +77,12 @@ import RNSKit
 ///   Choose a server), `setup-choice-custom` (the same with Custom server selected),
 ///   `setup-server` (the custom form, empty), `setup-server-filled` (with a documentation
 ///   address), `setup-lan` (with a `.local` server and its hint), `setup-connect` (presses Connect
-///   on the documentation address), `connection`, `servers`, `server-order` and
+///   on the documentation address). On iPhone, which has the guided setup (design/onboarding),
+///   `setup-choice` is Connect to MagHop, and these open the rest of it: `setup-welcome`,
+///   `setup-name` and `setup-keep-identity` (with `--mock-engine`), `setup-connecting`,
+///   `setup-options` (Connection options; also `setup-choice-custom`), and with `--display-name`
+///   `setup-ready` (You’re connected), `setup-add-friend` and `setup-my-code`. iPad, Mac and iPhone
+///   Duo show the step of their own setup for them. `connection`, `servers`, `server-order` and
 ///   `server-order-connection` (with `--mock-engine`, Servers and Connection with the second server
 ///   lifted over the first, as during a drag), the active peer boards `peers-server`, `peers-list`
 ///   and `peers-connection` (the lists), `peers-actions`, `peers-new`, `peers-saved`, `peers-blocked`,
