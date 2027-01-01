@@ -18,8 +18,8 @@ import UserNotifications
 ///   completes the task, and schedules the next one. The system's expiration handler cancels
 ///   the refresh, which then saves and stops at once.
 /// - **Send on close**: when the app moves to the background while a message is being
-///   attempted or a check for messages runs, it asks for extra time with
-///   `beginBackgroundTask` and runs `SendOnClose`. The task always ends: when the work is done,
+///   attempted, a check for messages runs or a link of Instant notifications is being removed,
+///   it asks for extra time with `beginBackgroundTask` and runs `SendOnClose`. The task always ends: when the work is done,
 ///   at the deadline, when the app returns, or when the system expires it.
 /// - **Notifications**: messages received while the app is in the background are notified
 ///   (see `MessageNotification`), never while it is in the foreground. Tapping one opens the

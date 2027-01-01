@@ -188,6 +188,111 @@ struct InstantNotificationLinkTests {
         #expect(await device.service.links[address] == link)
     }
 
+    @Test("Another token that comes while no server is connected: the switch does not say that it works")
+    func newTokenOffline() async throws {
+        let device = try Device(permission: .allowed, record: completed)
+        await device.open(address)
+        device.state.connectionLost()
+        #expect(device.state.registration == .active, "the link of this token stays good offline")
+        device.state.useDevice(NotificationDevice(token: Data(repeating: 9, count: 32), environment: .sandbox))
+        await device.settle()
+        #expect(device.state.registration == .waiting && device.state.note(hasMagHopServer: true) == .pending)
+        device.state.connectionReturned()
+        await device.settle()
+        #expect(device.state.registration == .active)
+    }
+
+    @Test("Turned off with no server connected: the note says at once that the link is still to be removed")
+    func offWithoutConnection() async throws {
+        let device = try Device(permission: .allowed, record: completed)
+        await device.open(address)
+        device.state.connectionLost()
+        await device.service.hold()
+        device.state.setEnabled(false)
+        #expect(device.state.note(hasMagHopServer: true) == .removing)
+        device.state.connectionReturned()
+        await device.service.release()
+        await device.settle()
+        #expect(device.state.note(hasMagHopServer: true) == .off)
+    }
+
+    @Test("Too many removals: the link of the new identity does not wait for them")
+    func pausedRemovalLetsLinksPass() async throws {
+        let device = try Device(permission: .allowed, record: completed)
+        await device.open(address)
+        await device.service.refuse(with: .tryLater(seconds: 3600))
+        device.state.connectionLost()
+        let other = Fixture.destination(2)
+        await device.open(other)
+        #expect(await device.service.requests == [.link(address), .remove(address)])
+        await device.service.refuse(with: nil)
+        device.state.connectionReturned()
+        await device.settle()
+        #expect(device.state.registration == .active)
+        #expect(await device.service.requests == [.link(address), .remove(address), .link(other)])
+        device.clock.advance(by: 3601)
+        device.state.connectionReturned()
+        await device.settle()
+        #expect(await device.service.links.keys.map { $0 } == [other])
+    }
+
+    @Test("A link that fails is tried again after its own wait, also while removals have to wait longer")
+    func pausedRemovalKeepsRetries() async throws {
+        let root = try TemporaryDirectory()
+        let service = DemoInstantNotificationService()
+        var record = completed
+        record.entries = [.init(link: InstantNotificationLink(address: Fixture.destination(2)), isConfirmed: true)]
+        try InstantNotificationStorage(directory: root.url).save(record)
+        let delays = InstantNotificationsTests.Delays()
+        let state = InstantNotifications(
+            service: service, storage: InstantNotificationStorage(directory: root.url),
+            permission: NotificationPermissionAccess(current: { .allowed }, ask: {}),
+            sleep: { delay in
+                _ = await delays.note(delay)
+                try await Task.sleep(for: .seconds(3600))
+            }
+        )
+        state.useDevice(Device.token)
+        state.connectionLost()
+        await service.refuse(with: .tryLater(seconds: 3000))
+        state.useIdentity(address)
+        await state.refresh()
+        await state.settled()
+        await service.refuse(with: .refused)
+        state.connectionReturned()
+        await state.settled()
+        #expect(await service.requests.last == .link(address))
+        for _ in 0 ..< 200 where await delays.values.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        let values = await delays.values
+        #expect(values.count == 2 && values[0] > 2990 && values[1] == 60)
+    }
+
+    @Test("iOS refuses a token while a removal is under way: it is asked again by itself")
+    func noTokenDuringRemoval() async throws {
+        let root = try TemporaryDirectory()
+        let service = DemoInstantNotificationService()
+        var record = completed
+        record.entries = [.init(link: InstantNotificationLink(address: Fixture.destination(2)), isConfirmed: true)]
+        try InstantNotificationStorage(directory: root.url).save(record)
+        let state = InstantNotifications(
+            service: service, storage: InstantNotificationStorage(directory: root.url),
+            permission: NotificationPermissionAccess(current: { .allowed }, ask: {}), sleep: { _ in }
+        )
+        await service.hold()
+        var asked = 0
+        state.requestDevice { [weak state] in
+            asked += 1
+            if asked > 1 { state?.useDevice(Device.token) }
+        }
+        state.useIdentity(address)
+        await state.refresh()
+        #expect(asked == 1)
+        state.deviceUnavailable()
+        await service.release()
+        for _ in 0 ..< 200 where state.registration != .active { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(asked == 2 && state.registration == .active)
+    }
+
     @Test("Descriptions and dumps do not show the token")
     func descriptions() {
         var text = "\(Device.token) \([Device.token])"

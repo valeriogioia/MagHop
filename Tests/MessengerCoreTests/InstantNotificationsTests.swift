@@ -518,6 +518,54 @@ struct InstantNotificationsTests {
         #expect(await device.service.links.keys.map { $0 } == (isReplaced ? [replacement.destinationHash(for: .lxmfDelivery)] : []))
     }
 
+    @Test("Leaving the app right after Off or Delete identity: the removal gets the time of send on close", arguments: [true, false])
+    func removalWhileLeaving(isDeleted: Bool) async throws {
+        let device = try Device(permission: .allowed, record: completed())
+        let harness = try await IdentityDeletionModelTests.Harness()
+        harness.model.enableInstantNotifications(device.state)
+        harness.model.handle(.connection(.connected))
+        await device.state.refresh()
+        await device.settle()
+        let routine = SendOnClose(host: harness.model)
+        #expect(!device.state.isRemovingLink)
+
+        await device.service.hold()
+        if isDeleted {
+            #expect(await harness.model.deleteIdentity())
+        } else {
+            device.state.setEnabled(false)
+        }
+        #expect(device.state.isRemovingLink && routine.needsTime)
+        await device.service.release()
+        await device.settle()
+        #expect(await device.service.links.isEmpty)
+        #expect(!device.state.isRemovingLink)
+        // The model of this test has a message on its way, until its identity is deleted.
+        #expect(routine.needsTime != isDeleted)
+    }
+
+    @Test("A removal that cannot leave keeps the app awake for nothing: it gets no time")
+    func removalWithoutServer() async throws {
+        let device = try Device(permission: .allowed, record: completed())
+        await device.open(first)
+        await device.service.setOnline(false)
+        device.state.setEnabled(false)
+        await device.settle()
+        #expect(device.state.isIdentityLinked && !device.state.isRemovingLink, "it failed and waits for its next try")
+
+        // The engine of the identity has no server to send it through.
+        let engine = InstantNotificationLinkTests.Engine()
+        device.state.useIdentity(first, engine: engine)
+        await device.settle()
+        await device.service.hold()
+        device.state.connectionReturned()
+        #expect(device.state.isRemovingLink)
+        device.state.connectionLost()
+        #expect(!device.state.isRemovingLink)
+        await device.service.release()
+        await device.settle()
+    }
+
     @Test("A model links its address once a server is connected, not before")
     func modelConnection() async throws {
         let device = try Device(permission: .allowed, record: completed())
@@ -620,6 +668,19 @@ struct InstantNotificationsTests {
         await device.state.refresh()
         await device.settle()
         #expect(await device.service.requests == [.remove(second), .link(first)])
+    }
+
+    @Test("The identity is gone while the file cannot be read yet: the next one still gets the notice first")
+    func unreadableFileWithoutIdentity() async throws {
+        let device = try Device(permission: .allowed, record: completed(linked: [second]))
+        let file = device.storage.file.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file)
+        device.restart()
+        device.state.useNoIdentity()
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+        await device.open(first)
+        #expect(device.state.isNoticeDue)
+        #expect(await device.service.requests == [.remove(second)])
     }
 
     @Test("The removal code is saved before the server hears about the link, and never described")
