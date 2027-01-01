@@ -144,7 +144,8 @@ struct RadioFileSheet: View {
                 texts(now: now)
                 touchChoices.padding(.top, 20)
             }
-            .padding(EdgeInsets(top: 28, leading: 22, bottom: 0, trailing: 22))
+            // Below it iPhone has the room of the home indicator.
+            .padding(EdgeInsets(top: 28, leading: 22, bottom: MagHopDevice.isPhone ? 0 : 16, trailing: 22))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
