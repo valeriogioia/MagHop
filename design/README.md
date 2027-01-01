@@ -1203,7 +1203,7 @@ Review Duo in [Open](MagHop-iPhone-Duo.html?screen=radio-open), [Book](MagHop-iP
 | [Radio disconnected](MagHop-iOS.html?screen=mvp-rnDown#library) | Keep **Connected** while a TCP server works. If the cause is unknown, **Reconnect** retries just the radio. Show **Connecting** during the attempt. If the cause becomes known, show the matching [recovery action](radio/README.md#radio-problems). Preserve TCP retry timers. |
 | [Radio only](MagHop-iOS.html?screen=mvp-rnOnly#library) | Keep **Connected** while the RNode can send, even with zero peers. With only a receive-only radio, show **Listen only** and disable **Announce now**. Choose a saved server under **TCP servers** and select **Connect**, or use [Add server](radio/index.html?screen=empty-servers) when none are saved. Leave the radio connected. |
 
-**Status.** Count the RNode once the radio interface is ready. Pairing alone is insufficient. Use the existing [connection states](#server-status-and-management) when no route works. **Offline delivery** follows the selected relay and its own availability. A ready interface gives no guarantee that a relay or contact can be reached.
+**Status.** Count the RNode once the radio interface is ready. Pairing alone is insufficient. Use the existing [connection states](#server-status-and-management) when no route works. In this release **Offline delivery** requires a connected TCP server to reach a relay. Keep the relay choice when only the radio works. A working radio supports direct messaging but cannot guarantee that a particular contact is reachable.
 
 **Native integration.** In [ConnectionOverviewView](../Sources/MessengerUI/Views/ConnectionView.swift), use this compact card for the combined view. Keep `connectedServerCount` specific to TCP. Extend the [active peer list](../Sources/MessengerCore/AppModel/MessengerModel.swift) to include announces heard over the radio, counted once per destination across all working interfaces. Keep per-server counts local to that server.
 
@@ -1722,12 +1722,14 @@ On the three platforms with a selection group, keep **If you’re not sure, use 
 | --- | --- |
 | **Prometheus One** · preselected | **Connect** saves `1.maghop.app:4242` as Prometheus One and starts the connection. |
 | **Custom server** | Open the [custom form](MagHop-iOS.html?screen=mvp-server#library). |
-| **LoRa radio** · Use an RNode over Bluetooth or Wi-Fi. | Open [Bluetooth LE or Wi-Fi](radio/index.html?screen=first-method). Only in this branch show **Large files may not send. Offline delivery needs a relay your radio can reach.** |
+| **LoRa radio** · Use an RNode over Bluetooth or Wi-Fi. | Open [Bluetooth LE or Wi-Fi](radio/index.html?screen=first-method). Only in this branch show **Large files may not send. Offline delivery needs a server.** |
 
-**Radio outcome.** Use [manual settings and review](radio/README.md#adding-and-removing-a-radio) before **Connect**. Keep the selected endpoint and unconfirmed settings available on failure. Finish on **Connection** across all four platforms so users can see the outcome before **Open chats**.
+**Radio outcome.** Use [manual settings and review](radio/README.md#adding-and-removing-a-radio) before **Connect**. Keep the selected endpoint and unconfirmed settings available on failure. Finish on **Connection** across all four platforms so users can see the outcome before **Open chats**. Reserve the short result for a radio alone. If a failed server attempt left a saved server, adding a radio ends on the [full Connection screen](radio/index.html?screen=first-both) showing both routes and each current state.
+
+On iPad without a saved server, keep the [Connection sheet](radio/index.html?device=ipad&screen=no-servers) with a leading title and **Open chats** at the bottom. Open [TCP servers](radio/index.html?device=ipad&screen=empty-servers) within that sheet.
 
 - [Connected](radio/index.html?screen=first-connected) offers **Open chats**.
-- [Couldn’t connect](radio/index.html?screen=first-failed) offers the applicable recovery action first, for example **Try again**, followed by **Choose a server** and the quiet **Open chats**. Keep the reason under the radio.
+- [Couldn’t connect](radio/index.html?screen=first-failed) shows the cause under the radio. A [first Wi-Fi radio failure](radio/index.html?screen=first-wifi-failed) offers **Edit address**. Preserve the address, port and settings so users can review and reconnect without changing anything. Omit a separate **Try again** here. Keep **Choose a server** and **Open chats** available.
 - [Listen only](radio/index.html?screen=first-listen) explains **You can receive messages, but you can’t send on this frequency.** Offer **Edit radio settings**, **Choose a server** and **Open chats**. Allow setup to finish. Block every transmission over this radio.
 
 **Server outcome.** In [guided iPhone setup](onboarding/README.md), show **Connecting…** during the attempt and [You’re connected](onboarding/index.html?step=4) on success. Use **Connection** for recovery and retained routes. Keep **Open chats** available after a failed attempt. Other platforms keep their current outcome, including automatic entry to **Chats** on iPad and Mac after server success.

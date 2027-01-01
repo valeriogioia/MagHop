@@ -233,6 +233,21 @@
 #app .net-routes .net-body:has(.ap-region):has([data-act="net:announce"]) .net-face { margin-bottom: 16px }
 [data-device=pad] #app .net-window.net-routes .net-body:has(#ap-search):has([data-act="net:announce"]) > .net-stack > .net-row { padding-block: 10px; min-height: 51px }
 
+/* With no saved TCP server, keep the same sheet through the empty server list. */
+#app .net-window.net-no-servers { height: min(100%,710px); --route-sheet: 710px }
+#app .net-connection-actions summary { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--n-edge); background: var(--surface); color: var(--accent); border-radius: 50%; cursor: pointer }
+#app .net-connection-actions summary::-webkit-details-marker { display: none }
+#app .net-connection-actions .net-row { position: absolute; top: 100%; inset-inline-end: 18px; width: min(280px,100% - 36px); border: 1px solid var(--n-edge); background: var(--surface); border-radius: 18px; box-shadow: 0 6px 26px #0002 }
+#app .net-connection-actions .net-row > svg { color: var(--accent) }
+#app .net-no-servers .net-header { grid-template-columns: auto 1fr auto; z-index: 1 }
+#app .net-no-servers .net-header:has(.net-controls:empty) { grid-template-columns: 1fr auto }
+#app .net-no-servers .net-controls:empty { display: none }
+#app .net-no-servers .net-header h2 { text-align: start }
+#app .net-no-servers .net-body { flex: 1 }
+#app .net-no-servers .net-body > span:first-child { display: block; margin-bottom: 16px }
+#app .net-no-servers > .net-footer { flex: none; margin: 0; padding: 12px 24px 24px }
+#app .net-no-servers > .net-footer .net-btn { width: 100%; min-height: 48px; font-size: 17px }
+
 /* Instant notifications. Keep the system permission and the local choice separate. */
 #app .pref-window .ni-link, #app .ni-sheet a { color:var(--accent); min-height:44px }
 #app .ni-links { margin:0 4px 8px; }

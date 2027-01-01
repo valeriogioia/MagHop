@@ -96,7 +96,7 @@
       serverOption('prometheus',prometheus.label,endpoint(prometheus))+
       serverOption('custom','Custom server','Use your own address and port.')+
       (available?serverOption('radio','LoRa radio','Use an RNode over Bluetooth or Wi-Fi.'):'')+'</div>'+
-      (available?'<div role="status" id="net-radio-hint" class="net-radio-hint"'+(N.serverChoice==='radio'?'':' hidden')+'>Large files may not send. Offline delivery needs a relay your radio can reach.</div>':'')+
+      (available?'<div role="status" id="net-radio-hint" class="net-radio-hint"'+(N.serverChoice==='radio'?'':' hidden')+'>Large files may not send. Offline delivery needs a server.</div>':'')+
       pair('chooseServer',choiceAction(),'screen:'+(N.issue==='setup-denied'?N.issue:N.nameStep)));
   }
   /** Keep each label and its subtitle inside the native radio target. */
