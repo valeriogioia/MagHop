@@ -64,7 +64,7 @@ struct ChatsConnectionButton: View {
             Button(action: openConnection) {
                 HStack(spacing: isDuo ? 7 : 6) {
                     Circle()
-                        .fill(Self.tone(of: model.overallSummary).color)
+                        .fill(MagHopTone(ofChats: model).color)
                         .frame(width: isDuo ? 9 : 7, height: isDuo ? 9 : 7)
                     // The refresh button of the inner display of iPhone Duo shows the ring.
                     let progress = (isDuo && !isDuoCover) || windowLayout?.isSplit == true ? nil : status.progress
@@ -130,12 +130,18 @@ struct ChatsConnectionButton: View {
         return min(size, width * 0.075)
     }
 
-    /// The dot color of a status: green, amber, or gray (the word always carries the meaning).
-    private static func tone(of summary: ConnectionSummary) -> MagHopTone {
-        switch summary {
-        case .connected: .good
-        case .reconnecting: .warning
-        case .disconnected, .listenOnly: .neutral
+}
+
+extension MagHopTone {
+    /// The dot color of the status in Chats: green, amber, or gray, and the accent while our radio is being
+    /// connected, as in Connection (the word always carries the meaning).
+    @MainActor
+    init(ofChats model: MessengerModel) {
+        switch model.overallSummary {
+        case .connected: self = .good
+        case .connecting: self = .progress
+        case .reconnecting: self = model.isReconnectingToRadio ? .progress : .warning
+        case .disconnected, .listenOnly: self = .neutral
         }
     }
 }

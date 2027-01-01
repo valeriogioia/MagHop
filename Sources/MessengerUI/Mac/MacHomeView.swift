@@ -43,7 +43,6 @@ struct MacHomeView: View {
     @ViewState private var chatsQuery = ""
     /// The window of the first setup, whose close button ends it.
     @ViewState private var setupWindow = MacSheetWindow()
-    @ViewState private var announcedPhase: ConnectionPhase = .off
     @FocusState private var searchFocused: Bool
     @SceneStorage("reticulum.openConversation") private var savedConversation = ""
     @Environment(\.openSettings) private var openSettingsAction
@@ -137,13 +136,7 @@ struct MacHomeView: View {
             select(destination)
         }
         .announcesRadioLimit(model)
-        .onChange(of: model.overallPhase) { _, phase in
-            let previous = announcedPhase
-            announcedPhase = phase
-            if let text = model.overallAnnouncement(of: phase, from: previous) {
-                AccessibilityNotification.Announcement(text).post()
-            }
-        }
+        .announcesConnection(model)
         .onChange(of: model.announcement) { _, announcement in
             if let announcement {
                 AccessibilityNotification.Announcement(announcement.text).post()

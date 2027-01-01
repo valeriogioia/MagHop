@@ -51,7 +51,7 @@ struct MacChatsStatus: View {
             Button(action: openConnection) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(Self.tone(of: model.overallSummary).color)
+                        .fill(MagHopTone(ofChats: model).color)
                         .frame(width: 7, height: 7)
                     Text(status.label)
                         .font(.system(size: 12, weight: .semibold))
@@ -71,15 +71,6 @@ struct MacChatsStatus: View {
             }
             .accessibilityLabel(status.spokenLabel)
             .accessibilityHint("Opens Connection")
-        }
-    }
-
-    /// The dot color of a status: green, amber, or gray (the word carries the meaning).
-    private static func tone(of summary: ConnectionSummary) -> MagHopTone {
-        switch summary {
-        case .connected: .good
-        case .reconnecting: .warning
-        case .disconnected, .listenOnly: .neutral
         }
     }
 }

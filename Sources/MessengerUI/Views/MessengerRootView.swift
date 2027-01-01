@@ -447,8 +447,6 @@ struct HomeView: View {
     @ViewState private var isOnboarding: Bool
     /// Whether Connection is open as the end of the first setup, with a server and a radio saved.
     @ViewState private var endsSetup = false
-    /// The connection phase last announced to VoiceOver.
-    @ViewState private var announcedPhase: ConnectionPhase = .off
     /// The conversation on screen when the app was last left, restored at the next launch.
     @SceneStorage("reticulum.openConversation") private var savedConversation = ""
     /// The app lock, which can ask for Back up identity after a Face ID unlock.
@@ -525,9 +523,7 @@ struct HomeView: View {
             mayBecomeDuo = false
         }
         .announcesRadioLimit(model)
-        .onChange(of: model.overallPhase) { _, phase in
-            announce(phase)
-        }
+        .announcesConnection(model)
         .onChange(of: model.announcement) { _, announcement in
             // Offline delivery and inbox results ("12 new messages in 3 chats."), once each.
             if let announcement {
@@ -1458,15 +1454,6 @@ struct HomeView: View {
     /// The identity state asked by `--screen`, if any.
     private var identityScreenshot: IdentityScreenshot? {
         IdentityScreenshot(screen: options.screen)
-    }
-
-    /// Announces a lost or restored connection once to VoiceOver, never at each retry tick.
-    private func announce(_ phase: ConnectionPhase) {
-        let previous = announcedPhase
-        announcedPhase = phase
-        if let text = model.overallAnnouncement(of: phase, from: previous) {
-            AccessibilityNotification.Announcement(text).post()
-        }
     }
 
     /// Opens Back up identity over the settings, when the identity's key store is known.

@@ -12,7 +12,7 @@ public struct RadioPresentation: Equatable, Sendable {
         case connected
         /// The radio is on and may only receive.
         case listenOnly
-        /// A new attempt runs, with its word: "Connecting…".
+        /// A new attempt runs, with its word: "Connecting…", or "Reconnecting…" for a radio that worked before.
         case connecting(String)
         /// The radio is away; the reason and what to do are in `problem`.
         case disconnected
@@ -49,7 +49,15 @@ public struct RadioPresentation: Equatable, Sendable {
     }
 
     /// Describes a radio in a state.
-    public init(_ configuration: RadioConfiguration, state: RadioModel.State, problem: RadioProblem? = nil) {
+    ///
+    /// - Parameters:
+    ///   - problem: Why the radio is away.
+    ///   - isRecovering: Whether the radio worked before, so that an attempt connects it again.
+    ///   - isRestoring: Whether it is being restored, also in the moment before the attempt starts.
+    public init(
+        _ configuration: RadioConfiguration, state: RadioModel.State, problem: RadioProblem? = nil,
+        isRecovering: Bool = false, isRestoring: Bool = false
+    ) {
         let way: String
         switch configuration.way {
         case .bluetooth: (way, isWiFi) = ("Bluetooth LE", false)
@@ -64,14 +72,22 @@ public struct RadioPresentation: Equatable, Sendable {
             self.detail = detail
             settingsDetail = isListening ? detail : "\(detail) · \(settings.txPower) dBm"
             ending = isListening ? .listenOnly : .connected
+        case .failed where isRestoring:
+            (detail, settingsDetail, ending) = (way, way, .connecting(Self.reconnecting))
         case .connecting:
-            (detail, settingsDetail, ending) = (way, way, .connecting(problem?.progress ?? "Connecting…"))
+            let word = problem?.progress ?? RadioProblem.connecting
+            (detail, settingsDetail) = (way, way)
+            // Pairing and a check of the settings keep their own words.
+            ending = .connecting(isRecovering && word == RadioProblem.connecting ? Self.reconnecting : word)
         case .off:
             (detail, settingsDetail, ending) = ("\(way) · Disconnected", way, .reconnect)
         case .failed:
             (detail, settingsDetail, ending) = (way, way, .disconnected)
         }
     }
+
+    /// The word of an attempt with a radio that worked before.
+    private static let reconnecting = "Reconnecting…"
 
     /// The words at the end of the row.
     public var status: String {
@@ -133,7 +149,7 @@ extension RadioModel {
 
     /// The row in Connection; nil without a radio.
     public var presentation: RadioPresentation? {
-        configuration.map { RadioPresentation($0, state: state, problem: problem) }
+        configuration.map { RadioPresentation($0, state: state, problem: problem, isRecovering: isRecovering, isRestoring: isRestoring) }
     }
 }
 
@@ -144,25 +160,32 @@ extension MessengerModel {
     }
 
     /// The connection over every way into the network, for the overall status: Connected while our
-    /// radio is on and may send, Connecting until its first answer while no server is connected, else the
-    /// state of the servers. Without a server that is Disconnected.
+    /// radio is on and may send, Connecting while it is connected for the first time or restored and no server is
+    /// connected, else the state of the servers. Without a server that is Disconnected.
     public var overallPhase: ConnectionPhase {
         if radio?.canSend == true { return .connected }
-        return isConnectingToRadio ? .connecting : connectionPhase
+        return isConnectingToRadio || isReconnectingToRadio ? .connecting : connectionPhase
     }
 
-    /// Whether our radio is being connected while nothing else works. An attempt after a failure does not
-    /// count: the reason is still on the screen, and the status would change with every attempt.
+    /// Whether our radio is being connected for the first time while nothing else works, also after a server
+    /// failed. An attempt after a failure does not count: the reason is still on the screen, and the status
+    /// would change with every attempt. For a radio that worked see `isReconnectingToRadio`.
     public var isConnectingToRadio: Bool {
         guard let radio, connectionPhase != .connected else { return false }
         return radio.state == .connecting && radio.failure == nil
+    }
+
+    /// Whether a radio that worked is being restored while nothing else works (`RadioModel.isRestoring`).
+    public var isReconnectingToRadio: Bool {
+        connectionPhase != .connected && radio?.isRestoring == true
     }
 
     /// Whether the servers and the saved radio both do not work, so that the overall status names neither:
     /// each says in its own row why. A server that was lost a moment ago still counts as coming back while
     /// the radio is only turned off.
     public var isWithoutAnyRoute: Bool {
-        guard let radio, radio.configuration != nil, !radio.canSend, !isListeningOnly, !isConnectingToRadio else { return false }
+        guard let radio, radio.configuration != nil, !radio.canSend, !isListeningOnly, !isConnectingToRadio,
+              !isReconnectingToRadio else { return false }
         return switch connectionPhase {
         case .unreachable, .localNetworkDenied: true
         case .lost: radio.failure != nil
@@ -178,22 +201,34 @@ extension MessengerModel {
 
     /// The overall status in the Chats header.
     public var overallSummary: ConnectionSummary {
-        isListeningOnly ? .listenOnly : isWithoutAnyRoute ? .disconnected : overallPhase.summary
+        if isListeningOnly { return .listenOnly }
+        if isConnectingToRadio { return .connecting }
+        if isReconnectingToRadio { return .reconnecting }
+        return isWithoutAnyRoute ? .disconnected : overallPhase.summary
     }
 
-    /// The overall status in words at `now`: "Listen only", "Connecting to radio…", or that of
-    /// `overallPhase`. With a saved radio a server that failed reads "Disconnected".
+    /// The overall status in words at `now`: "Listen only", "Connecting to radio…", "Reconnecting to
+    /// radio…", or that of `overallPhase`. With a saved radio a server that failed reads "Disconnected".
     public func overallLabel(now: Date) -> String {
         if isListeningOnly { return ConnectionSummary.listenOnly.label }
         if isConnectingToRadio { return "Connecting to radio…" }
+        if isReconnectingToRadio { return "Reconnecting to radio…" }
         return (isWithoutAnyRoute ? .off : overallPhase).label(now: now)
     }
 
-    /// What VoiceOver says once about the overall status, which changed from `previous` to `phase`; nil when
-    /// nothing is worth it. Without any route it names no server.
-    public func overallAnnouncement(of phase: ConnectionPhase, from previous: ConnectionPhase) -> String? {
-        guard let text = phase.announcement(from: previous) else { return nil }
-        return phase.isProblem && isWithoutAnyRoute ? "Disconnected." : text
+    /// The overall status as VoiceOver follows it.
+    public var overallStatus: OverallStatus {
+        let phase = overallPhase
+        guard hasSavedRadio else { return OverallStatus(phase: phase, route: nil) }
+        let route: OverallStatus.Route = switch overallSummary {
+        case .listenOnly: .listenOnly
+        case .connected: .connected
+        case .disconnected: .disconnected
+        case .connecting: .connectingToRadio
+        case .reconnecting where isReconnectingToRadio: .reconnectingToRadio
+        case .reconnecting: phase.isProblem ? .lost : .connectingToServer
+        }
+        return OverallStatus(phase: phase, route: route)
     }
 
     /// Tells the engine who is no stranger by radio: the saved contacts and everybody the user wrote
@@ -204,5 +239,40 @@ extension MessengerModel {
             self.store.messages(with: peer).contains { $0.direction == .outbound }
         }
         await engine.setKnownContacts(savedContacts.union(writtenTo))
+    }
+}
+
+/// The overall status as VoiceOver follows it: each change is said once. A new attempt that ends as the one
+/// before, and a new retry time, change nothing.
+public struct OverallStatus: Equatable, Sendable {
+    /// The status with a saved radio.
+    enum Route: Equatable, Sendable {
+        case connected, listenOnly, disconnected, connectingToRadio, reconnectingToRadio
+        /// A server is being connected for the first time.
+        case connectingToServer
+        /// A connection to the servers dropped, while the radio is only turned off.
+        case lost
+    }
+
+    let phase: ConnectionPhase
+    /// Nil without a saved radio, where the phase of the servers alone counts.
+    let route: Route?
+
+    /// The sentence about the change from `previous`; nil when nothing is worth it.
+    public func announcement(from previous: OverallStatus) -> String? {
+        guard let route else { return phase.announcement(from: previous.phase) }
+        guard route != previous.route else { return nil }
+        switch route {
+        case .connected:
+            let isRestored = previous.route == .reconnectingToRadio || previous.route != .listenOnly && previous.phase.isProblem
+            return isRestored ? "Connection restored." : previous.phase == .connected ? nil : "Connected."
+        case .listenOnly: return "Listen only."
+        // Nothing has to be said before the first attempt.
+        case .disconnected: return previous.route == nil && previous.phase == .off ? nil : "Disconnected."
+        case .connectingToRadio: return "Connecting to radio."
+        case .reconnectingToRadio: return "Reconnecting to radio."
+        case .lost: return previous.phase == .connected ? "Connection lost." : nil
+        case .connectingToServer: return nil
+        }
     }
 }

@@ -856,9 +856,7 @@ public struct OutboundMessageInfo: Equatable, Sendable {
             windowEnded = nil
         } else {
             tryingUntil = nil
-            // Only for a text that the radio alone tried: the others never said it.
-            lastAttempt = state == .failed(reason: MessengerStore.radioExpiry)
-                ? message.lastAttemptAt.map { MessageInfo.describeRelative($0, now: now, calendar: calendar, locale: locale) } : nil
+            lastAttempt = nil
             hint = nil
             if case .failed = state, now >= message.retryDeadline {
                 windowEnded = MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)

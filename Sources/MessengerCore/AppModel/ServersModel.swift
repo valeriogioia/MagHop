@@ -35,6 +35,11 @@ public enum ServerStatus: Equatable, Sendable {
         }
     }
 
+    /// Whether the app tries to reach the server and failed, or lost it.
+    public var hasFailed: Bool {
+        if case .connection(let phase) = self { phase.isProblem } else { false }
+    }
+
     /// Whether the server is connected now; only then does a row show its active peers.
     public var isConnected: Bool {
         self == .connection(.connected)

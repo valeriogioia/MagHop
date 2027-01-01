@@ -36,7 +36,7 @@ struct MacRadioScreenTests {
         }
         store.updateSettings(settings)
         let model = MessengerModel(engine: engine, store: store)
-        let status = board == .firstBoth
+        let status = board.hasFailedServer
             ? ConnectionStatus.waitingToReconnect(retryAt: Date().addingTimeInterval(600), reason: "timed out") : .connected
         for server in model.engineServers { model.handle(.serverStatus(id: server.id, status)) }
         model.handle(.connection(status))
@@ -44,7 +44,7 @@ struct MacRadioScreenTests {
         let setup = try #require(model.radioSetup)
         board.prepare(setup)
         let first = model.settings.servers.primary
-        if board.isWithoutServers || board == .firstBoth { await board.prepare(model) }
+        if board.isWithoutServers || board.hasFailedServer { await board.prepare(model) }
         #expect(model.settings.servers.isEmpty == board.isWithoutServers)
         RadioBoard.confirmsRemoval = false
 

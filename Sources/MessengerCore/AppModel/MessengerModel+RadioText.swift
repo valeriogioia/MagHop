@@ -15,8 +15,8 @@ public enum RadioTextWait: Equatable, Sendable {
     case reconnect
     /// Neither a radio nor a server is saved.
     case route
-    /// The radio made all its attempts, and no saved server is connected. `hearsContact` tells whether a radio
-    /// that may send is still in use, so that hearing the contact brings another attempt.
+    /// The radio made all its attempts, and no saved server is connected. `hearsContact` tells whether our
+    /// radio is on and may send, so that hearing the contact brings another attempt.
     case connection(hearsContact: Bool)
 
     /// The receipt. A second sentence starts a line of its own where both do not fit on one.
@@ -38,11 +38,11 @@ public enum RadioTextWait: Equatable, Sendable {
         case .receiveOnly:
             "Your radio can’t send on this frequency. Change it in Connection, or add a server there, before the deadline."
         case .reconnect:
-            "MagHop can continue once your radio is connected again before the deadline. You can also add a server in Connection."
+            "Reconnect your radio or add a server in Connection before the deadline."
         case .route:
             "Add a radio or a server in Connection before the deadline to send this message."
         case .connection(hearsContact: true):
-            "MagHop can try again if a server connects, or if it hears your contact on the radio, before the deadline."
+            "MagHop can retry before the deadline if a server connects or your radio hears from your contact."
         case .connection(hearsContact: false):
             "MagHop can try again if a server connects before the deadline."
         }
@@ -106,7 +106,7 @@ extension MessengerModel {
         let settings = if case .connected(let settings) = radio.state { settings } else { radio.configuration?.settings }
         let isListening = settings.flatMap { RadioAdvice($0) }?.isListenOnly == true
         guard !hasSavedServer else {
-            return isUsedUp && connection != .connected ? .connection(hearsContact: radio.isInUse && !isListening) : nil
+            return isUsedUp && connection != .connected ? .connection(hearsContact: radio.canSend) : nil
         }
         guard radio.configuration != nil else { return .route }
         if isListening { return .receiveOnly }

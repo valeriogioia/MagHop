@@ -39,6 +39,9 @@ public struct RadioProblem: Equatable, Sendable {
     /// The status of the radio while a new attempt runs.
     public let progress: String
 
+    /// The status of an attempt without a word of its own.
+    static let connecting = "Connecting…"
+
     #if os(macOS)
     /// The name of the settings of the system.
     static let systemSettings = "System Settings"
@@ -61,7 +64,7 @@ public struct RadioProblem: Equatable, Sendable {
         _ failure: RadioFailure, isNewAddress: Bool = false, isSaved: Bool = false, isFirst: Bool = false,
         systemSettings: String = RadioProblem.systemSettings
     ) {
-        var progress = "Connecting…"
+        var progress = Self.connecting
         switch failure {
         case .transport(.bluetoothOff) where isFirst:
             (text, action) = ("Bluetooth is off. Turn it on to find nearby radios.", nil)

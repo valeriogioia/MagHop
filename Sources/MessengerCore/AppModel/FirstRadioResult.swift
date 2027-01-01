@@ -34,11 +34,9 @@ public struct FirstRadioResult: Equatable, Sendable {
     /// The sentence about a radio that may only receive.
     public static let listeningNote = "You can receive messages, but you can’t send on this frequency."
 
-    /// Describes a radio.
-    init(_ presentation: RadioPresentation) {
+    /// Describes a radio; `isTrying` tells whether an attempt runs.
+    init(_ presentation: RadioPresentation, isTrying: Bool) {
         self.presentation = presentation
-        var isTrying = false
-        if case .connecting = presentation.ending { isTrying = true }
         self.isTrying = isTrying
         if let problem = presentation.problem {
             note = problem.text
@@ -58,8 +56,8 @@ extension MessengerModel {
     /// The end of the setup while the radio is the only way into the network; nil with a server, when
     /// Connection shows both, and without a radio.
     public var firstRadioResult: FirstRadioResult? {
-        guard settings.servers.isEmpty, let presentation = radio?.presentation else { return nil }
-        return FirstRadioResult(presentation)
+        guard settings.servers.isEmpty, let radio, let presentation = radio.presentation else { return nil }
+        return FirstRadioResult(presentation, isTrying: radio.state == .connecting)
     }
 
     /// Whether a server and a radio are saved, whatever their states. The first setup then ends on the
