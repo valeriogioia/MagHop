@@ -51,7 +51,7 @@ struct RadioNotifierTests {
         }
         await harness.pass(20)
         for request in requests {
-            await #expect(throws: NotifierError.noAnswer) { try await request.value }
+            await #expect(throws: NotifierError.notSent) { try await request.value }
         }
         #expect(harness.texts >= 1, "the radio works")
         #expect(!Self.concernsService(harness.line.sent))

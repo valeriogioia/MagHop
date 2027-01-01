@@ -41,10 +41,14 @@ public struct NotifierLinkService: InstantNotificationService {
     /// is ours.
     public func link(_ link: InstantNotificationLink, to device: NotificationDevice, through engine: (any NotifierRequesting)?) async throws {
         guard let engine else { throw InstantNotificationError.notReady }
-        try Self.check(await engine.ask(
-            .link(address: link.address, token: device.token, removalCode: link.removalCode, environment: device.environment),
-            of: service, within: Self.limit
-        ))
+        let request = NotifierRequest.link(
+            address: link.address, token: device.token, removalCode: link.removalCode, environment: device.environment
+        )
+        do {
+            try Self.check(await engine.ask(request, of: service, within: Self.limit))
+        } catch NotifierError.notSent {
+            throw InstantNotificationError.notSent
+        }
     }
 
     /// Removes the link, with or without an engine.

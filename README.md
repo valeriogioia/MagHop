@@ -25,6 +25,7 @@ Captured in the iOS Simulator with sample conversations.
 - **Shared in chat**: browse and search the photos, videos, files, voice notes and links of a conversation.
 - **Replies and reactions** to individual messages.
 - **Contacts by QR code or address** (on the Mac, the code is read from an image), a shareable contact card, and an encrypted identity backup.
+- **Instant notifications** on iPhone and iPad: an alert for a new message while the app is closed. MagHop's server sees when a message arrives for you, not what it says, and you can turn it off.
 - **App Lock**: protect the app with its own PIN, and optionally Face ID or Touch ID.
 - **Privacy controls**: notification previews, sending photos without their metadata, blocking, and abuse reports.
 

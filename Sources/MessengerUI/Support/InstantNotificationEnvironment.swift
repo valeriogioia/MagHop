@@ -107,37 +107,87 @@ enum InstantNotificationEnvironment {
     /// The state of this process. It does nothing without a service.
     static let shared: InstantNotifications = make(options: .current)
 
-    /// The service that links this device, and with it the switch of the whole feature.
-    ///
-    /// It is off until the feature ships (`isReleased`): every build without a demo state has no
-    /// service, so it shows no notice and no switch, asks for the permission as before, and links
-    /// nothing.
-    static func service(options: MessengerLaunchOptions) -> (any InstantNotificationService)? {
-        #if DEBUG && os(iOS)
-        if sample(options: options) != nil { return demoService }
-        #endif
+    /// Whether the version has the feature: on iPhone and iPad, never on the Mac.
+    nonisolated static var isReleased: Bool {
         #if os(iOS)
-        guard isReleased || usesLocalService(options: options), !options.useMockEngine,
-              let destination = NotifierDestination(publicKey: NotifierKey.current) else { return nil }
-        return NotifierLinkService(service: destination, server: NotifierKey.server) { identity, configuration in
-            EngineFactory.makeRequestEngine(identity: identity, configuration: configuration)
-        }
-        #else
-        return nil
-        #endif
-    }
-
-    /// Whether the app has the feature. Turning it on also needs the push entitlement.
-    nonisolated static var isReleased: Bool { false }
-
-    /// Whether a debug run asks for the service that `tools/local` of maghop-notifier runs on this
-    /// Mac (`--instant-notifications local`, with the real engine).
-    static func usesLocalService(options: MessengerLaunchOptions) -> Bool {
-        #if DEBUG
-        options.instantNotifications == "local"
+        true
         #else
         false
         #endif
+    }
+
+    /// What kind of build this is, for `source(options:build:hasTrialService:)`.
+    struct Build: Equatable {
+        /// Whether the version has the feature (`isReleased`).
+        var isReleased: Bool
+        /// Whether it is a debug build.
+        var isDebug: Bool
+        /// Whether it runs in the simulator.
+        var isSimulator: Bool
+
+        /// This build.
+        static var current: Build {
+            var build = Build(isReleased: InstantNotificationEnvironment.isReleased, isDebug: false, isSimulator: false)
+            #if DEBUG
+            build.isDebug = true
+            #endif
+            #if targetEnvironment(simulator)
+            build.isSimulator = true
+            #endif
+            return build
+        }
+    }
+
+    /// Who links this device.
+    enum Source: Equatable {
+        /// Nobody: no notice and no switch, and the app asks for the permission after the first message.
+        case none
+        /// The stand-in of a demo run.
+        case demo
+        /// A service for trials, on this Mac or in this network. Never the one on MagHop's server.
+        case trial
+        /// The service on MagHop's server.
+        case live
+    }
+
+    /// Who links this device in `build`. Only a release build on a device reaches the service on MagHop's
+    /// server: debug builds do not even know its address as one to use (`NotifierKey.current`), and a
+    /// simulator gets no alerts from it.
+    nonisolated static func source(options: MessengerLaunchOptions, build: Build, hasTrialService: Bool) -> Source {
+        guard build.isReleased else { return .none }
+        guard build.isDebug else { return options.useMockEngine || build.isSimulator ? .none : .live }
+        if options.useMockEngine {
+            return options.instantNotifications.flatMap(Sample.init(rawValue:)) == nil ? .none : .demo
+        }
+        return hasTrialService || options.instantNotifications == "local" ? .trial : .none
+    }
+
+    /// Who links this device in this run.
+    static func source(options: MessengerLaunchOptions) -> Source {
+        #if DEBUG
+        source(options: options, build: .current, hasTrialService: TrialNotifier.current != nil)
+        #else
+        source(options: options, build: .current, hasTrialService: false)
+        #endif
+    }
+
+    /// The service that links this device; nil turns the whole feature off.
+    static func service(options: MessengerLaunchOptions) -> (any InstantNotificationService)? {
+        switch source(options: options) {
+        case .none:
+            return nil
+        case .demo:
+            #if DEBUG
+            return demoService
+            #else
+            return nil
+            #endif
+        case .trial, .live:
+            guard let destination = NotifierDestination(publicKey: NotifierKey.current) else { return nil }
+            return NotifierLinkService(service: destination, server: NotifierKey.server) { identity, configuration in
+                EngineFactory.makeRequestEngine(identity: identity, configuration: configuration)
+            }
+        }
     }
 
     /// How Apple reaches this app with the token iOS gave it.
@@ -145,11 +195,11 @@ enum InstantNotificationEnvironment {
         NotificationDevice(token: token, environment: PushEnvironment.current)
     }
 
-    /// Makes the state for a launch: demo runs and runs with the local service keep their own file,
+    /// Makes the state for a launch: demo runs and runs with a service for trials keep their own file,
     /// apart from the real one.
     static func make(options: MessengerLaunchOptions) -> InstantNotifications {
         let name = options.useMockEngine ? "InstantNotifications-Mock"
-            : usesLocalService(options: options) ? "InstantNotifications-Local" : "InstantNotifications"
+            : source(options: options) == .trial ? "InstantNotifications-Local" : "InstantNotifications"
         let directory = (try? MessengerStore.defaultDirectory(name: name))
             ?? URL.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
         let storage = InstantNotificationStorage(directory: directory)
@@ -169,7 +219,8 @@ enum InstantNotificationEnvironment {
                     guard !SystemNotificationPermission.isPromptSuppressed else { return }
                     await SystemNotificationPermission.ask()
                 }
-            )
+            ),
+            relay: NotifierKey.relay
         )
         #if DEBUG
         if service is DemoInstantNotificationService {

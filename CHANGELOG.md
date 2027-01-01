@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- iPhone and iPad: **Instant notifications** tell you about a new message while MagHop is closed. MagHop’s
+  server links your address to your device and asks Apple to show "New message". It sees when a message
+  arrives for you and how large it is, and can’t read it. MagHop first shows **Get messages sooner**, which
+  explains this, once after the setup or after the update. Nothing is sent before you tap **Continue**. Turn
+  it off at any time in **Settings → Notifications**, and the server removes the link; so does deleting your
+  identity. Receipts, reactions, profile photos and statuses don’t ring when the sender has Instant
+  notifications on too. It works for messages that pass through MagHop’s server; others arrive as before.
 - iPhone: a new first setup. It explains what your identity is, asks for a name, connects you to Prometheus
   One with one tap, and then helps you add a friend or show your code. If you close the app halfway, it
   goes on where you left. iPad, Mac and iPhone Duo keep the setup they had.

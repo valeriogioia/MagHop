@@ -35,7 +35,7 @@ struct InstantNotificationSettingsView: View {
 
     /// The one note under the switch.
     private var note: InstantNotificationNote {
-        instant.note(hasMagHopServer: model.hasMagHopServer)
+        instant.note(hasMagHopServer: model.hasMagHopServer, hasServer: !model.settings.servers.isEmpty)
     }
 
     /// The page of the device.

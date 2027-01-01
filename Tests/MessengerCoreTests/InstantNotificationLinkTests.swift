@@ -268,7 +268,39 @@ struct NotifierLinkServiceTests {
         let removal = Task { try await service.removeLink(link, through: nil) }
         try await Task.sleep(for: .milliseconds(300))
         removal.cancel()
-        await #expect(throws: CancellationError.self) { try await removal.value }
+        await #expect(throws: NotifierError.notSent) { try await removal.value }
+    }
+
+    @Test("A custom server that leads nowhere near the service: the address never leaves, and nothing is left to remove")
+    func neverReached() async throws {
+        let node = try FakeNode()
+        let port = try await node.start()
+        let agent = NotifierAgent(node: node)
+        let engine = LXMFMessengerEngine(identity: TestKeys.engine, announceStamp: TestKeys.engineStamp, configuration: testConfiguration())
+        await engine.start(endpoint: NodeEndpoint(host: "127.0.0.1", port: port), displayName: "Alerts", knownPeers: [])
+        await expectEventually { node.connections == 1 }
+        let root = try TemporaryDirectory()
+        let storage = InstantNotificationStorage(directory: root.url)
+        try storage.save(InstantNotificationRecord(isEnabled: true, isNoticeCompleted: true))
+        let state = InstantNotifications(
+            service: makeService(port: port), storage: storage,
+            permission: NotificationPermissionAccess(current: { .allowed }, ask: {}),
+            sleep: { _ in try await Task.sleep(for: .seconds(3600)) }
+        )
+        state.useDevice(InstantNotificationsTests.Device.token)
+        state.useIdentity(address, engine: engine)
+        await state.refresh()
+        await expectEventually { asksForPath(node) }
+
+        state.setEnabled(false)
+        await state.settled()
+        #expect(!state.isIdentityLinked && state.note(hasMagHopServer: false) == .off)
+        #expect(try storage.load().entries.isEmpty)
+        await engine.stop()
+        state.useNoIdentity()
+        await state.settled()
+        #expect(node.connections == 1 && agent.linkRequests == 0, "no connection for a removal of nothing")
+        node.stop()
     }
 
     @Test("What the service answers", arguments: [

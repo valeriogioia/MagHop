@@ -47,13 +47,13 @@ import RNSKit
 ///   `off-relay-pending` (an address not heard yet), `off-relay-quiet` (Home Relay not
 ///   responding), for the relay screens.
 /// - `--no-notification-prompt`: never asks for notification permission (screenshots).
-/// - `--instant-notifications STATE`: with `--mock-engine` on iPhone, iPad and iPhone Duo, turns
-///   Instant notifications on with a stand-in for the server: `demo` (nothing decided yet, with
+/// - `--instant-notifications STATE`: gives a debug build on iPhone, iPad and iPhone Duo Instant
+///   notifications, with `--mock-engine` and a stand-in for the server: `demo` (nothing decided yet, with
 ///   the system's own permission), or a fixed state for `--screen notifications`: `on`, `quiet`,
 ///   `off`, `pending`, `removing`, `other`, `denied`, `ask`, and `notice` or `update` for Get
 ///   messages sooner (see `InstantNotificationEnvironment`). `local`, with the real engine, uses
-///   the service that `tools/local` of maghop-notifier runs on this Mac. Without it the feature
-///   does not exist.
+///   the service that `tools/local` of maghop-notifier runs on this Mac. Without it a
+///   debug build does not have the feature, and none ever reaches the service on MagHop's server.
 /// - `--attach-sample NAME`: with `--mock-engine`, puts a draft of the attachment boards in
 ///   Alice's composer: `photo` (the photo at Small), `mixed` (the photo and two files),
 ///   `medium` (the photo at Medium, over the relay limit), `original` (at Original, over 1 MB), or
@@ -173,7 +173,7 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
     /// Events a second the mock records in a full activity log (`--activity-rate`).
     public var activityRate: Double?
     /// The state of Instant notifications to play with the mock engine, or `local` for the service on
-    /// this Mac with the real engine (`--instant-notifications`); nil leaves the feature out.
+    /// this Mac with the real engine (`--instant-notifications`); with nil only a trial app has the feature.
     var instantNotifications: String?
     /// The attachment draft sample to put in the composer (`--attach-sample`).
     public var attachSample: String?

@@ -6,23 +6,29 @@ import Foundation
 import MessengerCore
 import RNSKit
 
-/// The public keys of the services of Instant notifications. A build knows only its own: debug
-/// builds never reach the real service.
+/// The services of Instant notifications: their public keys, their servers and their relays. A build
+/// knows only its own: debug builds never reach the real service.
 enum NotifierKey {
     #if DEBUG
-    /// The service that `tools/local` of maghop-notifier runs on this Mac, against a stand-in for
-    /// Apple. Its private key is public.
-    static let current = Data(hex: """
+    /// The service of a trial app, or else the one that `tools/local` of maghop-notifier runs on this
+    /// Mac, against a stand-in for Apple.
+    static var current: Data { TrialNotifier.current?.publicKey ?? local }
+    /// Its server.
+    static var server: NodeEndpoint { TrialNotifier.current?.server ?? NodeEndpoint(host: "127.0.0.1", port: 4343) }
+    /// The relay it watches.
+    static var relay: Data { TrialNotifier.current?.relay ?? MagHopInbox.destination }
+    /// The key of `tools/local`. Its private key is public.
+    static let local = Data(hex: """
     07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c\
     e7f162a10bec559afea195e4dce84b69568d5d2cb0963eb446c0685e2b17f2f0
     """) ?? Data()
-    /// Its server.
-    static let server = NodeEndpoint(host: "127.0.0.1", port: 4343)
     #else
     /// The service on MagHop's server.
     static let current = release
     /// MagHop's server.
     static let server = DefaultServer.endpoint
+    /// The relay it watches.
+    static let relay = MagHopInbox.destination
     #endif
 
     /// The key of the service on MagHop's server, for release builds. In a debug build it is here
@@ -32,6 +38,43 @@ enum NotifierKey {
     d518bb7a079d81ff83671354eade315a01c8c9594b0660835fb898ef91d306d5
     """) ?? Data()
 }
+
+#if DEBUG
+/// The notification service of a trial app, which is installed beside MagHop under another bundle id:
+/// Apple's keys are bound to that id, so it needs a service of its own. Its Info.plist names it:
+///
+///     MagHopTrialNotifier = { Server = "mac.local:4343"; Relay = "<32 digits>"; PublicKey = "<128 digits>" }
+///
+/// It says only where that service is. The servers and the relays of the app stay as everywhere. Without
+/// `PublicKey` it is the one of `tools/local`. The key of the real service is refused.
+struct TrialNotifier: Equatable {
+    /// The entry of Info.plist.
+    static let infoKey = "MagHopTrialNotifier"
+    /// The one of this app; nil in every other.
+    static let current = TrialNotifier(info: Bundle.main.object(forInfoDictionaryKey: infoKey))
+
+    /// The server for a removal after the identity was deleted.
+    let server: NodeEndpoint
+    /// The relay the service watches; nil keeps the MagHop inbox.
+    let relay: Data?
+    /// The public key of the service.
+    let publicKey: Data
+
+    /// Reads the entry; nil when it is missing or not complete.
+    init?(info: Any?) {
+        guard let info = info as? [String: String], let address = info["Server"]?.split(separator: ":"), address.count == 2,
+              let port = UInt16(address[1]), port > 0 else { return nil }
+        server = NodeEndpoint(host: String(address[0]), port: port)
+        relay = info["Relay"].flatMap { Data(hex: $0) }
+        if let key = info["PublicKey"] {
+            guard let data = Data(hex: key), NotifierDestination(publicKey: data) != nil, data != NotifierKey.release else { return nil }
+            publicKey = data
+        } else {
+            publicKey = NotifierKey.local
+        }
+    }
+}
+#endif
 
 /// Which of Apple's push services the token of this build works in.
 enum PushEnvironment {

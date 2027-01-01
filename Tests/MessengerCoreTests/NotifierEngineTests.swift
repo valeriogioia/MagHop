@@ -124,7 +124,7 @@ struct NotifierEngineTests {
     func limit() async throws {
         let harness = try await NotifierHarness()
         let service = NotifierAgent(node: harness.node) { _ in nil }
-        await #expect(throws: NotifierError.noAnswer) { try await harness.ask(removal, within: 0.5).value }
+        await #expect(throws: NotifierError.notSent) { try await harness.ask(removal, within: 0.5).value }
         harness.node.send(try NotifierKeys.announce())
         await #expect(throws: NotifierError.noAnswer) { try await harness.ask(removal, within: 1.5).value }
         #expect(service.requests.count == 1)
@@ -139,12 +139,25 @@ struct NotifierEngineTests {
         let cancelled = harness.ask(removal, within: 60)
         #expect(await eventually { harness.hasAskedForPath })
         cancelled.cancel()
-        await #expect(throws: CancellationError.self) { try await cancelled.value }
+        await #expect(throws: NotifierError.notSent) { try await cancelled.value }
         let stopped = harness.ask(removal, within: 60)
         for _ in 0 ..< 200 where await harness.engine.core.notifier.exchanges.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         await harness.engine.stop()
-        await #expect(throws: NotifierError.noAnswer) { try await stopped.value }
+        await #expect(throws: NotifierError.notSent) { try await stopped.value }
         harness.node.stop()
+    }
+
+    @Test("A request cancelled after it left says so: the service may have heard it")
+    func cancelledAfterSending() async throws {
+        let harness = try await NotifierHarness()
+        let service = NotifierAgent(node: harness.node) { _ in nil }
+        let request = harness.ask(link, within: 60)
+        #expect(await eventually { harness.hasAskedForPath })
+        harness.node.send(try NotifierKeys.announce())
+        #expect(await eventually { service.requests.count == 1 })
+        request.cancel()
+        await #expect(throws: CancellationError.self) { try await request.value }
+        await harness.finish()
     }
 
     @Test("A request with an element of a wrong length is never sent")

@@ -230,6 +230,52 @@ struct InstantNotificationsTests {
         #expect(await device.service.links.keys.map { $0 } == [first])
     }
 
+    @Test("With a radio alone the server hears nothing and has nothing to remove; a server that is added links")
+    func radioAlone() async throws {
+        let device = try Device(permission: .allowed, record: completed())
+        device.state.connectionLost()
+        await device.open(first)
+        #expect(device.state.registration == .waiting && !device.state.isIdentityLinked)
+        #expect(device.state.note(hasMagHopServer: false, hasServer: false) == .otherServers)
+        #expect(device.state.note(hasMagHopServer: true) == .pending, "with a server it waits for the connection")
+
+        // Off, on and off again, a restart and the end of the identity: still nothing.
+        device.state.setEnabled(false)
+        await device.settle()
+        #expect(device.state.note(hasMagHopServer: false, hasServer: false) == .off)
+        device.restart()
+        device.state.connectionLost()
+        await device.open(first)
+        device.state.useNoIdentity()
+        await device.settle()
+        #expect(await device.service.requests.isEmpty)
+        #expect(try device.storage.load().entries.isEmpty)
+
+        // Another setup, and a server this time.
+        device.state.useIdentity(second)
+        await device.state.completeNotice(isEnabled: true)
+        await device.settle()
+        #expect(await device.service.requests.isEmpty)
+        device.state.connectionReturned()
+        await device.settle()
+        #expect(await device.service.requests == [.link(second)])
+        #expect(device.state.note(hasMagHopServer: true) == .summary)
+    }
+
+    @Test("A server that was never reached knows nothing; one that may have heard the address must remove it", arguments: [true, false])
+    func neverSent(isNew: Bool) async throws {
+        let device = try Device(permission: .allowed, record: completed(linked: isNew ? [] : [first]))
+        await device.service.refuse(with: .notSent)
+        await device.open(first)
+        #expect(await device.service.requests == [.link(first)])
+        #expect(device.state.isIdentityLinked == !isNew)
+        #expect(device.state.note(hasMagHopServer: true) == .pending)
+        device.state.setEnabled(false)
+        await device.settle()
+        #expect(await device.service.requests == [.link(first)] + (isNew ? [] : [.remove(first)]))
+        #expect(device.state.note(hasMagHopServer: true) == (isNew ? .off : .removing))
+    }
+
     @Test("A failed request is tried again by itself, later each time")
     func retries() async throws {
         let root = try TemporaryDirectory()
@@ -444,6 +490,7 @@ struct InstantNotificationsTests {
         let device = try Device(permission: .allowed, record: completed())
         let harness = try await IdentityDeletionModelTests.Harness()
         harness.model.enableInstantNotifications(device.state)
+        harness.model.handle(.connection(.connected))
         await device.state.refresh()
         await device.settle()
         let old = harness.model.ownDestination
@@ -471,11 +518,28 @@ struct InstantNotificationsTests {
         #expect(await device.service.links.keys.map { $0 } == (isReplaced ? [replacement.destinationHash(for: .lxmfDelivery)] : []))
     }
 
+    @Test("A model links its address once a server is connected, not before")
+    func modelConnection() async throws {
+        let device = try Device(permission: .allowed, record: completed())
+        let harness = try await IdentityDeletionModelTests.Harness()
+        harness.model.enableInstantNotifications(device.state)
+        for status in [ConnectionStatus.connecting, .disconnected] {
+            harness.model.handle(.connection(status))
+            await device.state.refresh()
+            await device.settle()
+            #expect(await device.service.requests.isEmpty && !device.state.isIdentityLinked)
+        }
+        harness.model.handle(.connection(.connected))
+        await device.settle()
+        #expect(await device.service.requests == [.link(harness.model.ownDestination)])
+    }
+
     @Test("A deletion that fails keeps the link")
     func failedDeletion() async throws {
         let device = try Device(permission: .allowed, record: completed())
         let harness = try await IdentityDeletionModelTests.Harness(secrets: StubbornKeychain(.throwsError))
         harness.model.enableInstantNotifications(device.state)
+        harness.model.handle(.connection(.connected))
         await device.state.refresh()
         await device.settle()
         #expect(await harness.model.deleteIdentity() == false)
@@ -491,6 +555,7 @@ struct InstantNotificationsTests {
         let harness = try await IdentityDeletionModelTests.Harness()
         let model = harness.model
         model.enableInstantNotifications(device.state)
+        model.handle(.connection(.connected))
         await device.state.refresh()
         await device.settle()
         // The server may know the address also while its answer is missing.
@@ -618,6 +683,7 @@ struct InstantNotificationsTests {
         let device = try Device(permission: .allowed, record: completed())
         let harness = try await IdentityDeletionModelTests.Harness()
         harness.model.enableInstantNotifications(device.state)
+        harness.model.handle(.connection(.connected))
         await device.state.refresh()
         await device.settle()
         #expect(!harness.model.hasMagHopServer)

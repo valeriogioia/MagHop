@@ -9,7 +9,9 @@ import RNSKit
 public enum NotifierError: Error, Equatable, Sendable {
     /// The request has an element of a wrong length and was not sent.
     case invalidRequest
-    /// No path, no link, no answer in time, or an answer that is none.
+    /// The request never left: no path, no link, or cancelled before. The service learned nothing.
+    case notSent
+    /// The request left, and no answer came in time, or one that is none.
     case noAnswer
 }
 
@@ -22,7 +24,8 @@ public protocol NotifierRequesting: AnyObject, Sendable {
     ///   - request: What to ask.
     ///   - service: The service.
     ///   - limit: Seconds until it gives up, the search for a path and the handshake included.
-    /// - Throws: `NotifierError`, or `CancellationError` when the calling task is cancelled.
+    /// - Throws: `NotifierError`, or `CancellationError` when the calling task is cancelled after the
+    ///   request left.
     func ask(_ request: NotifierRequest, of service: NotifierDestination, within limit: TimeInterval) async throws -> NotifierAnswer
     /// Tells `service` about the messages that need no alert before they are left on a relay, from
     /// now on; nil sends it nothing.
@@ -74,13 +77,13 @@ extension EngineCore {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 guard !Task.isCancelled else {
-                    continuation.resume(throwing: CancellationError())
+                    continuation.resume(throwing: NotifierError.notSent)
                     return
                 }
                 startNotifierRequest(id, request, of: service, within: limit) { continuation.resume(with: $0) }
             }
         } onCancel: {
-            Task { await self.endNotifierRequest(id, .failure(CancellationError())) }
+            Task { await self.cancelNotifierRequest(id) }
         }
     }
 
@@ -192,11 +195,17 @@ extension EngineCore {
         notifierRequestFailed(id, reason: reason)
     }
 
+    /// Ends a request that is not wanted anymore.
+    private func cancelNotifierRequest(_ id: UUID) {
+        guard let exchange = notifier.exchanges[id] else { return }
+        endNotifierRequest(id, .failure(exchange.requestID == nil ? NotifierError.notSent : CancellationError()))
+    }
+
     /// Ends a request without an answer.
     private func notifierRequestFailed(_ id: UUID, reason: String) {
-        guard notifier.exchanges[id] != nil else { return }
+        guard let exchange = notifier.exchanges[id] else { return }
         log("NOTIFIER request failed: \(reason)")
-        endNotifierRequest(id, .failure(NotifierError.noAnswer))
+        endNotifierRequest(id, .failure(exchange.requestID == nil ? NotifierError.notSent : .noAnswer))
     }
 
     /// Hands over the outcome of a request and closes its link.
