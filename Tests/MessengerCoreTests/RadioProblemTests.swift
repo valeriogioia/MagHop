@@ -57,9 +57,26 @@ struct RadioProblemTests {
 
     /// Before a radio was found there is nothing to reconnect.
     @Test func asksForBluetoothToSearch() {
-        let problem = RadioProblem(.transport(.bluetoothOff), isSearch: true)
+        let problem = RadioProblem(.transport(.bluetoothOff), isFirst: true)
         #expect(problem.text == "Bluetooth is off. Turn it on to find nearby radios." && problem.action == nil)
     }
+
+    /// After a first attempt nothing can be connected again, so no text and no button says so.
+    @Test(arguments: [
+        (.transport(.unreachable("timeout")), first), (.transport(.lost(nil)), first), (.session(.silent), first),
+        (.session(.restarted), first), (.session(.radioOff), first),
+        (.session(.hardware(1)), "The radio reported a hardware error. Restart it and try again."),
+        (
+            .session(.firmwareTooOld(.init(major: 1, minor: 40))),
+            "MagHop needs newer radio firmware. Update the radio and try again."
+        ),
+    ] as [(RadioFailure, String)])
+    func explainsTheFirstAttempt(_ failure: RadioFailure, text: String) {
+        let problem = RadioProblem(failure, isFirst: true)
+        #expect(problem.text == text && problem.action == .tryAgain)
+    }
+
+    private static let first = "Couldn’t connect to the radio. Check that it’s on and within range."
 
     /// An address that never answered may be wrong.
     @Test func doubtsANewAddress() {

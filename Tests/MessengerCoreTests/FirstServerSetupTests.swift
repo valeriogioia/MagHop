@@ -103,7 +103,7 @@ struct FirstServerSetupTests {
         let model = MessengerModel(engine: harness.engine, store: harness.store)
         let setup = FirstServerSetup(model: model, name: "New name")
         #expect(setup.hasSavedServer)
-        #expect(await setup.connectToSavedServers())
+        #expect(await setup.connectToSavedRoutes())
         #expect(model.settings.servers == settings.servers)
         #expect(model.settings.displayName == "New name")
         #expect(harness.starts.count == 1)

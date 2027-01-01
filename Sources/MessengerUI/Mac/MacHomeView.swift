@@ -67,7 +67,7 @@ struct MacHomeView: View {
         self.options = options
         self.identityStore = identityStore
         self.onboardingStart = onboardingStart
-        _isOnboarding = ViewState(initialValue: model.needsSetup || options.screen?.hasPrefix("setup") == true)
+        _isOnboarding = ViewState(initialValue: model.needsSetup || options.opensSetup)
     }
 
     /// The setup or the split view, published to the other scenes.

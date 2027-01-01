@@ -219,11 +219,12 @@ struct RadioSetupModelTests {
         setup.connect()
         #expect(await until { setup.problem?.text == "Bluetooth is off. Turn it on to reconnect." })
         setup.cancel()
-        // A radio that was found and is out of reach has no address to check.
+        // A radio that was found and is out of reach has no address to check, and was never connected.
         setup.choose(NearbyRadio(id: UUID(), name: "RNode 3A9F", rssi: -80))
         bench.answers = [.off(.transport(.unreachable(nil)))]
         setup.connect()
-        #expect(await until { setup.problem?.action == .reconnect })
+        #expect(await until { setup.problem?.action == .tryAgain })
+        #expect(setup.problem?.text == "Couldn’t connect to the radio. Check that it’s on and within range.")
         bench.finish()
     }
 

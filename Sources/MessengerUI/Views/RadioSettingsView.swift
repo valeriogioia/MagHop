@@ -15,6 +15,9 @@ struct RadioSettingsView: View {
     let setup: RadioSetupModel
     /// Whether a server is saved, for the question before the radio goes.
     let hasServers: Bool
+    /// Whether it is a step of the first setup: only the settings change there. The ways to another radio,
+    /// and to none, are in Connection.
+    let isFirstSetup: Bool
     @ViewState private var form: RadioSettingsModel
     @ViewState private var confirmsRemoval = false
     @Environment(\.magHopSettingsPane) private var settingsPane
@@ -22,9 +25,10 @@ struct RadioSettingsView: View {
     @Environment(\.pushRoute) private var pushRoute
 
     /// Creates the screen for the radio of this device.
-    init(setup: RadioSetupModel, hasServers: Bool) {
+    init(setup: RadioSetupModel, hasServers: Bool, isFirstSetup: Bool = false) {
         self.setup = setup
         self.hasServers = hasServers
+        self.isFirstSetup = isFirstSetup
         let form = RadioSettingsModel(radio: setup.radio)
         #if DEBUG
         // Once: this runs for every new value of the view.
@@ -41,7 +45,7 @@ struct RadioSettingsView: View {
 
     /// The screen.
     var body: some View {
-        SettingsContactScreen(title: "Radio settings") {
+        RadioStepScreen(title: "Radio settings", primary: isFirstSetup ? apply : nil) {
             if let presentation = form.radio.presentation {
                 VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
                     summary(presentation)
@@ -54,7 +58,7 @@ struct RadioSettingsView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    actions
+                    if !isFirstSetup { actions }
                 }
             }
         }
@@ -88,7 +92,7 @@ struct RadioSettingsView: View {
                 Divider()
                 RadioProblemNote(problem: problem, isTrying: form.radio.state == .connecting) { act(on: problem) }
             }
-            if case .wifi(let host, let port) = form.radio.configuration?.way {
+            if !isFirstSetup, case .wifi(let host, let port) = form.radio.configuration?.way {
                 Divider().magHopGroupDividerInsets(leading: 16)
                 Button {
                     setup.beginWithAddress()
@@ -116,16 +120,21 @@ struct RadioSettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius, style: .continuous))
     }
 
+    /// Asks the radio for the settings.
+    private var apply: ScreenAction {
+        ScreenAction(title: "Apply", isEnabled: form.canApply, isDefault: true) { form.apply() }
+    }
+
     /// Apply, and under it the way to another radio or method, Disconnect radio on iPad and Mac, and
     /// Remove radio…: on one line where there is room, below each other on iPhone.
     @ViewBuilder private var actions: some View {
         VStack(spacing: settingsPane ? 12 : 8) {
             if form.offersApply {
-                let apply = ScreenActions(primary: ScreenAction(title: "Apply", isEnabled: form.canApply, isDefault: true) { form.apply() })
+                let buttons = ScreenActions(primary: apply)
                 if settingsPane {
-                    HStack { Spacer(minLength: 0); apply }
+                    HStack { Spacer(minLength: 0); buttons }
                 } else {
-                    apply
+                    buttons
                 }
             }
             if MagHopDevice.isPhone, !isDuo {

@@ -467,7 +467,7 @@ struct HomeView: View {
         self.options = options
         self.identityStore = identityStore
         self.onboardingStart = onboardingStart
-        _isOnboarding = ViewState(initialValue: model.needsSetup || options.screen?.hasPrefix("setup") == true)
+        _isOnboarding = ViewState(initialValue: model.needsSetup || options.opensSetup)
     }
 
     /// The setup flow or the chats.

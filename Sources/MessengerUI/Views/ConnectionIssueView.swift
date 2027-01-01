@@ -86,7 +86,7 @@ struct ConnectionIssuePanel: View {
         recovery(actions.filter { $0 != .openChats }, canRetry: issue?.isTrying == false)
             .padding(.top, 18)
         if actions.contains(.openChats) {
-            openChatsButton
+            SetupPanelQuietButton(title: "Open chats", action: openChats)
                 .padding(.top, 6)
         }
     }
@@ -185,23 +185,6 @@ struct ConnectionIssuePanel: View {
         .keyboardShortcut(isPrimary ? .defaultAction : nil)
         // More presses would only cut a running attempt short.
         .disabled(action == .tryAgain && !canRetry)
-    }
-
-    /// The quiet way out of the first setup, on a line of its own.
-    private var openChatsButton: some View {
-        #if os(macOS)
-        Button(action: openChats) {
-            Text("Open chats")
-                .font(SetupPanelMetrics.buttonFont)
-                .foregroundStyle(MagHopThemedStyle.accent)
-                .padding(.horizontal, 14)
-                .frame(minHeight: SetupPanelMetrics.buttonHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        #else
-        MagHopSecondaryButton(title: "Open chats", action: openChats)
-        #endif
     }
 }
 

@@ -19,6 +19,7 @@ struct RadioBoardTests {
         let options = MessengerLaunchOptions(arguments: ["MagHop", "--mock-engine", "--screen", board.rawValue])
         #expect(options.mockScenario == .servers)
         #expect(MessengerLaunchOptions(arguments: ["MagHop", "--screen", board.rawValue]).mockScenario == .normal)
+        #expect(options.opensSetup == board.rawValue.hasPrefix("radio-first"))
     }
 
     /// Every board of a problem shows its sentence, and its action brings the radio back.
@@ -28,7 +29,7 @@ struct RadioBoardTests {
         #expect(await until { radio.problem != nil })
         let presentation = try #require(radio.presentation)
         #expect(presentation.status == "Disconnected" && !presentation.detail.contains("SF"))
-        #expect(presentation.symbol == (board == .unreachable ? "wifi" : "antenna.radiowaves.left.and.right"))
+        #expect(presentation.symbol == ([.unreachable, .firstAddress].contains(board) ? "wifi" : "antenna.radiowaves.left.and.right"))
         radio.reconnect()
         #expect(radio.problem != nil)
         #expect(await until { radio.isReady && radio.problem == nil })
@@ -64,6 +65,17 @@ struct RadioBoardTests {
         let form = RadioSettingsModel(radio: refused)
         edit?(form)
         #expect(await until { refused.isReady && form.problem?.action == .reviewSettings })
+        // The first setup ends in its three ways, and only a radio that was never on fails for the first time.
+        for (board, note) in [
+            (RadioBoard.firstConnected, nil), (.firstListening, FirstRadioResult.listeningNote),
+            (.firstFailed, "Couldn’t connect to the radio. Check that it’s on and within range."),
+        ] as [(RadioBoard, String?)] {
+            let radio = board.radio()
+            #expect(await until { radio.isReady || radio.problem != nil })
+            #expect(radio.problem?.text == (board == .firstListening ? nil : note), "\(board)")
+            #expect(radio.canSend == (board == .firstConnected), "\(board)")
+        }
+        #expect(RadioBoard.unresponsive.failure == RadioBoard.firstFailed.failure)
         let alone = RadioBoard.listeningAlone.radio()
         #expect(await until { alone.presentation?.status == "Listen only" })
     }

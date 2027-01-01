@@ -9,13 +9,17 @@ import AppKit
 import SwiftUI
 import Testing
 
-/// The radio boards in the Connection pane of the Mac's Settings, in a window that is never shown. With
+/// The radio boards in the Connection pane of the Mac's Settings, and those of the first setup in its
+/// window, in a window that is never shown. With
 /// `MAGHOP_PICTURES` set to a folder their pictures are written there, to be laid beside the boards.
 @Suite("Radio screens on the Mac")
 @MainActor
 struct MacRadioScreenTests {
     /// The width of the pane beside the sidebar.
     private static let size = CGSize(width: MacLayout.settingsWindow.width - MacLayout.settingsSidebar, height: 700)
+
+    /// The size of the setup's window on its boards.
+    private static let setupSize = CGSize(width: 626, height: 828)
 
     /// Every board of the setup and of the details draws its screen.
     @Test(arguments: RadioBoard.allCases.filter { ![.bluetoothOff, .notAllowed, .pairing, .forgotten].contains($0) })
@@ -26,7 +30,10 @@ struct MacRadioScreenTests {
         let store = try MessengerStore(directory: directory)
         var settings = store.settings
         settings.displayName = "Maya"
-        settings.servers = try #require(ServerList(servers: [ServerEntry(name: "Prometheus One", host: "one.example", port: 4242)]))
+        // The first setup with nothing chosen yet has no server to connect to.
+        if !board.isFirstSetup || board.isWithoutServers {
+            settings.servers = try #require(ServerList(servers: [ServerEntry(name: "Prometheus One", host: "one.example", port: 4242)]))
+        }
         store.updateSettings(settings)
         let model = MessengerModel(engine: engine, store: store)
         for server in model.engineServers { model.handle(.serverStatus(id: server.id, .connected)) }
@@ -39,10 +46,13 @@ struct MacRadioScreenTests {
         #expect(model.settings.servers.isEmpty == board.isWithoutServers)
         RadioBoard.confirmsRemoval = false
 
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: Self.size), styleMask: .borderless, backing: .buffered, defer: false)
+        let size = board.isFirstSetup ? Self.setupSize : Self.size
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let question = await question(of: board, server: first.id, model: model, setup: setup)
-        let host = NSHostingView(rootView: Pane(model: model, path: board.routes(server: first.id), question: question))
+        let host = NSHostingView(rootView: Pane(
+            model: model, path: board.routes(server: first.id), question: question, setup: board.isFirstSetup ? board.rawValue : nil
+        ))
         window.contentView = host
         defer { window.contentView = nil }
         // A refused frequency needs a second attempt of the radio.
@@ -52,10 +62,10 @@ struct MacRadioScreenTests {
         }
 
         let bitmap = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(Self.size.width) * 2, pixelsHigh: Int(Self.size.height) * 2, bitsPerSample: 8,
+            bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         ))
-        bitmap.size = Self.size
+        bitmap.size = size
         host.cacheDisplay(in: host.bounds, to: bitmap)
         #expect(try inkedRows(of: bitmap) > 20, "\(board) is empty")
         if let folder = ProcessInfo.processInfo.environment["MAGHOP_PICTURES"] {
@@ -100,9 +110,26 @@ struct MacRadioScreenTests {
         @ViewState var path: [MainRoute]
         /// The question before a removal, which is a sheet with a window of its own.
         let question: MacRemoveSheet?
+        /// The `--screen` value of a step of the first setup, which takes the place of the pane.
+        let setup: String?
+
+        /// The pane, or the first setup as its window has it.
+        var body: some View {
+            if let setup {
+                OnboardingFlow(model: model, screen: setup) { _ in }
+                    .frame(maxWidth: 560)
+                    .environment(\.magHopTheme, .pop)
+                    .environment(\.colorScheme, .light)
+                    .environment(\.displayScale, 2)
+                    .frame(width: MacRadioScreenTests.setupSize.width, height: MacRadioScreenTests.setupSize.height)
+                    .background(MagHopSurface.background)
+            } else {
+                pane
+            }
+        }
 
         /// The stack, as in the Settings window.
-        var body: some View {
+        private var pane: some View {
             NavigationStack(path: $path) {
                 MacRouteView(route: .connection, model: model, path: $path)
                     .macRouteDestinations(model: model, path: $path)

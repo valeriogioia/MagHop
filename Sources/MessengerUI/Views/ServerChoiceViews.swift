@@ -6,8 +6,9 @@ import MessengerCore
 import SwiftUI
 
 /// "Choose a server" (`mvp-serverChoice`, and `server-choice` on iPad): Prometheus One, selected
-/// at first, or a custom server. Selecting only changes the primary action: Connect saves and
-/// connects, Continue opens the form.
+/// at first, or a custom server. Where a radio can be used it is "Choose a connection", with LoRa radio
+/// as the third option (`first-choice` in design/radio). Selecting only changes the primary action:
+/// Connect saves and connects, Continue opens the next step.
 struct ServerChoiceStep: View {
     @Bindable var setup: FirstServerSetup
     /// Goes back to the name step, for the panel's own Back.
@@ -18,7 +19,7 @@ struct ServerChoiceStep: View {
     /// The title, the two options, and the primary action.
     var body: some View {
         SetupStepScreen(
-            title: "Choose a server",
+            title: setup.choices.contains(.radio) ? "Choose a connection" : "Choose a server",
             message: "If you’re not sure, use Prometheus One.",
             actionTitle: LocalizedStringKey(setup.choice.actionTitle),
             actionEnabled: !setup.isSaving,
@@ -26,7 +27,7 @@ struct ServerChoiceStep: View {
             back: back,
             action: proceed
         ) {
-            ServerChoiceGroup(selection: $setup.choice)
+            ServerChoiceGroup(selection: $setup.choice, choices: setup.choices)
         }
     }
 }
@@ -75,20 +76,29 @@ enum SetupPanelMetrics {
     }
 }
 
-/// The single-selection group of the two servers. Each option is one VoiceOver button with its
+/// The single-selection group of the servers, and of a radio where one can be used. Each option is one VoiceOver button with its
 /// name, description and selected state; with a hardware keyboard, the arrow keys move the
 /// selection while the group has the focus.
 struct ServerChoiceGroup: View {
     @Binding var selection: FirstServerChoice
+    /// The options, in their order.
+    var choices = FirstServerChoice.servers
 
     @FocusState private var focused: Bool
     @Environment(\.setupPanel) private var panel
 
-    /// The two options.
+    /// The options, and under them what a radio can’t do while it is selected.
     var body: some View {
         VStack(spacing: panel ? SetupPanelMetrics.optionGap : 14) {
-            option(.defaultServer, title: DefaultServer.name, detail: DefaultServer.address)
-            option(.custom, title: "Custom server", detail: "Use your own address and port.")
+            ForEach(choices, id: \.self) { option($0) }
+            if selection == .radio {
+                Text(RelayPresentation.radioNote)
+                    .font(panel ? SetupPanelMetrics.optionDetailFont : .subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+            }
         }
         .focusable()
         .focused($focused)
@@ -98,17 +108,44 @@ struct ServerChoiceGroup: View {
         #endif
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-            selection = press.key == .upArrow ? .defaultServer : .custom
+            let next = selection.neighbor(in: choices, isBelow: press.key == .downArrow)
+            if next != selection {
+                selection = next
+                // The keyboard moves the selection without the focus of VoiceOver.
+                let words = [Self.title(of: next), Self.detail(of: next)] + (next == .radio ? [RelayPresentation.radioNote] : [])
+                AccessibilityNotification.Announcement(words.joined(separator: ", ")).post()
+            }
             return .handled
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Server")
+        .accessibilityLabel(choices.contains(.radio) ? "Connection" : "Server")
     }
 
     /// One option, focused when it is the selected one of a focused group.
-    private func option(_ choice: FirstServerChoice, title: String, detail: String) -> some View {
-        ServerOptionRow(title: title, detail: detail, isSelected: selection == choice, isFocused: focused && selection == choice) {
+    private func option(_ choice: FirstServerChoice) -> some View {
+        let isSelected = selection == choice
+        return ServerOptionRow(
+            title: Self.title(of: choice), detail: Self.detail(of: choice), isSelected: isSelected, isFocused: focused && isSelected
+        ) {
             selection = choice
+        }
+    }
+
+    /// The name of an option.
+    private static func title(of choice: FirstServerChoice) -> String {
+        switch choice {
+        case .defaultServer: DefaultServer.name
+        case .custom: "Custom server"
+        case .radio: "LoRa radio"
+        }
+    }
+
+    /// The line under the name.
+    private static func detail(of choice: FirstServerChoice) -> String {
+        switch choice {
+        case .defaultServer: DefaultServer.address
+        case .custom: "Use your own address and port."
+        case .radio: "Use an RNode over Bluetooth or Wi-Fi."
         }
     }
 }
@@ -386,6 +423,29 @@ struct SetupPanelButton: View {
         false
         #else
         layout == .panelAction
+        #endif
+    }
+}
+
+/// A quiet action of a setup panel, in words: the whole width on iPad, its own width on the Mac.
+struct SetupPanelQuietButton: View {
+    let title: LocalizedStringKey
+    let action: () -> Void
+
+    /// The words in the accent color.
+    var body: some View {
+        #if os(macOS)
+        Button(action: action) {
+            Text(title)
+                .font(SetupPanelMetrics.buttonFont)
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .padding(.horizontal, 14)
+                .frame(minHeight: SetupPanelMetrics.buttonHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        #else
+        MagHopSecondaryButton(title: title, action: action)
         #endif
     }
 }

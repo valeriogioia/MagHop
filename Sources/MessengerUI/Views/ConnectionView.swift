@@ -34,8 +34,8 @@ struct ConnectionOverviewView: View {
     /// Whether the Mac layout ends with Disconnect and Open chats; false in the sheet, whose
     /// Done goes back to the chats and whose bar has Disconnect.
     private let offersOpenChats: Bool
-    /// Whether this is the end of the first setup: it has no chats to go back to, and no radio, since it
-    /// needs a server.
+    /// Whether this is the end of the first setup: it has no chats to go back to, and a radio only when one
+    /// is saved beside the server (see `FirstRadioView` for a radio alone).
     private let isFirstSetup: Bool
 
     @ViewState private var servers: ServersModel
@@ -291,7 +291,9 @@ struct ConnectionOverviewView: View {
     }
 
     /// The setup of the radio, where the device can use one and the screen offers it.
-    private var radioSetup: RadioSetupModel? { isFirstSetup ? nil : model.radioSetup }
+    private var radioSetup: RadioSetupModel? {
+        isFirstSetup && !model.hasSavedRadio ? nil : model.radioSetup
+    }
 
     /// Whether a server is saved. Without one MagHop relies on its radio.
     private var hasServers: Bool { !model.settings.servers.isEmpty }

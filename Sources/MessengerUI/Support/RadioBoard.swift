@@ -78,6 +78,18 @@ enum RadioBoard: String, CaseIterable, Sendable {
     /// Remove radio?, with no server saved, and Connection after it.
     case removeOnlyRadio = "radio-remove-only-radio"
     case noRoutes = "radio-no-routes"
+    /// The first setup: Choose a connection with Prometheus One and with LoRa radio selected, the methods,
+    /// and the three ways it ends.
+    case firstChoice = "radio-first-choice"
+    case firstRadio = "radio-first-radio"
+    case firstMethod = "radio-first-method"
+    case firstConnected = "radio-first-connected"
+    case firstFailed = "radio-first-failed"
+    case firstListening = "radio-first-listen"
+    /// The same failure with a known cause: Bluetooth off, access denied, and an address without an answer.
+    case firstBluetoothOff = "radio-first-bt-off"
+    case firstNotAllowed = "radio-first-bt-denied"
+    case firstAddress = "radio-first-address"
 
     /// What Radio settings opens with.
     @MainActor static var edit: (@MainActor (RadioSettingsModel) -> Void)?
@@ -119,13 +131,18 @@ enum RadioBoard: String, CaseIterable, Sendable {
     private static let lastServer: [RadioBoard] = [.removeLast, .removeLastListening, .removeLastAway]
 
     /// Whether the board has no server saved.
-    var isWithoutServers: Bool { [.noServers, .emptyServers, .removeOnlyRadio, .noRoutes].contains(self) }
+    var isWithoutServers: Bool {
+        [.noServers, .emptyServers, .removeOnlyRadio, .noRoutes].contains(self) || isFirstSetup && !isWithoutRadio
+    }
+
+    /// Whether the board is a step of the first setup.
+    var isFirstSetup: Bool { rawValue.hasPrefix("radio-first-") }
 
     /// Whether the board starts without a radio.
     var isWithoutRadio: Bool {
         switch self {
         case .none, .choose, .searching, .nearby, .searchOff, .address, .wrongAddress, .noAnswer, .newSettings, .review,
-             .setup, .reviewWiFi, .connecting, .reviewProblem, .reviewListening, .reviewDenied: true
+             .setup, .reviewWiFi, .connecting, .reviewProblem, .reviewListening, .reviewDenied, .firstChoice, .firstRadio, .firstMethod: true
         default: false
         }
     }
@@ -194,8 +211,8 @@ enum RadioBoard: String, CaseIterable, Sendable {
     /// Why the radio of the board is away.
     var failure: RadioFailure? {
         switch self {
-        case .bluetoothOff: .transport(.bluetoothOff)
-        case .notAllowed: .transport(.notAllowed)
+        case .bluetoothOff, .firstBluetoothOff: .transport(.bluetoothOff)
+        case .notAllowed, .firstNotAllowed: .transport(.notAllowed)
         case .pairing: .transport(.pairingFailed)
         case .forgotten: .transport(.pairingRemoved)
         case .notARadio: .transport(.notARadio)
@@ -205,10 +222,10 @@ enum RadioBoard: String, CaseIterable, Sendable {
         case .unconfirmed: .session(.settingsNotConfirmed)
         case .hardware: .session(.hardware(0x01))
         case .unresponsive: .session(.silent)
-        case .unreachable, .noAnswer: .transport(.unreachable(nil))
+        case .unreachable, .noAnswer, .firstAddress: .transport(.unreachable(nil))
         case .reviewProblem: .transport(.pairingFailed)
         case .reviewDenied: .transport(.unreachable("-65570: PolicyDenied"))
-        case .awaySettings, .removeLastAway: .session(.silent)
+        case .awaySettings, .removeLastAway, .firstFailed: .session(.silent)
         default: nil
         }
     }
@@ -217,8 +234,8 @@ enum RadioBoard: String, CaseIterable, Sendable {
     @MainActor
     func radio() -> RadioModel {
         var settings = Self.settings
-        let isWiFi = [.unreachable, .wifi, .wifiSettings].contains(self)
-        if [.listening, .listeningAlone, .removeLastListening].contains(self) { settings.frequency = 868_650_000 }
+        let isWiFi = [.unreachable, .wifi, .wifiSettings, .firstAddress].contains(self)
+        if [.listening, .listeningAlone, .removeLastListening, .firstListening].contains(self) { settings.frequency = 868_650_000 }
         // Where 17 dBm has no warning, which would come before the note about the lower power.
         if self == .power { settings.frequency = 869_525_000 }
         Self.edit = switch self {
@@ -254,7 +271,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
         Self.confirmsOnlyRadio = self == .removeOnlyRadio
         let way: RadioConfiguration.Way = isWiFi ? .wifi(host: "192.168.1.50", port: 7633) : .bluetooth(id: UUID(), name: "RNode Alba")
         let chosen = isWithoutRadio ? nil : RadioConfiguration(way: way, settings: settings)
-        let radio = RadioModel.demo(chosen, delay: 1) { [self] number, asked in
+        let radio = RadioModel.demo(chosen, isConfirmed: self != .unreachable && !isFirstSetup, delay: 1) { [self] number, asked in
             if self == .connecting { return [] }
             if number == 0, let failure { return [.off(failure)] }
             if self == .refused, asked.spreadingFactor == 6 { return [.off(.session(.settingsRejected([.spreadingFactor])))] }

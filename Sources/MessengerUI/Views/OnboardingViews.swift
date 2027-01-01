@@ -30,6 +30,10 @@ struct OnboardingStart: Equatable {
 ///
 /// On iPhone and iPad the system asks by itself for local network access while it connects, if
 /// needed. On the Mac a step of its own explains it first for a local server.
+///
+/// Where a radio can be used the choice has LoRa radio too, whose steps are those of Add radio. That way
+/// ends on the connection with the radio (`FirstRadioView`), on every device. A server or a radio that was
+/// kept, as after Delete identity, skips the choice.
 struct OnboardingFlow: View {
     /// The steps after the first one.
     private enum Step: Hashable {
@@ -41,6 +45,27 @@ struct OnboardingFlow: View {
         case connection
         /// The details of a server, from the connection.
         case serverDetail(UUID)
+        /// A step of Add radio.
+        case radio(RadioSetupModel.Step)
+        /// The settings of the saved radio, from the connection.
+        case radioSettings
+
+        /// Whether the step belongs to the radio.
+        var isRadio: Bool {
+            switch self {
+            case .radio, .radioSettings: true
+            default: false
+            }
+        }
+
+        /// The route of a radio step; any other step is one that the radio's screens don’t leave.
+        var route: MainRoute {
+            switch self {
+            case .radio(let step): .radioSetup(step)
+            case .radioSettings: .radio
+            default: .connection
+            }
+        }
     }
 
     let model: MessengerModel
@@ -125,12 +150,23 @@ struct OnboardingFlow: View {
             // `--display-name` launch argument), opens at the server choice.
             let nameChosen = start?.startsAtServer == true || (start == nil && !model.settings.displayName.isEmpty)
             if nameChosen, setup.nameForm.displayNameError == nil {
-                initialPath = setup.hasSavedServer ? [.connection] : [.serverChoice]
+                initialPath = setup.hasSavedRoute ? [.connection] : [.serverChoice]
             } else {
                 initialPath = []
             }
         }
         _path = ViewState(initialValue: initialPath)
+        #if DEBUG
+        if let board = RadioBoard(screen: screen), board.isFirstSetup {
+            if board != .firstChoice { setup.choice = .radio }
+            let steps: [Step] = switch board {
+            case .firstChoice, .firstRadio: [.serverChoice]
+            case .firstMethod: [.serverChoice, .radio(.method)]
+            default: [.connection]
+            }
+            _path = ViewState(initialValue: steps)
+        }
+        #endif
     }
 
     /// The navigation stack of the steps.
@@ -149,10 +185,12 @@ struct OnboardingFlow: View {
                 switch step {
                 case .serverChoice:
                     ServerChoiceStep(setup: setup, back: goBack) {
-                        if setup.choice == .custom {
-                            path.append(.server)
-                        } else {
-                            connect()
+                        switch setup.choice {
+                        case .defaultServer: connect()
+                        case .custom: path.append(.server)
+                        case .radio:
+                            setup.beginRadio()
+                            path.append(.radio(.method))
                         }
                     }
                     .magHopNavigationTitle()
@@ -171,24 +209,38 @@ struct OnboardingFlow: View {
                     connection
                 case .serverDetail(let id):
                     ServerDetailView(servers: ServersModel(model: model), serverID: id, parent: "Connection")
+                case .radio(let step):
+                    if let radio = model.radioSetup { RadioSetupView(setup: radio, step: step, connectFirst: connectRadio) }
+                case .radioSettings:
+                    if let radio = model.radioSetup {
+                        RadioSettingsView(setup: radio, hasServers: !model.settings.servers.isEmpty, isFirstSetup: true)
+                    }
                 }
             }
         }
         .onChange(of: model.connectionPhase == .connected && path.last == .connection, initial: true) { _, isConnected in
+            #if DEBUG
+            // The boards take the servers of the demo away only after they connected.
+            if RadioBoard(screen: screen) != nil { return }
+            #endif
             // Not while a server is being changed: the setup ends on its last step.
             if isConnected, Self.opensChatsWhenConnected {
                 finish(nil)
             }
         }
+        .onChange(of: model.radioSetup?.finished) {
+            // Another radio took the place of one that was on already.
+            path = Self.path(afterConnecting: path.filter { !$0.isRadio })
+        }
         .environment(\.setupPanel, showsPanel)
         .environment(\.activePeerNavigation, ActivePeerNavigation(openChat: { finish($0) }))
-        .environment(\.pushRoute, PushRoute(push: open))
+        .environment(\.pushRoute, PushRoute(leavingIn: routes, push: open))
         .task {
             guard !hasStarted else { return }
             hasStarted = true
             if path == [.connection] {
-                // The identity was replaced and its servers were kept: only the name was missing.
-                _ = await setup.connectToSavedServers()
+                // The identity was replaced and its servers or its radio were kept: only the name was missing.
+                _ = await setup.connectToSavedRoutes()
             }
             #if DEBUG
             if screen == "setup-connect" {
@@ -206,7 +258,9 @@ struct OnboardingFlow: View {
     /// chats out of the setup.
     @ViewBuilder
     private var connection: some View {
-        if showsPanel, ConnectionIssuePanel.isShown(
+        if let result = model.firstRadioResult, let radio = model.radioSetup {
+            FirstRadioView(setup: radio, result: result) { act($0, radio: radio) }
+        } else if showsPanel, ConnectionIssuePanel.isShown(
             issue: model.connectionIssue, phase: model.connectionPhase, wasShown: hasShownIssue
         ) {
             ConnectionIssuePanel(
@@ -246,6 +300,30 @@ struct OnboardingFlow: View {
         path.append(.serverChoice)
     }
 
+    /// Runs an action of the connection by radio.
+    private func act(_ action: FirstRadioResult.Action, radio: RadioSetupModel) {
+        switch action {
+        case .openChats: finish(nil)
+        case .chooseServer: chooseServer()
+        case .editSettings, .recover(.reviewSettings): open(.radio)
+        case .editAddress:
+            setup.beginRadioAddress()
+            open(.radioSetup(.wifi))
+        case .recover(.addRadio), .recover(.chooseRadio):
+            setup.beginRadio()
+            open(.radioSetup(.method))
+            if action == .recover(.chooseRadio), radio.hasBluetooth { open(.radioSetup(.bluetooth)) }
+        case .recover(.openSettings): SystemSettingsLink.bluetooth.open()
+        case .recover(.openLocalNetwork): SystemSettingsLink.localNetwork.open()
+        case .recover(.tryAgain), .recover(.reconnect): radio.radio.reconnect()
+        }
+    }
+
+    /// The steps as the screens of the radio see them, which only ever leave some of the last ones.
+    private var routes: Binding<[MainRoute]> {
+        Binding(get: { path.map(\.route) }, set: { path = Array(path.prefix($0.count)) })
+    }
+
     /// Whether the setup ends in Chats as soon as the server is connected: on iPad and Mac, where the
     /// design shows the empty Chats window. On iPhone the connection stays on screen.
     private static var opensChatsWhenConnected: Bool {
@@ -265,14 +343,20 @@ struct OnboardingFlow: View {
         #endif
     }
 
-    /// Opens a screen from Connection: a server's details as a step, any other one after the
-    /// setup, over Connection in the app's own stack.
+    /// Opens a screen from Connection: a server's details and those of the radio as a step, any other
+    /// one after the setup, over Connection in the app's own stack.
     private func open(_ route: MainRoute) {
-        if case .serverDetail(let id) = route {
-            if path.last != .serverDetail(id) { path.append(.serverDetail(id)) }
-        } else {
+        let step: Step
+        switch route {
+        case .serverDetail(let id): step = .serverDetail(id)
+        case .radioSetup(let radioStep): step = .radio(radioStep)
+        case .radio: step = .radioSettings
+        default:
             openRoute?(route)
+            return
         }
+        // A second tap during the push does not open it twice.
+        if path.last != step { path.append(step) }
     }
 
     /// Leaves the current step, keeping what was typed and selected.
@@ -282,14 +366,14 @@ struct OnboardingFlow: View {
         }
     }
 
-    /// Continue on the name step: the server choice, or the connection when servers were kept.
+    /// Continue on the name step: the choice, or the connection when a server or a radio was kept.
     private func continueFromName() {
-        guard setup.hasSavedServer else {
+        guard setup.hasSavedRoute else {
             path.append(.serverChoice)
             return
         }
         Task {
-            if await setup.connectToSavedServers() {
+            if await setup.connectToSavedRoutes() {
                 path = [.connection]
             }
         }
@@ -312,6 +396,17 @@ struct OnboardingFlow: View {
         Task {
             // A second press during the transition does not open the connection twice.
             guard path.last != .connection, await setup.connect(), path.last != .connection else { return }
+            path = Self.path(afterConnecting: path)
+        }
+    }
+
+    /// Connect on the review of the radio: saves it with the name, and no server, and shows it. A radio
+    /// that was on before stays until the new one is, so the review waits for it then.
+    private func connectRadio() {
+        guard let radio = model.radioSetup else { return }
+        guard !radio.radio.isConfirmed else { return radio.connect() }
+        Task {
+            guard path.last != .connection, await setup.connectRadio(), path.last != .connection else { return }
             path = Self.path(afterConnecting: path)
         }
     }

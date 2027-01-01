@@ -87,7 +87,7 @@ public final class RadioSetupModel {
             case .availability(.on), .availability(.unknown): searchProblem = nil
             case .availability(.off):
                 nearby = []
-                searchProblem = RadioProblem(.transport(.bluetoothOff), isSearch: true)
+                searchProblem = RadioProblem(.transport(.bluetoothOff), isFirst: true)
             case .availability(.notAllowed):
                 nearby = []
                 searchProblem = RadioProblem(.transport(.notAllowed))
@@ -149,9 +149,22 @@ public final class RadioSetupModel {
         return RadioConfiguration(way: way, settings: settings)
     }
 
+    /// Whether everything is there that the radio will be asked for.
+    public var canConnect: Bool { configuration != nil && form.settings != nil }
+
+    /// Connects the first radio of the device. There is none to go back to, so it is saved at once, and a
+    /// failure that may pass is tried again also after the setup.
+    ///
+    /// - Returns: Whether it was saved.
+    public func connectFirst() -> Bool {
+        guard let configuration, canConnect else { return false }
+        radio.use(configuration)
+        return true
+    }
+
     /// Connects the radio. The one before is saved until this one is on.
     public func connect() {
-        guard let configuration, form.settings != nil, !isConnecting else { return }
+        guard let configuration, canConnect, !isConnecting else { return }
         isAsked = true
         radio.replace(with: configuration)
     }

@@ -11,6 +11,8 @@ import SwiftUI
 struct RadioSetupView: View {
     let setup: RadioSetupModel
     let step: RadioSetupModel.Step
+    /// What Connect does in the first setup; nil connects the radio here and goes back once it is on.
+    var connectFirst: (() -> Void)?
 
     /// The step.
     var body: some View {
@@ -20,7 +22,7 @@ struct RadioSetupView: View {
             case .bluetooth: RadioNearbyStep(setup: setup)
             case .wifi: RadioAddressStep(setup: setup)
             case .settings: RadioSettingsStep(setup: setup)
-            case .review: RadioReviewStep(setup: setup)
+            case .review: RadioReviewStep(setup: setup, connect: connectFirst ?? setup.connect)
             }
         }
         .magHopNavigationTitle()
@@ -29,8 +31,91 @@ struct RadioSetupView: View {
     }
 }
 
+/// The page of a radio step: a screen of Connection, or in a wide window of the first setup its centered
+/// panel, with Back beside the action, or at the top of a page without one (`first-method` in
+/// design/radio).
+struct RadioStepScreen<Content: View>: View {
+    let title: String
+    var message: String?
+    /// The action that goes on, under the content.
+    var primary: ScreenAction?
+    @ViewBuilder let content: () -> Content
+
+    @Environment(\.setupPanel) private var panel
+    @Environment(\.magHopSettingsPane) private var settingsPane
+    @Environment(\.dismiss) private var dismiss
+
+    /// The page in the layout of the window.
+    var body: some View {
+        if panel {
+            panelBody
+        } else {
+            SettingsContactScreen(title: title, message: message) {
+                VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
+                    content()
+                    if let primary {
+                        let buttons = ScreenActions(primary: primary)
+                        if settingsPane {
+                            HStack { Spacer(minLength: 0); buttons }
+                        } else {
+                            buttons
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The centered panel.
+    private var panelBody: some View {
+        SetupPanelPage {
+            if primary == nil { backLink }
+            SetupPanelHeader(title: title, message: message, systemImage: "antenna.radiowaves.left.and.right")
+            VStack(alignment: .leading, spacing: MagHopStyle.groupGap, content: content)
+                .multilineTextAlignment(.leading)
+                #if os(macOS)
+                // The compact rows of the Mac panes.
+                .environment(\.magHopSettingsPane, true)
+                #endif
+            if let primary {
+                HStack(spacing: 10) {
+                    SetupPanelButton(title: "Back", isPrimary: false) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    SetupPanelButton(title: primary.title, isPrimary: true, action: primary.action)
+                        .keyboardShortcut(primary.isDefault ? .defaultAction : nil)
+                        .disabled(!primary.isEnabled)
+                }
+                .padding(.top, 20)
+            }
+        }
+        .navigationBarHiddenOnIOS()
+        #if os(macOS)
+        // The panel has its own Back.
+        .navigationBarBackButtonHidden(true)
+        #endif
+    }
+
+    /// Back in the corner of the panel.
+    private var backLink: some View {
+        Button { dismiss() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.left").accessibilityHidden(true)
+                Text("Back")
+            }
+            .font(SetupPanelMetrics.buttonFont)
+            .foregroundStyle(MagHopThemedStyle.accent)
+            .frame(minHeight: SetupPanelMetrics.buttonHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.cancelAction)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, -14)
+    }
+}
+
 /// A sentence under a group of the setup.
-private struct RadioSetupNote: View {
+struct RadioSetupNote: View {
     let text: String
     @Environment(\.magHopSettingsPane) private var settingsPane
 
@@ -51,7 +136,7 @@ private struct RadioMethodStep: View {
 
     /// The methods.
     var body: some View {
-        SettingsContactScreen(title: "Add radio", message: "How does this device connect to your RNode?") {
+        RadioStepScreen(title: "Add radio", message: "How does this device connect to your RNode?") {
             VStack(alignment: .leading, spacing: 12) {
                 RowGroup {
                     if setup.hasBluetooth {
@@ -84,7 +169,7 @@ private struct RadioNearbyStep: View {
 
     /// The radios, or why there are none.
     var body: some View {
-        SettingsContactScreen(title: "Bluetooth LE", message: setup.nearby.isEmpty ? nil : "Select a nearby RNode.") {
+        RadioStepScreen(title: "Bluetooth LE", message: setup.nearby.isEmpty ? nil : "Select a nearby RNode.") {
             VStack(alignment: .leading, spacing: 12) {
                 RowGroup {
                     if let problem = setup.searchProblem, problem.action == nil {
@@ -172,8 +257,11 @@ private struct RadioAddressStep: View {
 
     /// The form.
     var body: some View {
-        SettingsContactScreen(
-            title: "Connect over Wi-Fi", message: "Enter the local name or address of your RNode or Wi-Fi bridge."
+        RadioStepScreen(
+            title: "Connect over Wi-Fi", message: "Enter the local name or address of your RNode or Wi-Fi bridge.",
+            primary: ScreenAction(
+                title: setup.addressProblem == nil ? "Continue" : "Try again", isDefault: true, action: proceed
+            )
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 RowGroup {
@@ -192,7 +280,6 @@ private struct RadioAddressStep: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
                 }
-                actions.padding(.top, 8)
             }
         }
         .onSubmit(proceed)
@@ -201,18 +288,6 @@ private struct RadioAddressStep: View {
     /// What is wrong with the fields, or why the address did not answer.
     private var issue: String? {
         setup.hostError ?? setup.portError ?? setup.addressProblem
-    }
-
-    /// Continue, or Try again for an address that did not answer.
-    @ViewBuilder private var actions: some View {
-        let buttons = ScreenActions(primary: ScreenAction(
-            title: setup.addressProblem == nil ? "Continue" : "Try again", isDefault: true, action: proceed
-        ))
-        if settingsPane {
-            HStack { Spacer(minLength: 0); buttons }
-        } else {
-            buttons
-        }
     }
 
     /// Checks the fields and goes on; an address that is tried again is connected at once.
@@ -272,26 +347,18 @@ private struct RadioTargetRow: View {
 private struct RadioSettingsStep: View {
     let setup: RadioSetupModel
     @Environment(\.pushRoute) private var pushRoute
-    @Environment(\.magHopSettingsPane) private var settingsPane
 
     /// The radio, its settings, and the way to the review.
     var body: some View {
-        SettingsContactScreen(title: "Radio settings") {
-            VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                if let way = setup.way { RowGroup { RadioTargetRow(way: way) } }
-                RadioFields(form: setup.form)
-                let buttons = ScreenActions(primary: ScreenAction(
-                    title: "Continue", isEnabled: setup.form.settings != nil, isDefault: true
-                ) {
-                    setup.reviewAgain()
-                    pushRoute?(.radioSetup(.review))
-                })
-                if settingsPane {
-                    HStack { Spacer(minLength: 0); buttons }
-                } else {
-                    buttons
-                }
+        RadioStepScreen(
+            title: "Radio settings",
+            primary: ScreenAction(title: "Continue", isEnabled: setup.form.settings != nil, isDefault: true) {
+                setup.reviewAgain()
+                pushRoute?(.radioSetup(.review))
             }
+        ) {
+            if let way = setup.way { RowGroup { RadioTargetRow(way: way) } }
+            RadioFields(form: setup.form)
         }
     }
 }
@@ -300,6 +367,7 @@ private struct RadioSettingsStep: View {
 /// stands under the radio with the one thing to do.
 private struct RadioReviewStep: View {
     let setup: RadioSetupModel
+    let connect: () -> Void
     @Environment(\.pushRoute) private var pushRoute
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -307,13 +375,10 @@ private struct RadioReviewStep: View {
 
     /// The list and the actions.
     var body: some View {
-        SettingsContactScreen(title: "Review your radio") {
+        RadioStepScreen(title: "Review your radio", primary: setup.configuration == nil ? nil : action) {
             if let configuration = setup.configuration {
-                VStack(alignment: .leading, spacing: MagHopStyle.groupGap) {
-                    target(configuration.way)
-                    list(configuration.settings)
-                    actions
-                }
+                target(configuration.way)
+                list(configuration.settings)
             }
         }
         .onChange(of: setup.radio.state) { setup.follow() }
@@ -378,17 +443,9 @@ private struct RadioReviewStep: View {
 
     /// Connect, or the same attempt again after a failure that allows it. Without a button while the user
     /// has something else to do first: Back leads to the settings.
-    @ViewBuilder private var actions: some View {
-        if offersConnection {
-            let buttons = ScreenActions(primary: ScreenAction(
-                title: connectTitle, isEnabled: !setup.isConnecting, isDefault: true, action: setup.connect
-            ))
-            if settingsPane {
-                HStack { Spacer(minLength: 0); buttons }
-            } else {
-                buttons
-            }
-        }
+    private var action: ScreenAction? {
+        guard offersConnection else { return nil }
+        return ScreenAction(title: connectTitle, isEnabled: !setup.isConnecting, isDefault: true, action: connect)
     }
 
     /// Whether another attempt can help now: not before the user did what the reason asks for. The return
@@ -409,7 +466,7 @@ private struct RadioReviewStep: View {
         switch problem.action {
         case .openSettings: SystemSettingsLink.bluetooth.open()
         case .openLocalNetwork: SystemSettingsLink.localNetwork.open()
-        case .tryAgain, .reconnect: setup.connect()
+        case .tryAgain, .reconnect: connect()
         case .addRadio, .chooseRadio:
             pushRoute?.leave { [.radioSetup(.review), .radioSetup(.settings), .radioSetup(.wifi)].contains($0) }
         case .reviewSettings: dismiss()

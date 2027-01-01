@@ -905,8 +905,13 @@ public final class MessengerModel {
         saveNow()
 
         guard usesServers else {
+            // The name was all that was missing for a radio alone.
+            if !isEngineRunning {
+                await startEngineIfReady()
+                return true
+            }
             // Our radio alone tells the new name too.
-            if isEngineRunning, updated.displayName != previous.displayName, let engine = engine as? any DisplayNameUpdating {
+            if updated.displayName != previous.displayName, let engine = engine as? any DisplayNameUpdating {
                 await engine.setDisplayName(updated.displayName)
                 await engine.announce()
             }
@@ -928,6 +933,16 @@ public final class MessengerModel {
             }
         }
         return true
+    }
+
+    /// Saves that there is no server, for a first setup that ends with a radio. Nothing else changes, and
+    /// a server with an address stays.
+    func leaveFirstServerOut() {
+        guard !settings.servers.isEmpty, SettingsForm(settings: settings).hostError != nil else { return }
+        settings.servers = .none
+        settings.connectionEnabled = true
+        store.updateSettings(settings)
+        saveNow()
     }
 
     /// Saves a new server list and brings the running engine in line without a restart: new

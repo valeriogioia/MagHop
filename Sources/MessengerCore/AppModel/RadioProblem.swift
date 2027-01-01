@@ -49,12 +49,13 @@ public struct RadioProblem: Equatable, Sendable {
     /// - Parameters:
     ///   - isNewAddress: Whether the radio is reached over Wi-Fi and never was before, so its address may
     ///     be wrong.
-    ///   - isSearch: Whether Bluetooth is needed to find a radio, and not to connect a known one again.
+    ///   - isFirst: Whether no radio was on yet: while one is searched, and after the first attempt. There
+    ///     is nothing to connect again then.
     ///   - systemSettings: What the settings of the system are called on this device.
-    init(_ failure: RadioFailure, isNewAddress: Bool = false, isSearch: Bool = false, systemSettings: String = RadioProblem.systemSettings) {
+    init(_ failure: RadioFailure, isNewAddress: Bool = false, isFirst: Bool = false, systemSettings: String = RadioProblem.systemSettings) {
         var progress = "Connecting…"
         switch failure {
-        case .transport(.bluetoothOff) where isSearch:
+        case .transport(.bluetoothOff) where isFirst:
             (text, action) = ("Bluetooth is off. Turn it on to find nearby radios.", nil)
         case .transport(.bluetoothOff):
             (text, action) = ("Bluetooth is off. Turn it on to reconnect.", nil)
@@ -72,11 +73,16 @@ public struct RadioProblem: Equatable, Sendable {
             (text, action) = ("Allow MagHop to use the local network to connect to this radio.", .openLocalNetwork)
         case .transport(.unreachable) where isNewAddress:
             (text, action) = ("Can’t reach the radio. Check its address and port.", .tryAgain)
+        case .transport(.unreachable) where isFirst, .transport(.lost) where isFirst, .transport(.overflow) where isFirst,
+             .session(.silent) where isFirst, .session(.restarted) where isFirst, .session(.radioOff) where isFirst:
+            (text, action) = ("Couldn’t connect to the radio. Check that it’s on and within range.", .tryAgain)
         case .transport(.unreachable), .transport(.lost), .transport(.overflow),
              .session(.silent), .session(.restarted), .session(.radioOff):
             (text, action) = ("The radio stopped responding. Check that it’s on and within range.", .reconnect)
         case .session(.notDetected):
             (text, action) = ("MagHop couldn’t detect an RNode.", .tryAgain)
+        case .session(.firmwareTooOld) where isFirst:
+            (text, action) = ("MagHop needs newer radio firmware. Update the radio and try again.", .tryAgain)
         case .session(.firmwareTooOld):
             (text, action) = ("MagHop needs newer radio firmware. Update the radio, then reconnect.", .reconnect)
         case .session(.settingsRejected), .session(.invalidSettings):
@@ -84,6 +90,8 @@ public struct RadioProblem: Equatable, Sendable {
         case .session(.settingsNotConfirmed), .session(.settingsChanged):
             (text, action) = ("The radio didn’t confirm the settings.", .tryAgain)
             progress = "Checking…"
+        case .session(.hardware) where isFirst:
+            (text, action) = ("The radio reported a hardware error. Restart it and try again.", .tryAgain)
         case .session(.hardware):
             (text, action) = ("The radio reported a hardware error. Restart it before reconnecting.", .reconnect)
         }
@@ -94,7 +102,7 @@ public struct RadioProblem: Equatable, Sendable {
 extension RadioModel {
     /// Why the radio is away, with what the user can do; nil while nothing is wrong.
     public var problem: RadioProblem? {
-        failure.map { RadioProblem($0, isNewAddress: isNewAddress) }
+        failure.map { RadioProblem($0, isNewAddress: isNewAddress, isFirst: !isConfirmed) }
     }
 
     /// Why the radio did not take new settings over, while it goes on with the earlier ones.
@@ -107,11 +115,11 @@ extension RadioModel {
         guard let candidate, let failure = candidate.failure else { return nil }
         switch candidate.configuration.way {
         case .wifi:
-            return RadioProblem(failure, isNewAddress: true)
+            return RadioProblem(failure, isNewAddress: true, isFirst: true)
         case .bluetooth(let id, _):
             // The radio in use may only have been asked for other settings.
             if case .bluetooth(id, _)? = configuration?.way, isConfirmed { return RadioProblem(failure) }
-            return RadioProblem(failure, isSearch: true)
+            return RadioProblem(failure, isFirst: true)
         }
     }
 

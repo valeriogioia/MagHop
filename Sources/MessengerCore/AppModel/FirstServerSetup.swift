@@ -24,16 +24,28 @@ public enum DefaultServer {
     }
 }
 
-/// The two options of **Choose a server**.
+/// The options of **Choose a server**, or **Choose a connection** where a radio can be used.
 public enum FirstServerChoice: String, CaseIterable, Sendable {
     /// The default server (`DefaultServer`), selected at first.
     case defaultServer
     /// A server the user types in the form of the next step.
     case custom
+    /// A LoRa radio, added in the next steps. It saves and contacts no server.
+    case radio
 
-    /// The title of the primary action: Connect saves and connects, Continue opens the form.
+    /// The options without a radio.
+    public static let servers: [FirstServerChoice] = [.defaultServer, .custom]
+
+    /// The title of the primary action: Connect saves and connects, Continue opens the next step.
     public var actionTitle: String {
-        self == .custom ? "Continue" : "Connect"
+        self == .defaultServer ? "Connect" : "Continue"
+    }
+
+    /// The option above or below this one in `choices`, for the arrow keys; itself at the ends.
+    public func neighbor(in choices: [FirstServerChoice], isBelow: Bool) -> FirstServerChoice {
+        guard let place = choices.firstIndex(of: self) else { return self }
+        let next = place + (isBelow ? 1 : -1)
+        return choices.indices.contains(next) ? choices[next] : self
     }
 }
 
@@ -41,7 +53,8 @@ public enum FirstServerChoice: String, CaseIterable, Sendable {
 /// custom server's draft.
 ///
 /// Nothing is saved while the user types, selects or goes back, so every value survives Back and a
-/// failed connection. Only `connect()` saves the chosen server and starts the connection.
+/// failed connection. Only `connect()` saves the chosen server and starts the connection, or
+/// `connectRadio()` the radio (design/radio/README.md, First setup with a radio).
 @MainActor
 @Observable
 public final class FirstServerSetup {
@@ -51,6 +64,8 @@ public final class FirstServerSetup {
     /// deleted, which keeps the servers. The setup then leaves the list alone and asks only for
     /// the name.
     public let hasSavedServer: Bool
+    /// Whether a server or a radio was already saved then, whatever its state: the setup asks for no other.
+    public let hasSavedRoute: Bool
     /// The form of the name step; its server fields are not used.
     public var nameForm: SettingsForm
     /// The selected option.
@@ -59,6 +74,8 @@ public final class FirstServerSetup {
     public var draft = ServerDraft()
     /// Whether a Connect is being saved; a second one is ignored meanwhile.
     public private(set) var isSaving = false
+    /// Whether the steps of the radio were opened: what was typed there stays from then on.
+    @ObservationIgnored private var hasBegunRadio = false
 
     /// Creates the setup for the app model.
     ///
@@ -66,10 +83,30 @@ public final class FirstServerSetup {
     public init(model: MessengerModel, name: String = "") {
         self.model = model
         hasSavedServer = SettingsForm(settings: model.settings).hostError == nil
+        hasSavedRoute = hasSavedServer || model.hasSavedRadio
         nameForm = SettingsForm(settings: model.settings)
         if nameForm.trimmedDisplayName.isEmpty {
             nameForm.displayName = name
         }
+    }
+
+    /// The options to choose from: a radio only where the device and the build can use one.
+    public var choices: [FirstServerChoice] {
+        model.radioSetup == nil ? FirstServerChoice.servers : FirstServerChoice.allCases
+    }
+
+    /// Opens the steps of the radio. What was typed in them before stays.
+    public func beginRadio() {
+        guard !hasBegunRadio, let radio = model.radioSetup else { return }
+        hasBegunRadio = true
+        radio.begin()
+    }
+
+    /// Opens the address of the radio to correct it: as typed, or that of the saved radio.
+    public func beginRadioAddress() {
+        if hasBegunRadio { return }
+        hasBegunRadio = true
+        model.radioSetup?.beginWithAddress()
     }
 
     /// Fills the custom form with the saved server, for Edit server after it failed. What was typed
@@ -89,7 +126,7 @@ public final class FirstServerSetup {
     /// - Returns: Whether the server was saved; false when a field is not valid.
     public func connect() async -> Bool {
         let server = choice == .custom ? draft : DefaultServer.draft
-        guard server.isValid else { return false }
+        guard choice != .radio, server.isValid else { return false }
         var form = SettingsForm(settings: model.settings)
         form.host = server.trimmedHost
         form.port = server.port
@@ -97,12 +134,32 @@ public final class FirstServerSetup {
         return await save(form)
     }
 
-    /// Saves the name and connects to the servers that were already saved, unchanged.
+    /// Saves the name and the radio of the steps, and starts connecting it. No server is added: where
+    /// none was saved there is none from now on.
+    ///
+    /// - Returns: Whether the radio was saved; false while its settings are not complete.
+    public func connectRadio() async -> Bool {
+        guard let radio = model.radioSetup, radio.canConnect, await saveWithoutServer() else { return false }
+        return radio.connectFirst()
+    }
+
+    /// Saves the name and connects what was already saved, unchanged: the servers, or the radio alone.
     ///
     /// - Returns: Whether the name was saved.
-    public func connectToSavedServers() async -> Bool {
-        guard hasSavedServer else { return false }
+    public func connectToSavedRoutes() async -> Bool {
+        guard hasSavedServer else { return hasSavedRoute ? await saveWithoutServer() : false }
         return await save(SettingsForm(settings: model.settings))
+    }
+
+    /// Saves the name for a radio. A server that an earlier Connect saved stays.
+    private func saveWithoutServer() async -> Bool {
+        guard !isSaving else { return false }
+        isSaving = true
+        defer { isSaving = false }
+        model.leaveFirstServerOut()
+        var form = SettingsForm(settings: model.settings)
+        form.displayName = nameForm.displayName
+        return await model.apply(form)
     }
 
     /// Saves a form with the chosen name, then makes sure the app is connecting.

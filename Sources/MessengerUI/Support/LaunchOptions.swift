@@ -150,6 +150,13 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
     public var demoConversation = false
     /// Screen to open at launch.
     public var screen: String?
+    /// Whether that screen is a step of the first setup.
+    var opensSetup: Bool {
+        #if DEBUG
+        if RadioBoard(screen: screen)?.isFirstSetup == true { return true }
+        #endif
+        return screen?.hasPrefix("setup") == true
+    }
     #if DEBUG
     /// Connection story of the mock's demo network (debug builds only).
     public var mockScenario: DemoScenario = .normal
