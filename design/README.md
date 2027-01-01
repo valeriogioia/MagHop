@@ -1016,7 +1016,7 @@ Start in [First unread message](MagHop-iOS.html?screen=mvp-urFirst#library) or [
 
 ### Chats header
 
-Place **Chats** on the leading edge and the Settings gear and **+** on the trailing edge. The plus uses dark ink on lime in Pop and white on blue in Glass. The status button sits directly below the title and reads **Connecting**, **Connected**, **Reconnecting** or **Disconnected**. While connected, use that same line for [inbox activity](#chats-sync-on-iphone-and-ipad). Tap for Connection, where the peer count and last received announce are available. Search comes next in a populated inbox. Place [Contacts](#saved-contacts) on the trailing side of the **All** and **Unread** row. Chat rows show an avatar, name, safe preview, message time and any unread badge. [Interactive Chats](MagHop-iOS.html?screen=mvp-chats#library)
+Place **Chats** on the leading edge and the Settings gear and **+** on the trailing edge. The plus uses dark ink on lime in Pop and white on blue in Glass. The status button sits directly below the title. Use [**Connecting**](radio/index.html?screen=first-connecting) for the first radio attempt if no route works, even after a TCP failure. Reserve **Reconnecting** for recovery after a working link drops. Show **Connected** whenever a route can send and **Disconnected** if all attempts fail. Keep the specific transport and any error in [Connection](#server-status-and-management). While connected, use that same line for [inbox activity](#chats-sync-on-iphone-and-ipad). Tap for Connection, where the peer count and last received announce are available. Search comes next in a populated inbox. Place [Contacts](#saved-contacts) on the trailing side of the **All** and **Unread** row. Chat rows show an avatar, name, safe preview, message time and any unread badge. [Interactive Chats](MagHop-iOS.html?screen=mvp-chats#library)
 
 The 48 pt **+** opens an anchored iOS menu with **New chat** first and **Add contact** second. The first opens the conversation picker. The second offers QR scan, name lookup or LXMF address entry. Keep the plus available when the inbox is empty, disconnected or filtered. Use a classic gear with a 44 pt target. Label the controls **Open Settings** and **New chat or add contact** for VoiceOver. Keep menu rows at least 44 pt tall and let them grow with Dynamic Type. Dismissal or a return from either picker restores focus to the plus. [Interactive plus menu](MagHop-iOS.html?screen=mvp-chatMenu#library) · [Light](mockups/mvp-inbox-light.png) · [Dark](mockups/mvp-inbox-dark.png)
 
@@ -1151,6 +1151,8 @@ Drag the list down at its top in [Chats](MagHop-iOS.html?screen=mvp-chats#librar
 
 ### Server status and management
 
+The following table covers TCP alone. For a saved radio, use the [combined status rules](#tcp-servers-and-a-bluetooth-radio).
+
 | What the engine knows | Chats | Connection and server detail |
 | --- | --- | --- |
 | First connection attempt in flight | **Connecting**, amber | **Connecting** |
@@ -1200,10 +1202,21 @@ Review Duo in [Open](MagHop-iPhone-Duo.html?screen=radio-open), [Book](MagHop-iP
 | --- | --- |
 | [Both connected](MagHop-iOS.html?screen=mvp-rnBoth#library) | Show **RNode Alba** with **Bluetooth LE · SF9** and **Connected**. Tap the radio to open [Radio settings](radio/index.html?screen=setup). Show the [confirmed spreading factor](#lora-profiles). |
 | [No radio configured](MagHop-iOS.html?screen=mvp-rnAdd#library) | After choosing a server, keep the initial TCP summary. From Chats, tap **Connected** to see the saved server count and **Add radio**. Ask for Bluetooth access only after choosing [Bluetooth LE](radio/index.html?screen=search). Return to Connection with TCP sessions intact. |
-| [Radio disconnected](MagHop-iOS.html?screen=mvp-rnDown#library) | Keep **Connected** while a TCP server works. If the cause is unknown, **Reconnect** retries just the radio. Show **Connecting** during the attempt. If the cause becomes known, show the matching [recovery action](radio/README.md#radio-problems). Preserve TCP retry timers. |
+| [Radio disconnected](MagHop-iOS.html?screen=mvp-rnDown#library) | Keep **Connected** while a TCP server works. If the cause is unknown, **Reconnect** retries just the radio. Show **Reconnecting…** on its row during recovery. If the cause becomes known, show the matching [recovery action](radio/README.md#radio-problems). Preserve TCP retry timers. |
 | [Radio only](MagHop-iOS.html?screen=mvp-rnOnly#library) | Keep **Connected** while the RNode can send, even with zero peers. With only a receive-only radio, show **Listen only** and disable **Announce now**. Choose a saved server under **TCP servers** and select **Connect**, or use [Add server](radio/index.html?screen=empty-servers) when none are saved. Leave the radio connected. |
 
-**Status.** Count the RNode once the radio interface is ready. Pairing alone is insufficient. Use the existing [connection states](#server-status-and-management) when no route works. In this release **Offline delivery** requires a connected TCP server to reach a relay. Keep the relay choice when only the radio works. A working radio supports direct messaging but cannot guarantee that a particular contact is reachable.
+**Combined status.** Count the RNode only when it can send. Pairing alone is insufficient.
+
+| Routes | Chats | Connection |
+| --- | --- | --- |
+| [First radio attempt](radio/index.html?screen=first-connecting), no usable server | **Connecting** | **Connecting to radio…**. Keep the server error under **TCP servers**. Leave **Open chats** available. |
+| A working link dropped, recovery underway, no other route works | **Reconnecting** | Show **Reconnecting to radio…** when restoring a dropped radio link. |
+| [Both attempts failed](radio/index.html?screen=both-failed) | **Disconnected** | **Disconnected**. Show a separate gray note below each failed route. Place **Reconnect** with the radio failure. **Try again** and **Edit server** address the server. Keep **Open chats** available. |
+| [Either route works](radio/index.html?screen=first-both) | **Connected** | **Connected**. Show the other route’s status locally. Keep a server error in its detail and remove the overall warning. On Mac with one saved server offline, show **Radio only · 0 of 1 TCP server connected**. |
+
+When only a receive-only radio remains, keep **Listen only**. Never infer a failure from a manual disconnect. Announce status changes once and associate each explanation with its own route for VoiceOver.
+
+**Offline delivery.** In this release MagHop needs a connected TCP server to reach a relay. Keep the relay choice when only the radio works. A working radio supports direct messaging but cannot guarantee that a particular contact is reachable.
 
 **Native integration.** In [ConnectionOverviewView](../Sources/MessengerUI/Views/ConnectionView.swift), use this compact card for the combined view. Keep `connectedServerCount` specific to TCP. Extend the [active peer list](../Sources/MessengerCore/AppModel/MessengerModel.swift) to include announces heard over the radio, counted once per destination across all working interfaces. Keep per-server counts local to that server.
 

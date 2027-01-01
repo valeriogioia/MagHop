@@ -42,7 +42,7 @@ h1,h2,h3,h4,p{margin:0}a{color:var(--accent)}
 .splitter:active{background:var(--accent);opacity:.28}.mac-top{height:44px;display:flex;align-items:center;justify-content:space-between;padding:1px 12px 0 17px;color:var(--muted)}
 .mac-current{justify-content:space-between;margin:1px 17px 13px 19px}.mac-current h1{width:fit-content;font-size:33px;font-weight:var(--heavy);line-height:1.04;letter-spacing:-1.6px;position:relative;color:var(--title)}
 .rays{position:absolute;top:-7px;right:-17px;color:var(--ink)}[data-theme=glass] .rays{display:none}
-.byline{gap:6px;font-size:12px;font-weight:580;margin-top:4px;line-height:16px;white-space:nowrap}.byline i,.status-light{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}.byline.off i{background:var(--muted)}
+.byline{gap:6px;font-size:12px;font-weight:580;margin-top:4px;line-height:16px;white-space:nowrap}.byline i,.status-light{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}.byline.off i{background:var(--muted)}.byline.busy i{background:var(--warn)}
 .byline:hover{color:var(--accent)}.mac-plus{background:var(--badge);color:var(--badgeInk);border-radius:50%;width:36px;height:36px}.mac-plus:hover{background:var(--badge);filter:brightness(.95)}
 .mac-current{gap:4px}
 .mac-current>div,.mac-status-text{min-width:0}

@@ -2990,7 +2990,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>First setup without a connection</h4><p>Keep both recovery actions. Place Open chats last as a quiet button only at the end of first setup. It opens Chats with Disconnected. That status returns to the same issue with Back and the two recovery actions.</p><a href="#library" data-ds-screen="mvp-unreachable">Server unreachable →</a> <a href="#library" data-ds-screen="mvp-denied">Local access off →</a></div>
         <div><h4>First setup</h4><p>After Launch, explain what an identity does. Offer restore and import under I already have an identity. For a new identity, show the name and public status before creation. Once connected, offer an exchange of codes or a direct route to Chats.</p><a href="#library" data-ds-screen="mvp-obWelcome">Welcome →</a> · <a href="onboarding/README.md">Onboarding guide →</a></div>
         <div><h4>First connection</h4><p>Recommend Prometheus One. Keep Custom server and supported radio methods under Other ways to connect. Skip this choice if a radio or server is already saved on this device.</p><a href="#library" data-ds-screen="mvp-obConnect">Connect to MagHop →</a> · <a href="#library" data-ds-screen="mvp-obConnection">Connection options →</a></div>
-        <div><h4>First radio</h4><p>LoRa radio opens Bluetooth LE or Wi-Fi. Explain that offline delivery needs a server. Connect only after review. Show both routes on Connection when both are saved. Keep Open chats available even if the radio is unavailable or can only receive.</p><a data-radio-example="first-method" href="radio/index.html?screen=first-method">Choose a method →</a> · <a data-radio-example="first-failed" href="radio/index.html?screen=first-failed">Connection failed →</a> · <a data-radio-example="first-listen" href="radio/index.html?screen=first-listen">Listen only →</a></div>
+        <div><h4>First radio</h4><p>LoRa radio opens Bluetooth LE or Wi-Fi. Explain that offline delivery needs a server. Connect only after review. Show both routes on Connection when both are saved. Keep Open chats available even if the radio is unavailable or can only receive.</p><a data-radio-example="first-method" href="radio/index.html?screen=first-method">Choose a method →</a> · <a data-radio-example="first-connecting" href="radio/index.html?screen=first-connecting">Connecting to radio… →</a> · <a data-radio-example="both-failed" href="radio/index.html?screen=both-failed">Both attempts failed →</a> · <a data-radio-example="first-failed" href="radio/index.html?screen=first-failed">Connection failed →</a> · <a data-radio-example="first-listen" href="radio/index.html?screen=first-listen">Listen only →</a></div>
         <div><h4>Saved connections</h4><p>A saved radio allows removal of the final TCP server. Removing the only radio can leave MagHop disconnected. Preserve chats and contacts.</p><a data-radio-example="no-servers" href="radio/index.html?screen=no-servers">None saved →</a> · <a data-radio-example="remove-last" href="radio/index.html?screen=remove-last">Remove last server →</a> · <a data-radio-example="remove-only-radio" href="radio/index.html?screen=remove-only-radio">Remove only radio →</a> · <a data-radio-example="no-routes" href="radio/index.html?screen=no-routes">No connections →</a></div>
         <div><h4>Adding a radio</h4><p>From Connection, choose Bluetooth LE or Wi-Fi, set the modem values and review before connecting. A Wi-Fi bridge is a radio route.</p><a data-radio-example="choose" href="radio/index.html?screen=choose">Choose a method →</a> · <a data-radio-example="setup" href="radio/index.html?screen=setup">Radio settings →</a> · <a data-radio-example="remove" href="radio/index.html?screen=remove">Remove radio →</a></div>
         <div><h4>Radio frequency and power</h4><p>Disable Apply for an invalid number or unsupported frequency. A valid channel can still be receive-only if it touches an alarm band or extends beyond the band edge. Show “Listen only. MagHop won’t transmit on this frequency.” Keep Apply available and disable TX power. A power warning alone leaves both available.</p><a data-radio-example="invalid-frequency" href="radio/index.html?screen=invalid-frequency">Invalid number</a> · <a data-radio-example="unsupported-frequency" href="radio/index.html?screen=unsupported-frequency">Unsupported frequency</a> · <a data-radio-example="listen-only" href="radio/index.html?screen=listen-only">Listen only</a> · <a data-radio-example="band-edge" href="radio/index.html?screen=band-edge">Band edge</a> · <a data-radio-example="power-warning" href="radio/index.html?screen=power-warning">Power warning</a></div>
@@ -4023,10 +4023,10 @@ mvpBoards.push(
   ["rAuth","Couldn’t unlock","Authentication can fail for a mistyped password or damaged encrypted contents.","Recovery|Keep the selected file. Allow another password or file. Announce the inline error once per failed submit.","rPass,rPicker,rConfirm"]
  ]],
  ["mvp-header-states","Chats connection states",[
-  ["chFirst","First attempt","An initial connection in progress reads Connecting.","Mapping|Amber. Tap for connection details. An initial failure changes to Disconnected.","netFirst,chFailed"],
-  ["chFailed","First attempt failed","When the first attempt fails, show Disconnected while the app waits.","Mapping|Neutral gray. Tap for the actual reason, remaining recovery actions and next retry if scheduled.","unreachable,chFirst"],
-  ["chPaused","Dropped connection","A previously working route has dropped. Keep Reconnecting while the engine waits to retry.","Backoff|Amber. Tap for the affected server, reason and next attempt. Keep the inbox usable.","netWait"],
-  ["chMixed","Another route is healthy","One working route keeps the aggregate label Connected, even if another server is backing off.","Scope|Keep the per-server problem in Connection and Servers. Never repeat the peer count or timer in Chats.","netMixed,svList"]
+  ["chFirst","First attempt","A first TCP or radio attempt reads Connecting while no route works.","Mapping|Amber. Tap for connection details. Use Connecting to radio… in Connection during a first radio attempt. When all attempts fail, show Disconnected.","netFirst,chFailed"],
+  ["chFailed","First attempt failed","When the first attempt fails, show Disconnected while the app waits.","Mapping|Neutral gray. Tap for the reason and recovery actions. When both routes fail, place a gray note under each failed route.","unreachable,chFirst"],
+  ["chPaused","Dropped connection","A previously working route dropped. Use Reconnecting only during recovery while no other route works.","Backoff|Amber. Tap for the affected server, reason and next attempt. Keep the inbox usable.","netWait"],
+  ["chMixed","Another route is healthy","A working server or radio keeps Chats and Connection at Connected even if the other route fails.","Scope|Keep the per-server problem in Connection and Servers. Never repeat the peer count or timer in Chats.","netMixed,svList"]
  ]],
  ["mvp-server-status","Server backoff & details",[
   ["netFirst","Opening connection","Show the first attempt in progress.","Mapping|The first attempt is Connecting until the engine reports success or a failure.","chFirst,chFailed"],
@@ -7413,13 +7413,13 @@ function rnOverview(frame,snapshot){
  const saved=snapshot?defaults:rnSaved;
  const linked=frame==='rnBoth'||frame==='rnOnly',pending=!snapshot&&frame==='rnDown'&&rnPending;
  const ready=up>0||linked;
- const phase=ready?'Connected':waiting||pending?'Reconnecting':'Disconnected';
+ const phase=ready?'Connected':pending?'Reconnecting to radio…':waiting?'Reconnecting':'Disconnected';
  const tcpState=up?up+' connected':waiting?'Reconnecting':'Disconnected';
  const servers=routes.length?rnRow('globe','TCP servers',routes.length+' saved',mvStateLabel(up?'good':waiting?'warn':'neutral',tcpState),mvGo('svList')):
   rnRow('globe','TCP servers','None saved','',mvGo('svList'));
  const device=linked?rnRow('bt',saved.name,'Bluetooth LE · SF'+saved.sf,mvStateLabel('good','Connected'),mvAct('rnEdit')):
   frame==='rnAdd'?rnRow('bt','Add radio','RNode via Bluetooth LE','',mvAct('rnPair')):
-  rnRow('bt',saved.name,pending?'Bluetooth LE':'Bluetooth LE · Disconnected',pending?mvStateLabel('warn','Connecting'):'<span class="rn-retry">Reconnect</span>',mvAct('rnReconnect')+(pending?' disabled':''),false);
+  rnRow('bt',saved.name,pending?'Bluetooth LE':'Bluetooth LE · Disconnected',pending?mvStateLabel('warn','Reconnecting…'):'<span class="rn-retry">Reconnect</span>',mvAct('rnReconnect')+(pending?' disabled':''),false);
  const recent=phonePeers.activeAddresses(tcp);
  if(linked&&!recent.includes(phonePeers.addresses[0]))recent.unshift(phonePeers.addresses[0]);
  const peers=phonePeers.visible(recent,snapshot);
@@ -14193,7 +14193,7 @@ function radioPowerURL(){
 }
 /** Link each setup step to its recovery examples without changing the radio draft. */
 const radioExamples={
- 'first-choice':'First connection','first-radio':'Start with radio','first-method':'First radio method','first-connected':'Radio connected','first-both':'Server and radio saved','first-wifi-failed':'Wi-Fi radio connection failed','first-failed':'Radio connection failed','first-listen':'First radio · Listen only',
+ 'first-choice':'First connection','first-radio':'Start with radio','first-method':'First radio method','first-connected':'Radio connected','first-connecting':'Connecting to radio…','both-failed':'Both attempts failed','first-both':'Server and radio saved','first-wifi-failed':'Wi-Fi radio connection failed','first-failed':'Radio connection failed','first-listen':'First radio · Listen only',
  'no-servers':'Radio without TCP servers','empty-servers':'No servers saved','remove-last':'Remove last server?','remove-only-radio':'Remove only radio?','no-routes':'No saved connections',
  choose:'Choose a method',search:'Searching for radios…',scan:'Nearby radios','bt-first-off':'Bluetooth off during setup',
  wifi:'Wi-Fi details','wifi-denied':'Local access off',setup:'Radio settings',review:'Review your radio',remove:'Remove radio?',
@@ -14204,15 +14204,16 @@ const radioExamples={
  'listen-only':'Listen only','power-warning':'Power warning'
 };
 const radioRoutes={
- 'mvp-obConnection':setupRadioEnabled?['first-method','first-both','first-wifi-failed']:[],
- 'mvp-serverChoice':setupRadioEnabled?['first-choice','first-radio','first-method','first-connected','first-both','first-wifi-failed','first-failed','first-listen']:[],
- 'mvp-serverRadio':['first-method','first-connected','first-both','first-wifi-failed','first-failed','first-listen','no-servers'],
+ 'mvp-obConnection':setupRadioEnabled?['first-method','first-connecting','both-failed','first-both','first-wifi-failed']:[],
+ 'mvp-serverChoice':setupRadioEnabled?['first-choice','first-radio','first-method','first-connected','first-connecting','both-failed','first-both','first-wifi-failed','first-failed','first-listen']:[],
+ 'mvp-serverRadio':['first-method','first-connected','first-connecting','both-failed','first-both','first-wifi-failed','first-failed','first-listen','no-servers'],
  'mvp-svOK':['remove-last','empty-servers'],'mvp-svList':['empty-servers','remove-last','no-routes'],'mvp-svRemove':['remove-last','remove-only-radio','no-routes'],
  mode:['first-choice','choose'],radio:['first-radio','choose'],bt:['search','bt-first-off','bt-denied'],found:['scan','pairing','forgotten'],wifi:['wifi','wifi-denied','connected'],
  settings:['setup','invalid-frequency','unsupported-frequency','listen-only','band-edge','power-warning','rejected','unconfirmed'],
  modem:['setup','band-edge','power-warning'],review:['review','rejected','unconfirmed'],
  connecting:['not-rnode','firmware'],failed:['hardware','unresponsive'],
- 'mvp-rnBoth':['setup','connected','remove','remove-last'],'mvp-rnOnly':['no-servers','empty-servers','remove-only-radio','no-routes','setup','remove'],
+ 'mvp-chFirst':['first-connecting'],'mvp-chFailed':['both-failed'],'mvp-chMixed':['first-both'],
+ 'mvp-rnBoth':['first-connecting','both-failed','first-both','setup','connected','remove','remove-last'],'mvp-rnOnly':['no-servers','empty-servers','remove-only-radio','no-routes','setup','remove'],
  'mvp-rnAdd':['search','bt-first-off','scan','wifi','wifi-denied','setup','review'],
  'mvp-rnDown':['bt-off','bt-denied','pairing','forgotten','unresponsive','hardware','not-rnode','firmware','rejected','unconfirmed']
 };

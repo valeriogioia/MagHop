@@ -156,7 +156,7 @@ function list(){
 const syncExample=()=>syncSnapshot&&['checking','offline'].includes(s.screen);
 const canRefresh=()=>syncExample()||(s.connected&&network.relayEnabled());
 function connectionText(){
- if(!s.connected&&!syncExample())return 'Disconnected';
+ if(!s.connected&&!syncExample())return network.radioAttempt()||'Disconnected';
  if(sync===1)return 'Connected, checking for messages…';
  if(sync===2)return syncTimer?'Connected, receiving 4 of 7':'Connected, receiving 0 of 1';
  return 'Connected';
@@ -183,7 +183,7 @@ function sidebar(){
  const status=connectionText();
  return `<aside class="mh-side" aria-label="Chats"><div class="mh-top">${traffic(true)}${ib('toggle','sidebar','Hide sidebar · ⌃⌘S',17)}</div>
  <div class="mh-current"><h1>Chats${mark}</h1>${ib('screen:profile','settings','Settings · ⌘,',23)}${ib('plus','plus','New chat or add contact',27,'mh-icon mh-plus')}
- <button data-act="screen:connection" class="byline ${s.connected||syncExample()?'':'off'}" title="${status}" aria-label="${status}" aria-description="${syncDescription()}"><i aria-hidden="true"></i><span class="pad-status-text">${status}</span></button></div>
+ <button data-act="screen:connection" class="byline ${s.connected||syncExample()?'':network.radioAttempt()?'busy':'off'}" title="${status}" aria-label="${status}" aria-description="${syncDescription()}"><i aria-hidden="true"></i><span class="pad-status-text">${status}</span></button></div>
  ${searchField('find','Search chats',find)}
  <div class="mh-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${WideContacts.entry()}${network.relayEnabled()||syncExample()?`<button data-act="sync" class="sync" aria-label="Check for messages" title="Check for messages · ⌘R" ${canRefresh()?'':'disabled'}>${refreshIcon()}</button>`:''}</div>
  <div class="pad-list-area"><div class="mh-list">${list()}</div><div class="pad-sync-result" role="status" aria-atomic="true"></div></div>

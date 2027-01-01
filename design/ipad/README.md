@@ -287,6 +287,10 @@ A first radio alone ends on the short result below. With [both routes saved](../
 
 ### TCP servers and a Bluetooth radio
 
+[First radio attempt](../radio/index.html?device=ipad&screen=first-connecting) · [Both attempts failed](../radio/index.html?device=ipad&screen=both-failed) · [Radio working after TCP failure](../radio/index.html?device=ipad&screen=first-both)
+
+Follow the [combined status rules](../README.md#tcp-servers-and-a-bluetooth-radio). With no usable route, the first radio attempt reads **Connecting** in Chats and **Connecting to radio…** in Connection. Reserve **Reconnecting** for recovery after a link drops. If both attempts fail, show **Disconnected** with a separate gray note below each failed route. Keep **Connected** when either route works.
+
 For the first release, use [manual Radio settings](../radio/index.html?device=ipad&screen=setup) for **Bandwidth**, **Spreading factor** and **Coding rate**, then [Review your radio](../radio/index.html?device=ipad&screen=review). Named [LoRa presets](../README.md#lora-profiles) in earlier examples are for a future release. A radio may be the only saved route. If that radio can only receive, show [Listen only](../radio/README.md#frequency-and-power) instead of Connected.
 
 [Both connected](../MagHop-iPadOS.html?screen=connection-radio) · [Add radio](../MagHop-iPadOS.html?screen=radio-add) · [Reconnect](../MagHop-iPadOS.html?screen=radio-down) · [Radio only](../MagHop-iPadOS.html?screen=radio-only)
@@ -294,7 +298,7 @@ For the first release, use [manual Radio settings](../radio/index.html?device=ip
 Open **Connection** from the status under Chats or from Settings. With saved servers, keep the status, **Last announce** and **Announce now** above one card. With none saved, use a leading title and keep **Open chats** at the bottom. Open **TCP servers** for the saved list. Open **RNode Alba** to edit the radio settings or disconnect the radio. Display the active spreading factor, for example **Bluetooth LE · SF9**. Keep **Offline delivery**, peer search and the activity log in the same sheet.
 
 - After first server setup show **Add radio**. Request Bluetooth access only after the user chooses Bluetooth LE. Cancel discards the draft. Connect and Apply leave the TCP list, sessions and retry deadlines intact.
-- For an unknown disconnection, choose **Reconnect** to retry only that radio. Show **Connecting** until the interface is ready. When the cause is known, show the [radio explanation and action](../radio/README.md#radio-problems). With radio alone, select **TCP servers**, choose a saved server and tap **Connect**. The bulk actions in **TCP servers** affect only those servers.
+- For an unknown disconnection, choose **Reconnect** to retry only that radio. Show **Reconnecting…** on the radio row until the interface is ready. When the cause is known, show the [radio explanation and action](../radio/README.md#radio-problems). With radio alone, select **TCP servers**, choose a saved server and tap **Connect**. The bulk actions in **TCP servers** affect only those servers.
 - Keep Chats **Connected** whenever any route can send, even with no peers. In the example, Nina Vale was heard on both routes. She appears once among four destinations and remains searchable when only the radio works. Keep individual server counts and preserve the relay choice. Offline delivery requires a connected server.
 - In compact windows, let the sheet scroll and keep the route actions at least 44 pt high. Preserve the radio draft and selected server on resize. Escape returns one step. Restore focus to the originating row. VoiceOver reads the name, transport, status and action together and announces each change once.
 

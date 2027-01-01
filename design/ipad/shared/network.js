@@ -62,6 +62,7 @@
     input('serverName','Name (optional)',N.serverName,'For example, Home','dir="auto"')+
     '</div>'+feedback+'<p class="net-muted net-local"'+(privateIP(N.host.trim())?'':' hidden')+'>For this local server, join the same network.</p>';
   const ready=()=>M.state.connected!==false;
+  const radioAttempt=(detail=false)=>ready()?'':ConnectionRadio.attempt(N.radio,detail);
   const params=new URLSearchParams(location.search);
   const supportsRadio=params.get('radio')!=='0';
   const canChooseRadio=()=>supportsRadio&&N.issue!=='setup-denied';
@@ -240,7 +241,7 @@
     const r=N.radio,add=r.status==='none',down=r.status==='disconnected',busy=r.status==='connecting';
     const title=add?'Add radio':r.name;
     const sub=add?'RNode via Bluetooth LE':down?'Bluetooth LE · Disconnected':'Bluetooth LE · SF'+r.sf;
-    const value=add?'':down?'<span class="net-reconnect">Reconnect</span>':busy?'Connecting…':status({status:R.label(r.status)});
+    const value=add?'':down?'<span class="net-reconnect">Reconnect</span>':busy?R.attempt(r)+'…':status({status:R.label(r.status)});
     const end=down||busy?'':'<span class="net-tip">'+i('chevron',13)+'</span>';
     return b(down?'reconnectRadio':'radio',
       '<span class="net-leading">'+R.icon+'</span><span class="net-meta"><strong>'+title+'</strong><small>'+sub+'</small></span>'+
@@ -266,7 +267,7 @@
     radio.status='connecting';show('');
     setTimeout(()=>{
       if(N.radio!==radio)return;
-      radio.status='ready';updateRoutes();M.render();M.toast('Radio connected.');
+      radio.status='ready';radio.dropped=false;updateRoutes();M.render();M.toast('Radio connected.');
     },900);
   }
   const canAnnounce=()=>ready()&&(!combined()||tcpOnline()||N.radio.status==='ready'&&!N.radio.listenOnly);
@@ -289,8 +290,9 @@
     const online=ready(),servers=N.servers.filter(s=>s.status==='Connected');
     const hasTCPPeers=servers.some(s=>s.peers);
     const count=servers.length?'<span class="net-success"><span class="net-dot"></span>'+servers.length+' connected</span>':status({status:'Disconnected'});
-    const summary=noServers?status({status:online?'Connected':'Disconnected'}):
-      face('network',online?'Connected':'Disconnected',online?'Last announce · 09:39':'Connect to announce.',
+    const title=online?'Connected':radioAttempt(true)||'Disconnected';
+    const summary=noServers?(radioAttempt()?'<span class="net-warn"><span class="net-dot"></span>'+title+'</span>':status({status:title})):
+      face('network',title,online?'Last announce · 09:39':'Connect to announce.',
       b('announce',N.announcing?'Announce requested.':'Announce now','quiet',!online||N.announcing?'disabled':''));
     // The sample RNode peer announced on this radio. Sending an announce leaves the received time alone.
     const peer=noServers&&N.radio.status==='ready'&&ActivePeers.samples.find(person=>person.addr===R.peer);
@@ -788,5 +790,5 @@
     const button=document.querySelector('.net-window [data-net-default]');
     if(button){event.preventDefault();button.click()}
   });
-  window.network={html,click,keepRoutes,previewSetup,addMagHopServer,input:read,discard,previewRadio,radioBack,connectionPage,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
+  window.network={html,click,radioAttempt,keepRoutes,previewSetup,addMagHopServer,input:read,discard,previewRadio,radioBack,connectionPage,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
 })();
