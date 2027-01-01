@@ -144,7 +144,7 @@ struct RadioFileSheet: View {
                 texts(now: now)
                 touchChoices.padding(.top, 20)
             }
-            .padding(EdgeInsets(top: 28, leading: 22, bottom: 12, trailing: 22))
+            .padding(EdgeInsets(top: 28, leading: 22, bottom: 0, trailing: 22))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -306,7 +306,7 @@ struct RadioFileButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .foregroundStyle(kind == .primary ? AnyShapeStyle(colors.text)
                 : isMac && kind == .cancel ? AnyShapeStyle(.primary) : AnyShapeStyle(MagHopThemedStyle.accent))
-            .padding(.horizontal, 12)
+            .padding(EdgeInsets(top: isMac ? 0 : 8, leading: 12, bottom: isMac ? 0 : 8, trailing: 12))
             .frame(maxWidth: .infinity, minHeight: isMac ? 32 : kind == .primary ? 50 : MagHopStyle.minimumTarget)
             .background {
                 if kind == .primary {

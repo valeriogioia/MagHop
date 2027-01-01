@@ -3610,6 +3610,8 @@ struct MessageRow: View {
         let review = recoveryButton("Review", alignment: .center) { reviewRadio?() }
             .accessibilityLabel(radioDecision?.reviewLabel ?? "")
             .chatAccessibilityFocus(accessibilityFocus, .review(message.id))
+            // Its words end where the bubble does.
+            .padding(.trailing, -4)
         VStack(alignment: .trailing, spacing: 0) {
             if voiceFooter {
                 review
@@ -3628,7 +3630,6 @@ struct MessageRow: View {
                         review
                     }
                 }
-                .padding(.trailing, -4)
             }
             if let deadline = receipt?.deadlineText {
                 Text(deadline)
