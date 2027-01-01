@@ -261,10 +261,15 @@ public enum OutboundRouteText {
     /// - Parameters:
     ///   - message: The outbound message.
     ///   - attempt: What the engine does next for it, when it said so.
+    ///   - radioWait: What a text waits for when our radio cannot bring it further now.
     ///   - radioName: The name of our radio.
-    public static func text(for message: StoredMessage, attempt: OutboundAttemptState? = nil, radioName: String? = nil) -> String {
+    public static func text(
+        for message: StoredMessage, attempt: OutboundAttemptState? = nil, radioWait: RadioTextWait? = nil, radioName: String? = nil
+    ) -> String {
         let state = message.delivery ?? .queued
         let radio = radioName.map { "Radio · \($0)" } ?? "Radio"
+        // Where more than one way is left, or none, no way is named.
+        if let radioWait { return radioWait.isByRadio ? radio : "Pending" }
         switch attempt {
         case .waitingForServer? where state.isInProgress: return "Waiting for server"
         case .waitingForAirtime? where state.isInProgress, .waitingForContact? where state.isInProgress: return radio

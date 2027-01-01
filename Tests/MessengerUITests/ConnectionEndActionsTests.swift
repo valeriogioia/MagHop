@@ -42,7 +42,39 @@ struct ConnectionEndActionsTests {
             == [.openSystemSettings, .chooseAnotherServer])
     }
 
+    /// With a radio saved beside the server, every state leads to the chats, after the recovery of the server.
+    @Test(arguments: phases)
+    func aRadioKeepsTheWayToTheChats(_ phase: ConnectionPhase) {
+        let actions = ConnectionOverviewView.endActions(for: phase, isFirstSetup: false, hasRadio: true)
+        #expect(actions.last == .openChats)
+        #expect(actions == ConnectionOverviewView.endActions(for: phase, isFirstSetup: true))
+    }
+
     #if DEBUG
+    /// What is wrong with a server stands at the page without a radio, under the row of the servers while the
+    /// radio is away too, and only at the server while the radio works.
+    @Test func putsTheNoticeWhereItBelongs() async throws {
+        for (board, place, label) in [
+            (RadioBoard.serverFailed, ConnectionOverviewView.NoticePlace.servers, "Connected"),
+            (.connectingAlone, .row, "Connecting to radio…"), (.bothFailed, .row, "Disconnected"),
+        ] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-notice-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let store = try MessengerStore(directory: directory)
+            store.updateSettings(AppSettings(servers: try #require(board.servers), displayName: "Maya"))
+            let model = MessengerModel(engine: MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16)), store: store)
+            #expect(ConnectionOverviewView.noticePlace(in: model) == .page)
+            model.handle(.connection(.waitingToReconnect(retryAt: Date().addingTimeInterval(30), reason: "timed out")))
+            let radio = board.radio()
+            model.radio = radio
+            for _ in 0 ..< 600 where board != .connectingAlone && radio.state == .connecting { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(ConnectionOverviewView.noticePlace(in: model) == place, "\(board)")
+            #expect(model.overallLabel(now: Date()) == label, "\(board)")
+            radio.remove()
+            #expect(ConnectionOverviewView.noticePlace(in: model) == .page && model.overallLabel(now: Date()) == "Server unreachable")
+        }
+    }
+
     /// The iPad sheet has Open chats and no Done without a saved server, and after a setup with both routes.
     /// Without support for radios it always has Done.
     @Test func endsTheSheetWithOpenChats() throws {

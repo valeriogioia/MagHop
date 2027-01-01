@@ -133,6 +133,49 @@ struct RadioTextWaitTests {
         await harness.finish()
     }
 
+    /// A saved server that is lost: once the copies by radio are used up, the text waits for either way.
+    @Test func waitsWithALostServer() async throws {
+        let harness = try await Harness.start(server: true)
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        harness.node?.stop()
+        await harness.pass(2)
+        let id = UUID()
+        await harness.send(id)
+        await harness.pass(200)
+        #expect(harness.texts == 3 && Self.sentCount(harness, id) == 1)
+        #expect(await harness.engine.core.outbound[id]?.reportedAttempt == .waitingForContact)
+        await harness.finish()
+    }
+
+    /// A text that a server sent waits for its confirmation, although the radio used up its copies beside
+    /// the server, and after a restart too.
+    @Test func leavesATextOfAServerAlone() async throws {
+        let store = RadioStore(record: .init(announcedAt: Date()))
+        let harness = try await Harness.start(server: true, store: store)
+        let node = try #require(harness.node)
+        node.send(PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now())))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        let id = UUID()
+        await harness.send(id)
+        #expect(await eventually { Self.sentCount(harness, id) == 1 })
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        await harness.pass(200)
+        #expect(harness.texts == 3)
+        #expect(store.record.copies?[id]?.isWithServers == true)
+        node.stop()
+        await harness.pass(20)
+        #expect(!harness.events.all.contains { $0 == .outboundSchedule(id: id, .waitingForContact) })
+        await harness.finish()
+
+        let next = try await Harness.start(knownPeers: [PeerFactory.announce(emitted: Date())], store: store)
+        await next.send(id)
+        await next.pass(5)
+        #expect(next.texts == 0)
+        #expect(!next.events.all.contains { $0 == .outboundSchedule(id: id, .waitingForContact) })
+        await next.finish()
+    }
+
     /// The first server that is added takes the waiting text, and the radio sends it no more.
     @Test func goesThroughANewServer() async throws {
         let (harness, id) = try await Self.startUsedUp()
@@ -145,7 +188,11 @@ struct RadioTextWaitTests {
         #expect(await eventually { Self.sentCount(harness, id) == 1 })
         #expect(await harness.engine.core.outbound[id]?.deadline == harness.start.addingTimeInterval(7200))
         #expect(harness.texts == 0)
+        // It went out through the server, so it does not wait for the radio once that one is lost.
+        let waits = harness.events.all.count { $0 == .outboundSchedule(id: id, .waitingForContact) }
         node.stop()
+        await harness.pass(10)
+        #expect(harness.events.all.count { $0 == .outboundSchedule(id: id, .waitingForContact) } == waits)
         await harness.finish()
     }
 }

@@ -50,6 +50,8 @@ public final class RadioStore: @unchecked Sendable {
         var count: Int
         /// When it carried the latest one.
         var at: Date
+        /// Whether a server had the message when the latest copy left, or sent it since. Missing in earlier files.
+        var isWithServers: Bool?
     }
 
     /// One moment on three clocks.
@@ -176,14 +178,20 @@ public final class RadioStore: @unchecked Sendable {
         update { $0.budget.prune(at: time) }
     }
 
-    /// Counts one more copy of a message.
-    func countCopy(of id: UUID, at time: Date) {
+    /// Notes that a server sent a message after our radio did.
+    func noteServer(of id: UUID) {
+        guard let copies = record.copies?[id], copies.isWithServers != true else { return }
+        update { $0.copies?[id]?.isWithServers = true }
+    }
+
+    /// Counts one more copy of a message. `isWithServers` tells whether a server has the message too.
+    func countCopy(of id: UUID, at time: Date, isWithServers: Bool) {
         update { record in
             var copies = (record.copies ?? [:]).filter { abs(time.timeIntervalSince($0.value.at)) < Self.copiesLifetime }
             if copies[id] == nil, copies.count >= Self.maximumCopies, let oldest = copies.min(by: { $0.value.at < $1.value.at })?.key {
                 copies[oldest] = nil
             }
-            copies[id] = Copies(count: (copies[id]?.count ?? 0) + 1, at: time)
+            copies[id] = Copies(count: (copies[id]?.count ?? 0) + 1, at: time, isWithServers: isWithServers)
             record.copies = copies
         }
     }

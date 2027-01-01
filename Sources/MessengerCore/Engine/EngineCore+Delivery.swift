@@ -113,6 +113,7 @@ extension EngineCore {
     func linkMessageWritten(_ id: UUID, linkID: Data) {
         guard let message = outbound[id], message.phase == .directSending(linkID: linkID), !message.sentReported else { return }
         outbound[id]?.sentReported = true
+        noteSentByServer(id)
         emit(.outbound(id: id, status: .sent(at: now())))
         reportAttemptState(id)
     }

@@ -300,6 +300,83 @@ struct RadioModelTests {
         bench.finish()
     }
 
+    /// The overall status with a server and a radio (answers of the designer, 1 January 2027): the radio's first
+    /// attempt, both away, and each of them back.
+    @Test func namesTheOverallStatus() async throws {
+        let bench = Bench()
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        store.updateSettings(AppSettings(endpoint: NodeEndpoint(host: "127.0.0.1", port: 4242), displayName: "Me"))
+        let model = MessengerModel(
+            engine: MockMessengerEngine(ownDestination: Fixture.destination(0x99), maximumContentLength: 20), store: store
+        )
+        let radio = bench.model()
+        model.radio = radio
+        let failed = ConnectionStatus.waitingToReconnect(retryAt: Date().addingTimeInterval(30), reason: "timed out")
+        /// The status in words.
+        func label() -> String { model.overallLabel(now: Date()) }
+        model.handle(.connection(.connecting))
+        #expect(label() == "Connecting…")
+        model.handle(.connection(failed))
+        #expect(label() == "Server unreachable" && !model.isWithoutAnyRoute, "no radio is saved")
+        #expect(model.overallAnnouncement(of: model.overallPhase, from: .connecting) == "Server unreachable.")
+
+        radio.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        #expect(label() == "Connecting to radio…" && model.overallPhase == .connecting && !model.isWithoutAnyRoute)
+        await bench.say(.closed(.pairingRemoved), on: 1)
+        #expect(await until { radio.failure != nil && radio.state != .connecting })
+        #expect(label() == "Disconnected" && model.overallSummary == .disconnected && model.isWithoutAnyRoute)
+        #expect(model.overallPhase == model.connectionPhase, "the actions are those of the server")
+        #expect(model.overallAnnouncement(of: model.overallPhase, from: .connecting) == "Disconnected.")
+        // The server tries again, and the radio too: both are still away.
+        model.handle(.connection(.connecting))
+        radio.reconnect()
+        #expect(radio.state == .connecting && label() == "Disconnected")
+        await bench.turnOn(2)
+        #expect(await until { radio.isReady })
+        #expect(label() == "Connected" && model.connectionPhase != .connected)
+        #expect(model.overallAnnouncement(of: .connected, from: model.connectionPhase) == "Connection restored.")
+        await bench.say(.closed(.pairingRemoved), on: 2)
+        #expect(await until { model.isWithoutAnyRoute })
+        model.handle(.connection(.connected))
+        #expect(label() == "Connected" && !model.isWithoutAnyRoute)
+        // A connection that was lost a moment ago.
+        model.handle(.connection(failed))
+        #expect(label() == "Disconnected" && model.overallSummary == .disconnected)
+        radio.disconnect()
+        #expect(label() == "Connection lost" && model.overallSummary == .reconnecting, "the radio is only turned off")
+        radio.reconnect()
+        #expect(label() == "Connecting to radio…")
+        var alarm = Self.settings
+        alarm.frequency = 868_650_000
+        await bench.turnOn(3, with: alarm)
+        #expect(await until { radio.isReady })
+        #expect(label() == "Listen only" && !model.isWithoutAnyRoute)
+        radio.remove()
+        #expect(label() == "Connection lost")
+        bench.finish()
+    }
+
+    /// A radio alone reads the same while it is being connected.
+    @Test func namesARadioAlone() async throws {
+        let bench = Bench()
+        let directory = try TemporaryDirectory()
+        let store = try MessengerStore(directory: directory.url)
+        store.updateSettings(AppSettings(servers: .none, displayName: "Me"))
+        let model = MessengerModel(
+            engine: MockMessengerEngine(ownDestination: Fixture.destination(0x99), maximumContentLength: 20), store: store
+        )
+        let radio = bench.model()
+        model.radio = radio
+        #expect(model.overallLabel(now: Date()) == "Disconnected")
+        radio.use(RadioConfiguration(way: Self.way, settings: Self.settings))
+        #expect(model.overallLabel(now: Date()) == "Connecting to radio…")
+        await bench.say(.closed(.pairingRemoved), on: 1)
+        #expect(await until { radio.failure != nil })
+        #expect(model.overallLabel(now: Date()) == "Disconnected")
+        bench.finish()
+    }
+
     /// The servers go and the radio stays: the engine runs on, also after a restart of the app, and stops
     /// when the radio is disconnected or forgotten too.
     @Test func outlivesTheServers() async throws {

@@ -1464,7 +1464,7 @@ struct HomeView: View {
     private func announce(_ phase: ConnectionPhase) {
         let previous = announcedPhase
         announcedPhase = phase
-        if let text = phase.announcement(from: previous) {
+        if let text = model.overallAnnouncement(of: phase, from: previous) {
             AccessibilityNotification.Announcement(text).post()
         }
     }

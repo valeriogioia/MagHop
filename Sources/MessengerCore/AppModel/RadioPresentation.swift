@@ -144,12 +144,30 @@ extension MessengerModel {
     }
 
     /// The connection over every way into the network, for the overall status: Connected while our
-    /// radio is on and may send, else the state of the servers. Without a server it is that of the radio:
-    /// Connecting until its first answer, then Disconnected while it is away.
+    /// radio is on and may send, Connecting until its first answer while no server is connected, else the
+    /// state of the servers. Without a server that is Disconnected.
     public var overallPhase: ConnectionPhase {
         if radio?.canSend == true { return .connected }
-        if settings.servers.isEmpty, let radio, radio.state == .connecting, radio.failure == nil { return .connecting }
-        return connectionPhase
+        return isConnectingToRadio ? .connecting : connectionPhase
+    }
+
+    /// Whether our radio is being connected while nothing else works. An attempt after a failure does not
+    /// count: the reason is still on the screen, and the status would change with every attempt.
+    public var isConnectingToRadio: Bool {
+        guard let radio, connectionPhase != .connected else { return false }
+        return radio.state == .connecting && radio.failure == nil
+    }
+
+    /// Whether the servers and the saved radio both do not work, so that the overall status names neither:
+    /// each says in its own row why. A server that was lost a moment ago still counts as coming back while
+    /// the radio is only turned off.
+    public var isWithoutAnyRoute: Bool {
+        guard let radio, radio.configuration != nil, !radio.canSend, !isListeningOnly, !isConnectingToRadio else { return false }
+        return switch connectionPhase {
+        case .unreachable, .localNetworkDenied: true
+        case .lost: radio.failure != nil
+        case .off, .connecting, .delayed, .connected: false
+        }
     }
 
     /// Whether the only way into the network is a radio that may only receive
@@ -160,12 +178,22 @@ extension MessengerModel {
 
     /// The overall status in the Chats header.
     public var overallSummary: ConnectionSummary {
-        isListeningOnly ? .listenOnly : overallPhase.summary
+        isListeningOnly ? .listenOnly : isWithoutAnyRoute ? .disconnected : overallPhase.summary
     }
 
-    /// The overall status in words at `now`: "Listen only", or that of `overallPhase`.
+    /// The overall status in words at `now`: "Listen only", "Connecting to radio…", or that of
+    /// `overallPhase`. With a saved radio a server that failed reads "Disconnected".
     public func overallLabel(now: Date) -> String {
-        isListeningOnly ? ConnectionSummary.listenOnly.label : overallPhase.label(now: now)
+        if isListeningOnly { return ConnectionSummary.listenOnly.label }
+        if isConnectingToRadio { return "Connecting to radio…" }
+        return (isWithoutAnyRoute ? .off : overallPhase).label(now: now)
+    }
+
+    /// What VoiceOver says once about the overall status, which changed from `previous` to `phase`; nil when
+    /// nothing is worth it. Without any route it names no server.
+    public func overallAnnouncement(of phase: ConnectionPhase, from previous: ConnectionPhase) -> String? {
+        guard let text = phase.announcement(from: previous) else { return nil }
+        return phase.isProblem && isWithoutAnyRoute ? "Disconnected." : text
     }
 
     /// Tells the engine who is no stranger by radio: the saved contacts and everybody the user wrote

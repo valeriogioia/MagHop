@@ -773,7 +773,9 @@ public final class MessengerStore {
     /// ended while the app was closed fail first, with the reason of their latest state (see
     /// `expiryReason(for:)`). A message whose photo or video is not ready is not among them: it
     /// goes to the engine once it is (see `MessengerModel+Preparation`).
-    public func resumeOutbound(now: Date) -> [StoredMessage] {
+    ///
+    /// - Parameter hasRadio: Whether this device can use a radio, so that a text may have waited for one.
+    public func resumeOutbound(now: Date, hasRadio: Bool = false) -> [StoredMessage] {
         var pending: [StoredMessage] = []
         let hasServer = settings.hasSavedServer
         for (destination, messages) in conversations {
@@ -786,8 +788,8 @@ public final class MessengerStore {
                     var expired = message
                     expired.delivery = .failed(reason: message.preparation?.expiryReason
                         ?? (message.awaitsRadioChoice == true ? Self.missedRadioChoice
-                            : message.isUnansweredByRadio == true && !hasServer ? Self.radioExpiry
-                            : Self.expiryReason(for: delivery, radioChoice: message.radioChoice)))
+                            : Self.radioExpiry(of: message, hasServer: hasServer, hasRadio: hasRadio)
+                            ?? Self.expiryReason(for: delivery, radioChoice: message.radioChoice)))
                     expired.preparation?.directChoice = nil
                     changed = true
                     return expired
@@ -809,6 +811,18 @@ public final class MessengerStore {
     /// The reason of a text whose 24 hours ended while only our radio could bring it, without an answer. Its
     /// receipt is the whole sentence, with nothing before it.
     static let radioExpiry = "Not delivered by radio within 24 hours"
+
+    /// The reason of a text that never left, because no radio that may send and no server was there for it.
+    static let noRouteExpiry = "No radio or server could send it within 24 hours"
+
+    /// The reason of a text whose 24 hours ended while the app was closed or had no connection, when our radio
+    /// was its way or no way was left; nil for any other message.
+    private static func radioExpiry(of message: StoredMessage, hasServer: Bool, hasRadio: Bool) -> String? {
+        if message.isUnansweredByRadio == true { return hasServer ? "No server route within 24 hours" : radioExpiry }
+        guard hasRadio, !hasServer, !message.hasAttachments, message.radioChoice == nil, message.delivery == .queued,
+              message.lastAttemptAt == nil else { return nil }
+        return noRouteExpiry
+    }
 
     /// The reason of a message whose 24-hour window ended in `state`. One that the user kept for a
     /// server never found a way to one.

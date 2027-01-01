@@ -436,14 +436,21 @@ extension EngineCore {
 
     /// Whether a text made all its attempts by radio without an answer, so that only its contact, heard by
     /// radio, or a server brings it further. It holds while the radio is being connected again. A radio that
-    /// only listens sends nothing when it hears the contact, so nothing waits for that; neither does a file.
+    /// only listens sends nothing when it hears the contact, so nothing waits for that; neither does a file,
+    /// nor a text that a server sent: that one waits for its confirmation.
     func waitsForContact(_ message: OutboundMessage) -> Bool {
-        guard message.radioUse == .text, !Self.carriesFile(message.message) else { return false }
+        guard message.radioUse == .text, !Self.carriesFile(message.message),
+              (radio ?? earlierRadio)?.port.store.record.copies?[message.id]?.isWithServers != true else { return false }
         guard let radio, radio.settings != nil else {
             return (radio ?? earlierRadio)?.texts[message.id]?.isExhausted == true
         }
         let text = radioText(message.id)
         return radio.maySend && fitsRadio(message) && text.isExhausted && !text.isTooLong
+    }
+
+    /// Notes that a server sent a message, which no longer depends on our radio alone.
+    func noteSentByServer(_ id: UUID) {
+        (radio ?? earlierRadio)?.port.store.noteServer(of: id)
     }
 
     /// Opens a new set of attempts by radio for a message that the user sends again. The airtime rules
@@ -663,7 +670,7 @@ extension EngineCore {
         radio?.texts[id]?.copies += 1
         radio?.texts[id]?.isHeardAfterLast = false
         if radio?.texts[id]?.firstLeftAt == nil { radio?.texts[id]?.firstLeftAt = leavesAt }
-        radio?.port.store.countCopy(of: id, at: leavesAt)
+        radio?.port.store.countCopy(of: id, at: leavesAt, isWithServers: radio?.texts[id]?.isWithServers == true)
         guard let text = radio?.texts[id], text.waiting == copy, let settings = radio?.settings,
               let destination = outbound[id]?.destination ?? storedTexts[id]?.destination else { return }
         radio?.texts[id]?.waiting = nil

@@ -504,7 +504,7 @@ extension VideoModelTests {
         }
 
         /// Gives a run a radio, and turns it on.
-        private func connectRadio(_ run: Run) async throws -> (radio: RadioModel, line: FakeLine) {
+        private func connectRadio(_ run: Run, settings: RNodeSettings = radioSettings) async throws -> (radio: RadioModel, line: FakeLine) {
             let clock = ManualClock()
             let line = FakeLine(clock: clock)
             let engine = LXMFMessengerEngine(
@@ -512,10 +512,10 @@ extension VideoModelTests {
             )
             let radio = RadioModel(engine: engine, directory: run.directory.url.appendingPathComponent("radio"), store: RadioStore()) { _ in line }
             run.model.radio = radio
-            radio.use(RadioConfiguration(way: .wifi(host: "radio.local", port: 7633), settings: Self.radioSettings))
+            radio.use(RadioConfiguration(way: .wifi(host: "radio.local", port: 7633), settings: settings))
             try await run.wait("the radio connects") { line.state.withLock { $0.continuation != nil } }
-            line.say(.session(.ready(Self.radioSettings)))
-            try await run.wait("the radio is on") { radio.canSend }
+            line.say(.session(.ready(settings)))
+            try await run.wait("the radio is on") { radio.isReady }
             return (radio, line)
         }
 
@@ -705,7 +705,10 @@ extension VideoModelTests {
         /// The receipt as the chat shows it.
         private func receipt(_ run: Run, _ id: UUID) throws -> DeliveryReceipt {
             let message = try #require(run.message(id))
-            return DeliveryReceipt(message: message, now: run.clock.time, attempt: run.model.attemptState(for: message))
+            return DeliveryReceipt(
+                message: message, now: run.clock.time, attempt: run.model.attemptState(for: message),
+                radioWait: run.model.radioTextWait(for: message)
+            )
         }
 
         @Test("No answer and no server: it waits for the contact, says so, and can be stopped, also after a restart", arguments: [false, true])
@@ -793,7 +796,7 @@ extension VideoModelTests {
             let deadline = run.message(id)?.retryDeadline
             let servers = ServersModel(model: run.model)
             #expect(await servers.add(ServerDraft(name: "Cabin", host: "192.0.2.20")).isSaved)
-            #expect(try receipt(run, id).text == "Waiting for server")
+            #expect(try receipt(run, id).text == "Waiting for a connection.")
             #expect(await servers.remove(run.model.settings.servers.primary.id).isSaved)
             #expect(try receipt(run, id).kind == .waitingForContact)
             #expect(await servers.add(ServerDraft(name: "Cabin", host: "192.0.2.20")).isSaved)
@@ -803,14 +806,13 @@ extension VideoModelTests {
             #expect(run.receipt(id)?.text == "Not delivered: No server route within 24 hours.")
         }
 
-        @Test("With a saved server, a file, or the airtime used up the texts stay as they were; the last server's removal counts at once")
+        @Test("A file and the airtime keep their own words; the last server's removal counts at once")
         func keepsTheOtherWaits() async throws {
             let (run, _, _) = try await runByRadio()
             #expect(await run.model.send("Hello", to: Self.peer))
             let text = try #require(run.messages.last).id
             run.model.handle(.outboundSchedule(id: text, .waitingForContact))
-            #expect(run.message(text)?.isUnansweredByRadio == nil)
-            #expect(try receipt(run, text).text == "Waiting for server")
+            #expect(try receipt(run, text).text == "Waiting for a connection.")
             let file = try await sendThenLoseServer(run)
             run.model.handle(.outboundSchedule(id: file, .waitingForContact))
             #expect(await ServersModel(model: run.model).remove(run.model.settings.servers.primary.id).isSaved)
@@ -819,6 +821,208 @@ extension VideoModelTests {
             #expect(try receipt(run, text).kind == .waitingForContact)
             run.model.handle(.outboundSchedule(id: text, .waitingForAirtime(until: nil)))
             #expect(try receipt(run, text).kind == .waitingForAirtime)
+        }
+
+        // MARK: A text that a radio cannot bring further
+
+        /// The same radio on a channel for alarms, where it may only receive.
+        private static var alarmSettings: RNodeSettings {
+            var settings = radioSettings
+            settings.frequency = 868_650_000
+            return settings
+        }
+
+        /// What the chat and Message info say about a text that waits: that they agree, and its end.
+        private func expectWait(_ run: Run, _ id: UUID, _ text: String, route: String, hint: String, until deadline: Date) throws {
+            let message = try #require(run.message(id))
+            let shown = try receipt(run, id)
+            let info = run.model.outboundMessageInfo(message, now: run.clock.time)
+            #expect(shown.text == text && shown.note == nil && !shown.canRetry)
+            #expect(info.status == text && info.route == route && info.hint == hint)
+            #expect(info.tryingUntil != nil && info.windowEnded == nil && message.retryDeadline == deadline)
+            #expect(MessageAction.actions(for: message).contains(.stopSending))
+        }
+
+        @Test("With no server saved a text names what is missing: a radio that may send, its connection, or any way", arguments: [false, true])
+        func namesWhatIsMissing(isUnanswered: Bool) async throws {
+            let (run, radio, _) = try await runByRadio()
+            let id: UUID
+            if isUnanswered {
+                id = try await sendUnanswered(run)
+            } else {
+                #expect(await ServersModel(model: run.model).remove(run.model.settings.servers.primary.id).isSaved)
+                #expect(await run.model.send("Yes, I saved it.", to: Self.peer))
+                id = try #require(run.messages.last).id
+                // On its way with a radio that may send.
+                #expect(run.model.radioTextWait(for: try #require(run.message(id))) == nil)
+            }
+            let deadline = try #require(run.message(id)).date.addingTimeInterval(24 * 3600)
+            let (away, none, silent) = (
+                "MagHop can continue once your radio is connected again before the deadline. You can also add a server in Connection.",
+                "Add a radio or a server in Connection before the deadline to send this message.",
+                "Your radio can’t send on this frequency. Change it in Connection, or add a server there, before the deadline."
+            )
+            radio.disconnect()
+            try expectWait(run, id, "Waiting for the radio to reconnect.", route: "Radio · radio.local", hint: away, until: deadline)
+            radio.remove()
+            try expectWait(run, id, "Waiting to send. Add a radio or server.", route: "Pending", hint: none, until: deadline)
+            let alarm = try await connectRadio(run, settings: Self.alarmSettings)
+            // The engine names a server, and none is saved.
+            run.model.handle(.outboundSchedule(id: id, .waitingForServer))
+            try expectWait(run, id, "Waiting to send. This radio can only receive.", route: "Pending", hint: silent, until: deadline)
+            alarm.radio.disconnect()
+            #expect(run.model.radioTextWait(for: try #require(run.message(id))) == .receiveOnly)
+
+            // After a restart, before and after the radio is on.
+            run.model.saveNow()
+            let again = try await run.killedAndReopened(hasServer: false)
+            #expect(again.model.radioTextWait(for: try #require(again.message(id))) == nil, "no radio can be used")
+            let (next, line) = try await connectRadio(again)
+            again.model.handle(.outboundSchedule(id: id, .waitingForConnection))
+            if isUnanswered {
+                #expect(again.model.radioTextWait(for: try #require(again.message(id))) == .contact)
+            } else {
+                #expect(again.model.radioTextWait(for: try #require(again.message(id))) == nil)
+            }
+            line.say(.closed(.pairingRemoved))
+            try await again.wait("the radio is away") { !next.isReady }
+            try expectWait(again, id, "Waiting for the radio to reconnect.", route: "Radio · radio.local", hint: away, until: deadline)
+            #expect(await again.model.stopSending(messageID: id))
+            #expect(try receipt(again, id).text == "Not delivered: Sending stopped.")
+        }
+
+        @Test("Without a radio and a server the 24 hours end on time too, and say what is true", arguments: [false, true], [false, true])
+        func endsWithoutAWay(isUnanswered: Bool, isClosed: Bool) async throws {
+            let (run, radio, _) = try await runByRadio()
+            let id: UUID
+            if isUnanswered {
+                id = try await sendUnanswered(run)
+                radio.remove()
+            } else {
+                #expect(await ServersModel(model: run.model).remove(run.model.settings.servers.primary.id).isSaved)
+                radio.remove()
+                #expect(await run.model.send("Yes, I saved it.", to: Self.peer))
+                id = try #require(run.messages.last).id
+            }
+            try await run.wait("the engine stops") { !run.model.isEngineRunning }
+            let deadline = try #require(run.message(id)).retryDeadline
+            run.clock.time = deadline.addingTimeInterval(-1)
+            await run.model.sceneDidBecomeActive()
+            #expect(run.message(id)?.delivery?.isInProgress == true)
+            run.model.saveNow()
+            run.clock.time = deadline
+            var end = run
+            if isClosed {
+                end = try Run(clock: run.clock, previous: run.folder, hasServer: false)
+                end.model.radio = radio
+                await end.model.launch()
+            } else {
+                await run.model.sceneDidBecomeActive()
+            }
+            let shown = try receipt(end, id)
+            #expect(shown.kind == .failed && shown.canRetry)
+            #expect(shown.text == (isUnanswered ? "Not delivered by radio within 24 hours."
+                : "Not delivered: No radio or server could send it within 24 hours."))
+            #expect(DeliveryReceipt.transitionAnnouncement(for: try #require(end.message(id)?.delivery)) == shown.text)
+        }
+
+        @Test("With a radio that may only receive the end does not blame a server that nobody saved")
+        func endsWhileListening() async throws {
+            let (run, _, _) = try await runByRadio()
+            let alarm = try await connectRadio(run, settings: Self.alarmSettings)
+            #expect(await ServersModel(model: run.model).remove(run.model.settings.servers.primary.id).isSaved)
+            #expect(await run.model.send("Hello", to: Self.peer))
+            let id = try #require(run.messages.last).id
+            run.clock.time += 24 * 3600
+            run.model.handle(.outbound(id: id, status: .failed(reason: "No server route within 24 hours")))
+            #expect(try receipt(run, id).text == "Not delivered: No radio or server could send it within 24 hours.")
+            withExtendedLifetime(alarm) {}
+        }
+
+        @Test("With a saved server a text whose attempts are used up waits for a connection, also after a restart")
+        func waitsForAConnection() async throws {
+            let (run, radio, _) = try await runByRadio()
+            #expect(await run.model.send("Hello", to: Self.peer))
+            let id = try #require(run.messages.last).id
+            let deadline = try #require(run.message(id)).retryDeadline
+            run.model.handle(.outbound(id: id, status: .sent(at: run.clock.time)))
+            #expect(try receipt(run, id).text == "Sent")
+            run.model.handle(.outboundSchedule(id: id, .waitingForContact))
+            let both = "MagHop can try again if a server connects, or if it hears your contact on the radio, before the deadline."
+            let server = "MagHop can try again if a server connects before the deadline."
+            try expectWait(run, id, "Waiting for a connection.", route: "Pending", hint: both, until: deadline)
+            radio.disconnect()
+            try expectWait(run, id, "Waiting for a connection.", route: "Pending", hint: server, until: deadline)
+
+            run.model.saveNow()
+            let again = try await run.killedAndReopened()
+            _ = try await connectRadio(again)
+            try expectWait(again, id, "Waiting for a connection.", route: "Pending", hint: both, until: deadline)
+            // A server carries it: its own words again, and the radio is not blamed at the end.
+            again.model.handle(.connection(.connected))
+            again.model.handle(.outboundSchedule(id: id, .reachingRecipient))
+            #expect(try receipt(again, id).kind == .reaching)
+            again.model.handle(.outbound(id: id, status: .sent(at: again.clock.time)))
+            again.model.handle(.outboundSchedule(id: id, .trying))
+            again.model.handle(.connection(.connecting))
+            again.model.handle(.outboundSchedule(id: id, .waitingForConnection))
+            #expect(try receipt(again, id).text == "Sent" && again.message(id)?.isUnansweredByRadio == nil)
+
+            run.clock.time = deadline
+            let closed = try await run.killedAndReopened()
+            #expect(try receipt(closed, id).text == "Not delivered: No server route within 24 hours.")
+        }
+
+        @Test("A text that a server sent, and one in an app without a radio, keep their words")
+        func leavesTheOthersAlone() async throws {
+            let (run, _, _) = try await runByRadio()
+            run.model.handle(.connection(.connected))
+            #expect(await run.model.send("Hello", to: Self.peer))
+            let id = try #require(run.messages.last).id
+            run.model.handle(.outbound(id: id, status: .sent(at: run.clock.time)))
+            run.model.handle(.connection(.connecting))
+            for attempt in [OutboundAttemptState.waitingForConnection, .waitingForServer, .trying] {
+                run.model.handle(.outboundSchedule(id: id, attempt))
+                #expect(try receipt(run, id).text == "Sent" && run.message(id)?.delivery != .queued)
+            }
+            // As in a Release build.
+            let release = try Run(hasServer: false)
+            await release.model.launch()
+            #expect(await release.model.send("Hello", to: Self.peer))
+            let text = try #require(release.messages.last).id
+            for attempt in [OutboundAttemptState.waitingForContact, .waitingForConnection] {
+                release.model.handle(.outboundSchedule(id: text, attempt))
+                #expect(release.model.radioTextWait(for: try #require(release.message(text))) == nil)
+                #expect(try receipt(release, text).text == "Queued" && release.message(text)?.isUnansweredByRadio == nil)
+            }
+        }
+
+        @Test("VoiceOver hears each wait once: not again after a further attempt, but after a real change and a new try")
+        func announcesEachWaitOnce() throws {
+            var heard = RadioWaitAnnouncements()
+            let start = Date(timeIntervalSince1970: 1_798_000_000)
+            var message = StoredMessage(id: UUID(), peer: Self.peer, direction: .outbound, text: "Hello", date: start, delivery: .queued)
+            /// Follows the text with this wait.
+            func follow(_ wait: RadioTextWait?) -> [String] { heard.follow([message]) { _ in wait } }
+            // What is there when the chat opens stays quiet.
+            #expect(follow(nil) == [])
+            #expect(follow(.contact) == [RadioTextWait.contact.text])
+            #expect(follow(.contact) == [])
+            // Another attempt, Sent, and no answer again.
+            #expect(follow(nil) == [] && follow(.contact) == [])
+            #expect(follow(.reconnect) == ["Waiting for the radio to reconnect."])
+            #expect(follow(.contact) == [RadioTextWait.contact.text])
+            #expect(follow(.connection(hearsContact: true)) == ["Waiting for a connection."])
+            #expect(follow(.connection(hearsContact: false)) == [])
+            message.retryStartedAt = start.addingTimeInterval(3600)
+            #expect(follow(nil) == [] && follow(.connection(hearsContact: false)) == ["Waiting for a connection."])
+            // Several texts with the same words are one sentence.
+            var all = RadioWaitAnnouncements()
+            let other = StoredMessage(id: UUID(), peer: Self.peer, direction: .outbound, text: "Hi", date: start, delivery: .queued)
+            #expect(all.follow([message, other]) { _ in nil } == [])
+            #expect(all.follow([message, other]) { _ in .route } == ["Waiting to send. Add a radio or server."])
+            var opened = RadioWaitAnnouncements()
+            #expect(opened.follow([message]) { _ in .contact } == [] && opened.follow([message]) { _ in .contact } == [])
         }
 
         // MARK: The open question about a draft

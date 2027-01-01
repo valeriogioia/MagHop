@@ -122,6 +122,7 @@ extension EngineCore {
             }
             if reportSent {
                 log("MESSAGE \(id): every part of its resource went out")
+                noteSentByServer(id)
                 emit(.outbound(id: id, status: .sent(at: now())))
             }
         }

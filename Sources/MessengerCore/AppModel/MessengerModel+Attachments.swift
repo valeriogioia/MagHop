@@ -430,10 +430,10 @@ extension MessengerModel {
     /// message ended or the engine reported nothing.
     public func attemptState(for message: StoredMessage) -> OutboundAttemptState? {
         guard message.delivery?.isInProgress == true else { return nil }
-        if waitsForContact(message) { return .waitingForContact }
+        if radioTextWait(for: message) == .contact { return .waitingForContact }
         let attempt = outboundAttempts[message.id]
-        // With a saved server that is what it waits for.
-        return attempt == .waitingForContact ? .waitingForServer : attempt
+        // Something else may come first, which `radioTextWait(for:)` tells.
+        return attempt == .waitingForContact ? .waitingForConnection : attempt
     }
 
     /// The transfer line under one of our messages: the last reported transfer state, unless

@@ -48,6 +48,22 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
     case textExpired = "radio-send-text-expired"
     /// Message info of that text.
     case textExpiredInfo = "radio-send-text-expired-info"
+    /// A text that waits with a radio that may only receive.
+    case textListening = "radio-send-text-listening"
+    /// A text that waits with a radio that was turned off.
+    case textAway = "radio-send-text-away"
+    /// A text that waits with neither a radio nor a server saved.
+    case textRemoved = "radio-send-text-removed"
+    /// A text without an answer by radio, with a saved server that does not answer.
+    case textServer = "radio-send-text-server"
+    /// A text that nothing could send within its 24 hours.
+    case textUnsent = "radio-send-text-unsent"
+    /// Message info of these texts.
+    case textListeningInfo = "radio-send-text-listening-info"
+    case textAwayInfo = "radio-send-text-away-info"
+    case textRemovedInfo = "radio-send-text-removed-info"
+    case textServerInfo = "radio-send-text-server-info"
+    case textUnsentInfo = "radio-send-text-unsent-info"
     /// Connection with the radio.
     case connection = "radio-send-connection"
 
@@ -61,14 +77,22 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
     public static let peer = DemoReferences.maya
 
     /// Whether Message info is shown over the chat.
-    public var isInfo: Bool { [.info, .reviewInfo, .limitInfo, .textWaitingInfo, .textExpiredInfo].contains(self) }
+    public var isInfo: Bool { self == .info || rawValue.hasSuffix("-info") }
 
-    /// Whether the message is a text, in an app without a saved server.
-    private var isText: Bool { [.textWaiting, .textWaitingInfo, .textExpired, .textExpiredInfo].contains(self) }
+    /// Whether the message is a text, without a server that carries it.
+    private var isText: Bool { rawValue.hasPrefix("radio-send-text-") }
+
+    /// Whether the 24 hours of the text are over.
+    private var isExpired: Bool { [.textExpired, .textExpiredInfo, .textUnsent, .textUnsentInfo].contains(self) }
+
+    /// Whether the text never left.
+    private var isUnsent: Bool {
+        [.textListening, .textListeningInfo, .textRemoved, .textRemovedInfo, .textUnsent, .textUnsentInfo].contains(self)
+    }
 
     /// When the chat of the board happened, at `now`: a day ago for a text whose 24 hours ended.
     public func chatTime(now: Date) -> Date {
-        self == .textExpired || self == .textExpiredInfo ? now.addingTimeInterval(-StoredMessage.retryWindow - 360) : now
+        isExpired ? now.addingTimeInterval(-StoredMessage.retryWindow - 360) : now
     }
 
     /// Whether the chat presses Send by itself.
@@ -111,13 +135,17 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
     ///
     /// It belongs to an engine of its own that never starts, because the mock engine has no radio. The
     /// server counts as gone at once.
+    ///
+    /// - Parameter board: The board, for one whose radio may only receive.
     @MainActor
-    public static func addRadio(to model: MessengerModel) {
+    public static func addRadio(to model: MessengerModel, for board: RadioSendBoard? = nil) {
         model.serverGraceTime = 0.5
         let identity = Identity()
         let engine = LXMFMessengerEngine(identity: identity)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DemoRadio-\(UUID().uuidString)")
         let radio = RadioModel(engine: engine, directory: folder, store: RadioStore()) { DemoRadioLine(settings: $0.settings) }
+        var settings = settings
+        if board == .textListening || board == .textListeningInfo { settings.frequency = 868_650_000 }
         radio.use(RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode 4A2F"), settings: settings))
         model.radio = radio
     }
@@ -157,23 +185,33 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
         }
     }
 
-    /// Brings a text into the chat that the radio sent three times, the last time three minutes after the
-    /// first, and ends its time where the board shows that.
+    /// Brings a text into the chat: one that the radio sent three times, the last time three minutes after the
+    /// first, or one that never left. Ends its time where the board shows that.
     @MainActor
     private func prepareText(_ model: MessengerModel) async {
-        model.settings.servers = .none
-        for _ in 0 ..< 40 where model.radio?.isReady != true {
+        let keepsServer = self == .textServer || self == .textServerInfo
+        if !keepsServer { model.settings.servers = .none }
+        for _ in 0 ..< 40 where model.radio?.isReady != true || keepsServer && model.connectionPhase == .connected {
             try? await Task.sleep(for: .milliseconds(100))
         }
         let id = UUID()
         let now = Date()
-        let isExpired = chatTime(now: now) != now
         let sentAt = chatTime(now: now).addingTimeInterval(isExpired ? 0 : -300)
         _ = model.store.addOutbound(id: id, to: Self.peer, text: "Yes, I saved it.", at: sentAt)
-        model.handle(.outbound(id: id, status: .sent(at: sentAt)))
-        model.handle(.outboundAttempt(id: id, at: sentAt.addingTimeInterval(180)))
-        model.handle(.outboundSchedule(id: id, .waitingForContact))
+        if isUnsent {
+            model.handle(.outbound(id: id, status: .queued))
+        } else {
+            model.handle(.outbound(id: id, status: .sent(at: sentAt)))
+            model.handle(.outboundAttempt(id: id, at: sentAt.addingTimeInterval(180)))
+            model.handle(.outboundSchedule(id: id, .waitingForContact))
+        }
+        switch self {
+        case .textAway, .textAwayInfo: model.radio?.disconnect()
+        case .textRemoved, .textRemovedInfo, .textUnsent, .textUnsentInfo: model.radio?.remove()
+        default: break
+        }
         if isExpired { model.handle(.outbound(id: id, status: .failed(reason: "No server route within 24 hours"))) }
+        model.reloadConversation(Self.peer)
     }
 }
 
