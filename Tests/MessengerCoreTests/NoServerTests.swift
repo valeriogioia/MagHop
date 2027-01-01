@@ -13,13 +13,15 @@ import Testing
 struct NoServerTests {
     /// An app with a radio whose answers the test gives.
     @MainActor
-    private final class Bench {
+    final class Bench {
         let folder: TemporaryDirectory
         let engine = MockMessengerEngine(ownDestination: Fixture.destination(0x99), maximumContentLength: 200)
         let store: MessengerStore
         let radio: RadioModel
         let model: MessengerModel
         private let lines: Lines
+        /// How many connections to the radio were opened.
+        var attempts: Int { lines.open.count }
 
         /// The connections of the radio.
         @MainActor
@@ -64,7 +66,7 @@ struct NoServerTests {
         var stops: Int { engine.calls.count { $0 == .stop } }
     }
 
-    fileprivate static let radioSettings = RNodeSettings(
+    static let radioSettings = RNodeSettings(
         frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5
     )
     private static let home = ServerEntry(name: "Home", host: "127.0.0.1", port: 4242)
@@ -231,6 +233,34 @@ struct NoServerTests {
 
         #expect(await ServersModel(model: model).add(ServerDraft(name: "Home", host: "192.0.2.10")).isSaved)
         #expect(bench.engine.startedServers.map(\.endpoint.host) == ["192.0.2.10"] && bench.starts == 1)
+    }
+
+    /// Without a server none has a problem and none is there to edit: the forms start empty, and only what
+    /// the user saves in them is added.
+    @Test func hasNoServerToRepair() async throws {
+        let bench = try Bench(Self.settings())
+        let model = bench.model
+        await model.launch()
+        await bench.turnOn()
+        #expect(await ServersModel(model: model).remove(Self.home.id).isSaved)
+        let failed = ConnectionStatus.waitingToReconnect(retryAt: Date(), reason: "timed out")
+        model.handle(.serverStatus(id: Self.home.id, failed))
+        model.handle(.connection(failed))
+        #expect(model.connectionIssue == nil && model.engineServers.isEmpty)
+        let empty = model.serverToRepair
+        #expect(empty.host.isEmpty && empty.name.isEmpty && empty.id != Self.home.id)
+        let setup = FirstServerSetup(model: model)
+        setup.prepareToEdit()
+        #expect(setup.choice == .custom && setup.draft == ServerDraft() && !setup.draft.isValid)
+        #expect(await !setup.connect())
+        #expect(model.settings.servers.isEmpty)
+        // Edit server and Choose another server, left open while the last server went.
+        let draft = ServerDraft(name: "Cabin", host: "192.0.2.10")
+        #expect(await ServersModel(model: model).updateAndConnect(empty.id, with: draft).isSaved)
+        #expect(model.settings.servers.servers.map(\.name) == ["Cabin"])
+        #expect(await ServersModel(model: model).remove(model.settings.servers.primary.id).isSaved)
+        #expect(await ServersModel(model: model).useDefaultServer(insteadOf: model.serverToRepair.id).isSaved)
+        #expect(model.settings.servers.servers.map(\.address) == [DefaultServer.address])
     }
 
     /// Servers that the user had disconnected are gone with the last one, and so is the disconnection.

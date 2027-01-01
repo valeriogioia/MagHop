@@ -397,8 +397,10 @@ public final class ServersModel {
     }
 
     /// Changes a server and tries it now (Connect on the form of a connection that failed). A new
-    /// address is connected by the change itself; the same address gets a new attempt.
+    /// address is connected by the change itself; the same address gets a new attempt. When the last
+    /// server was removed meanwhile, the one that was typed is added.
     public func updateAndConnect(_ id: UUID, with draft: ServerDraft) async -> ServerChangeResult {
+        if list.isEmpty { return await add(draft) }
         let previous = list.server(id)?.addressKey
         let result = await update(id, with: draft)
         guard result.isSaved else { return result }

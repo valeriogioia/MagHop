@@ -74,7 +74,8 @@ extension MessengerModel {
     }
 
     /// The server that Edit server and Choose another server change: the first one that never
-    /// connected, or without local network access when that is the problem shown; else the primary.
+    /// connected, or without local network access when that is the problem shown; else the primary,
+    /// which has no address when no server is saved.
     public var serverToRepair: ServerEntry {
         let list = settings.servers
         let failing = engineServers.filter { server in
