@@ -70,6 +70,24 @@ struct ConversationReadingTests {
         #expect(reading.position == ReadingPosition(id: before.id, isNearBottom: true, offset: -20, height: 100))
     }
 
+    @Test("What moves just before a new width belongs to it, and is not read", arguments: [true, false], [true, false])
+    func movesBeforeWidth(rowsFirst: Bool, comesAtOnce: Bool) async throws {
+        let reading = ConversationReading()
+        _ = fill(reading, heights: [100, 200, 300, 400], width: 382)
+        _ = reading.show(viewport(top: 150, width: 382, total: 1_030))
+        let before = try #require(reading.position)
+        // Measured on an iPhone Duo that opens: the old width with the new height, the rows in other
+        // places, and a conversation that seems to end above the composer.
+        if !rowsFirst { #expect(!reading.show(viewport(top: 150, width: 382, height: 490, total: 1_030))) }
+        #expect(fill(reading, heights: [20, 60, 300, 400], width: 382) == [false, false, false, false])
+        #expect(!reading.show(viewport(top: 150, width: 382, height: 490, total: 400)))
+        let between = try #require(reading.position)
+        #expect(between.id == AnyHashable(2) && between.isNearBottom)
+        if !comesAtOnce { try await Task.sleep(for: .milliseconds(550)) }
+        #expect(reading.show(viewport(top: 150, width: 570, height: 490, total: 1_030)))
+        #expect(reading.position == (comesAtOnce ? before : between))
+    }
+
     @Test("The latest message crossing the fold holds the end, before its row has a height", arguments: [true, false])
     func holdsWhileTheLatestMessageCrosses(returns: Bool) {
         let reading = ConversationReading()

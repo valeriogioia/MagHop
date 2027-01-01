@@ -70,6 +70,12 @@ final class ConversationReading {
     /// Whether a new width, or the latest message in its new place, is being laid out: the
     /// position waits, and nothing counts as seen.
     private(set) var isHeld = false
+    /// The position before rows moved in the content, or the height changed, and when. A device that
+    /// opens or folds reports these first, with the old width and rows in places that are only
+    /// estimated, and the new width right after.
+    private var beforeLayout: (position: ReadingPosition, changed: Date)?
+    /// How soon after them a new width belongs to the same change, also on a busy device.
+    private static let changeTime: TimeInterval = 0.5
     /// Since when the conversation is on its way to where it opens: the scroll arrives only once the
     /// rows are built, and what is on screen before that was never read. nil once it arrived.
     private var opensSince: Date?
@@ -105,6 +111,7 @@ final class ConversationReading {
         reports += 1
         let previous = rows.updateValue(frame, forKey: id)
         guard let previous, abs(previous.width - frame.width) > 0.5, !isHeld else {
+            if let previous, abs(previous.minY - frame.minY) > 0.5 || abs(previous.height - frame.height) > 0.5 { keepBeforeLayout() }
             update()
             return false
         }
@@ -131,8 +138,20 @@ final class ConversationReading {
         if let previous, abs(previous.width - new.width) > 0.5 || previous.hasLatest != new.hasLatest {
             return hold()
         }
+        if let previous, abs(previous.height - new.height) > 0.5 { keepBeforeLayout() }
         update()
         return false
+    }
+
+    /// The position before rows moved or the height changed, while a new width can still belong to it.
+    private var latestBeforeLayout: ReadingPosition? {
+        beforeLayout.flatMap { Date().timeIntervalSince($0.changed) < Self.changeTime ? $0.position : nil }
+    }
+
+    /// Keeps the position from before the first of these changes.
+    private func keepBeforeLayout() {
+        guard !isHeld, let position, latestBeforeLayout == nil else { return }
+        beforeLayout = (position, Date())
     }
 
     /// Whether the conversation is on its way to where it opens: for a second, while its rows settle,
@@ -154,6 +173,7 @@ final class ConversationReading {
     /// what is on screen.
     func arrive() {
         opensSince = nil
+        beforeLayout = nil
         update()
     }
 
@@ -166,6 +186,8 @@ final class ConversationReading {
     /// Starts or prolongs a hold, if there is a position to keep.
     private func hold() -> Bool {
         guard position != nil else { return false }
+        if !isHeld, let latestBeforeLayout { position = latestBeforeLayout }
+        beforeLayout = nil
         isHeld = true
         return true
     }

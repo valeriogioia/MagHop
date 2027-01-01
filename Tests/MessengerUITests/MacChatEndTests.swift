@@ -23,8 +23,12 @@ struct MacChatEndTests {
         private let directory: URL
 
         /// Opens the chat, with every message read, at its end, or for a search result that is
-        /// far above it. `takesReport` can lose reports of what is on screen.
-        init(at number: Int? = nil, takesReport: (@MainActor (ConversationViewport) -> Bool)? = nil) throws {
+        /// far above it. `takesReport` can lose reports of what is on screen; `jumpChanged` is told when
+        /// Jump to latest message comes or goes.
+        init(
+            at number: Int? = nil, takesReport: (@MainActor (ConversationViewport) -> Bool)? = nil,
+            jumpChanged: (@MainActor (Bool) -> Void)? = nil
+        ) throws {
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-chat-end-\(UUID().uuidString)")
             let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
             model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory))
@@ -34,15 +38,16 @@ struct MacChatEndTests {
             model.openConversation(with: peer)
             let focus = number.map { model.messages(with: peer)[$0].id }
             window.contentView = NSHostingView(
-                rootView: ChatView(model: model, destination: peer, focusMessageID: focus).environment(\.takesViewportReport, takesReport)
+                rootView: ChatView(model: model, destination: peer, focusMessageID: focus)
+                    .environment(\.takesViewportReport, takesReport).environment(\.jumpToLatestChanged, jumpChanged)
             )
         }
 
-        /// A message arrives.
-        func receive(_ number: Int) {
+        /// A message arrives, with this many lines.
+        func receive(_ number: Int, lines: Int = 1) {
             model.handle(.received(InboundMessage(
                 messageHash: Data(repeating: UInt8(number + 1), count: 32), source: peer, sentAt: Date(), receivedAt: Date(),
-                title: "", content: "Message \(number)", signature: .valid, route: .direct,
+                title: "", content: "Message \(number)" + String(repeating: "\nand one more line", count: lines - 1), signature: .valid, route: .direct,
                 attachments: LXMFAttachmentFields(files: [])
             )))
         }
@@ -258,6 +263,84 @@ struct MacChatEndTests {
         chat.receive(30)
         try await chat.standStill()
         #expect(try chat.distanceToEnd() <= 14)
+    }
+
+    @Test("A reader at the end never sees Jump to latest message when messages come or the composer grows")
+    func noFlashAtTheEnd() async throws {
+        var changes: [Bool] = [], farthest: CGFloat = 0
+        let chat = try Chat { farthest = max(farthest, $0.distanceToEnd); return true } jumpChanged: { changes.append($0) }
+        defer { chat.close() }
+        try await chat.standStill()
+        let lines = String(repeating: "one more line\n", count: 8)
+        for number in 30..<33 {
+            for sent in [false, true] {
+                farthest = 0
+                if sent { _ = await chat.model.send(lines + "\(number)", to: chat.peer) } else { chat.receive(number, lines: 8) }
+                try await chat.standStill()
+                // Far enough for the button, before the chat follows.
+                #expect(farthest >= JumpToLatest.showDistance)
+                #expect(try chat.distanceToEnd() <= 14)
+                #expect(changes.isEmpty, "\(sent ? "sent" : "received") \(number)")
+            }
+        }
+        chat.attach(photo: true)
+        try await chat.standStill()
+        #expect(try chat.distanceToEnd() <= 14)
+        #expect(changes.isEmpty)
+    }
+
+    @Test("Jump to latest message comes with the first report far enough from the end", arguments: [false, true])
+    func comesAtOnce(afterMessage: Bool) async throws {
+        var changes: [Bool] = [], beyond = 0
+        let chat = try Chat { viewport in
+            beyond = viewport.distanceToEnd >= JumpToLatest.showDistance ? beyond + 1 : 0
+            return true
+        } jumpChanged: { isShown in
+            changes.append(isShown)
+            if isShown { #expect(beyond == 1) }
+        }
+        defer { chat.close() }
+        try await chat.standStill()
+        #expect(changes.isEmpty)
+        if afterMessage {
+            // The reader turns the wheel while the chat still looks whether it reached its end.
+            chat.receive(30, lines: 8)
+            for _ in 0..<400 where try beyond == 0 && chat.distanceToEnd() <= 14 { try await Task.sleep(for: .milliseconds(5)) }
+            for _ in 0..<400 where try chat.distanceToEnd() > 14 { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(changes.isEmpty)
+            try chat.turnWheel()
+        }
+        beyond = 0
+        // The chat can take the first move back, and the button with it.
+        try await chat.scrollUp(300)
+        #expect(changes.first == true && changes.last == true)
+        #expect(try chat.distanceToEnd() > 200)
+        let view = try chat.messages()
+        view.contentView.scroll(to: CGPoint(x: 0, y: view.contentView.bounds.minY + (try chat.distanceToEnd()) - 12))
+        view.reflectScrolledClipView(view.contentView)
+        try await chat.standStill()
+        #expect(changes.last == false)
+    }
+
+    @Test("A message that arrives below a reader further up brings Jump to latest message and the count")
+    func comesWithMessage() async throws {
+        var changes: [Bool] = []
+        let chat = try Chat(jumpChanged: { changes.append($0) })
+        defer { chat.close() }
+        try await chat.standStill()
+        try await chat.scrollUp(56)
+        let distance = try chat.distanceToEnd()
+        #expect(distance > ConversationViewport.followDistance && distance < JumpToLatest.showDistance)
+        #expect(changes.isEmpty)
+        chat.receive(30, lines: 8)
+        try await chat.standStill()
+        #expect(try chat.distanceToEnd() > distance + 50)
+        #expect(changes == [true])
+        // The Mac counts a message only once it is so far below that its row is not built.
+        try await chat.scrollUp(900)
+        chat.receive(31, lines: 8)
+        #expect(try await chat.button(ConversationUnread.newMessagesTitle(1)) != nil)
+        #expect(changes == [true])
     }
 
     @Test("Jump to latest message leaves also when the report of the end is lost")

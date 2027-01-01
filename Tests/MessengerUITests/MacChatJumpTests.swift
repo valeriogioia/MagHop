@@ -33,6 +33,8 @@ struct MacChatJumpTests {
         let window: NSWindow
         let model: MessengerModel
         let peer = Data(repeating: 0x21, count: 16)
+        /// Whether Jump to latest message shows.
+        private(set) var isJumpShown = false
         private let directory: URL
 
         /// Fills the chat, without showing it. The last `unread` messages stay unread. Without
@@ -88,8 +90,11 @@ struct MacChatJumpTests {
         /// chat that is already open.
         func show(at number: Int? = nil, sequence: Int = 0) {
             let focus = number.map { model.messages(with: peer)[$0].id }
-            let view = ChatView(model: model, destination: peer, focusMessageID: focus, focusSequence: sequence)
-            if let hosting = window.contentView as? NSHostingView<ChatView> {
+            let view = AnyView(
+                ChatView(model: model, destination: peer, focusMessageID: focus, focusSequence: sequence)
+                    .environment(\.jumpToLatestChanged) { [weak self] in self?.isJumpShown = $0 }
+            )
+            if let hosting = window.contentView as? NSHostingView<AnyView> {
                 hosting.rootView = view
             } else {
                 window.contentView = NSHostingView(rootView: view)
@@ -215,6 +220,7 @@ struct MacChatJumpTests {
         for (index, number) in [2, 45, 20, 58, 30].enumerated() {
             chat.show(at: number, sequence: index + 1)
             try await chat.expectVisible("Message \(number)")
+            if number < 50 { #expect(chat.isJumpShown) }
         }
     }
 
@@ -226,6 +232,7 @@ struct MacChatJumpTests {
         try await chat.expectVisible("The answer")
         chat.show(at: number, sequence: 1)
         try await chat.expectVisible(number == 0 ? "The start" : "Message \(number)")
+        #expect(chat.isJumpShown)
     }
 
     @Test("A reply quote moves to its original, which stays while the composer grows")
@@ -234,10 +241,12 @@ struct MacChatJumpTests {
         defer { chat.close() }
         chat.show()
         try await chat.expectVisible("The answer")
+        #expect(!chat.isJumpShown)
         let action = try #require(try await chat.action("Show original message", of: "The answer."))
         _ = action.handler?()
         // The quote names the original too, so the message after it tells whether the chat moved.
         try await chat.expectVisible("Message \(Chat.original + 1)")
+        #expect(chat.isJumpShown)
         var draft = AttachmentDraft()
         _ = draft.addFile(name: "Trail notes.txt", data: DemoAttachments.trailNotes())
         chat.model.setAttachmentDraft(draft, for: chat.peer)
