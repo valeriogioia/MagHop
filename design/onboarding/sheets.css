@@ -1,0 +1,93 @@
+#demo .mhs-layer {
+  position:absolute; inset:0; z-index:90; display:flex; align-items:flex-end;
+  background:rgba(13,16,30,.32); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px);
+  font:400 16px/1.35 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  color:var(--mh-ink); text-align:left; letter-spacing:-.25px; container-type:inline-size;
+}
+#demo .mhs-layer * { box-sizing:border-box }
+#demo .mhs-panel {
+  width:100%; max-height:calc(100% - 55px); display:flex; flex-direction:column;
+  background:var(--paper); box-shadow:0 -4px 38px #0910361a;
+  border-radius:32px 32px 0 0; overflow:hidden; color-scheme:inherit;
+}
+#demo .mhs-top { display:flex; flex:none; justify-content:space-between; padding:10px 12px 0 }
+#demo .mhs-body {
+  padding:0 22px max(38px,calc(env(safe-area-inset-bottom,0px) + 10px));
+  min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:none;
+}
+#demo .mhs-layer button {
+  all:unset; box-sizing:border-box; font:inherit; min-height:44px;
+  cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+#demo .mhs-layer button:focus-visible { outline:3px solid var(--mh-blue); outline-offset:-3px }
+#demo .mhs-layer button:active { opacity:.64 }
+#demo .mhs-layer svg { display:block; flex:none; width:26px; height:26px; color:var(--mh-blue) }
+#demo .mhs-top button { width:44px; display:grid; place-items:center; border-radius:50% }
+#demo .mhs-top svg { color:var(--body); padding:7px; width:34px; height:34px; border-radius:50%; background:var(--close) }
+#demo .mhs-title { font-size:28px; font-weight:750; letter-spacing:-.98px; line-height:1.13; text-wrap:balance }
+#demo .mhs-intro { margin:9px 0 20px; color:var(--mh-quiet); text-wrap:pretty }
+#demo .mhs-list { background:var(--surface); border:1px solid var(--line); box-shadow:var(--panel-shadow); border-radius:21px; overflow:hidden }
+#demo button.mhs-row {
+  display:grid; align-items:center; grid-template-columns:26px minmax(0,1fr) 15px;
+  text-align:left; width:100%; column-gap:13px; padding:0 13px 0 16px;
+}
+#demo .mhs-row:active { opacity:1; background:var(--tint) }
+#demo .mhs-row span { display:block; font-size:16px; font-weight:620; line-height:1.22; padding:16px 0 }
+#demo .mhs-row + .mhs-row span { border-top:1px solid var(--separator) }
+#demo .mhs-row small { display:block; margin-top:4px; font-size:14px; font-weight:400; color:var(--mh-quiet); line-height:1.3 }
+#demo .mhs-row svg:last-child { color:#90949e; width:16px; height:16px }
+#demo .mhs-note { margin:14px 3px 0; color:var(--mh-quiet); font-size:14px; line-height:1.38; text-wrap:pretty }
+#demo .mhs-detail { background:var(--surface); box-shadow:var(--panel-shadow); padding:18px; border-radius:19px; color:var(--body); border:1px solid var(--line) }
+#demo .mhs-detail svg { margin-bottom:12px }
+#demo a.mhs-demo {
+  display:flex; min-height:46px; align-items:center; justify-content:center;
+  margin-top:16px; padding:6px; border-radius:23px;
+  text-decoration:none; color:var(--mh-blue); font-weight:600;
+}
+#demo a.mhs-demo:hover { background:var(--tint); }
+#demo button.mhs-action {
+  margin-top:22px; background:var(--cta); color:var(--cta-ink); box-shadow:var(--cta-shadow); display:block; text-align:center;
+  font-size:17px; font-weight:620; width:100%; padding:14px 16px; border-radius:28px;
+}
+#demo button.mhs-action:focus-visible { outline-color:var(--cta-ink); outline-offset:-5px }
+#demo .mhs-card { display:grid; justify-items:center; gap:14px; padding:18px; border-radius:26px; color:white; background:var(--card) }
+#demo .mhs-card img { width:min(190px,100%); aspect-ratio:1; display:block; background:white; border-radius:14px; padding:5px }
+#demo .mhs-person { display:flex; align-items:center; gap:10px; font-size:19px; font-weight:680; max-width:100% }
+#demo .mhs-person b { display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:50%; background:var(--avatar); color:var(--avatar-ink); font-size:17px }
+#demo .mhs-person span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#demo .mhs-card small { font-size:14px; color:white }
+#demo .mhs-hash { display:block; font:13px/1.4 ui-monospace,Menlo,monospace; color:var(--mh-quiet); margin-top:12px; overflow-wrap:anywhere }
+#demo .mhs-thread { overflow:auto; max-height:154px; overscroll-behavior:contain }
+#demo .mhs-out {
+  width:fit-content; max-width:85%; margin:0 0 8px auto; overflow-wrap:anywhere;
+  padding:10px 15px; border-radius:20px 20px 4px 20px; background:var(--sent); color:var(--sent-ink);
+}
+#demo .mhs-compose { display:flex; align-items:center; gap:9px; margin-top:16px }
+#demo .mhs-compose input {
+  all:unset; box-sizing:border-box; flex:1; min-width:0; height:46px; padding:0 15px;
+  background:var(--surface); border:1.5px solid var(--compose-line); border-radius:24px; font-size:17px;
+}
+#demo .mhs-compose input:focus { border-color:var(--mh-blue); box-shadow:0 0 0 2px #0a32e527 }
+#demo button.mhs-send { display:grid; place-items:center; width:44px; background:var(--send); border-radius:50% }
+#demo button.mhs-send:disabled { opacity:.4; cursor:default }
+#demo .mhs-send svg { margin:2px 2px 0 0; width:23px; height:23px; color:var(--send-ink); fill:currentColor; stroke-width:.6 }
+#demo .mhs-layer[data-page="saved"] .mhs-intro { margin:8px 0 0; text-align:center; font-size:13px }
+#demo .mhs-layer[data-page="chats"] .mhs-action { margin-top:0 }
+#demo .mhs-recent { margin:18px 0 }
+#demo button.mhs-row.mhs-contact { grid-template-columns:36px minmax(0,1fr) 15px }
+#demo .mhs-contact b { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:var(--avatar); color:var(--avatar-ink) }
+#demo .mhs-contact small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#demo button.mhs-replay { display:block; margin:9px auto 0; color:var(--mh-blue); font-weight:550; padding:0 12px }
+@container (max-width:355px) {
+  #demo .mhs-body { padding-inline:16px }
+  #demo .mhs-title { font-size:25px }
+  #demo button.mhs-row { column-gap:10px; padding-inline:12px 10px }
+  #demo .mhs-row span { padding:13px 0 }
+  #demo .mhs-card img { width:160px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #demo .mhs-layer { animation:mhs-reveal .18s ease-out }
+  #demo .mhs-panel { animation:mhs-lift .26s cubic-bezier(.16,.84,.21,1) }
+  @keyframes mhs-reveal { from { opacity:0 } }
+  @keyframes mhs-lift { from { transform:translateY(38px) } }
+}

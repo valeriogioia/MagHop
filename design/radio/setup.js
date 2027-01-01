@@ -509,6 +509,12 @@
     if(confirming())return go('detail','remove');
     if(view==='first-method'){
       if(externalSetup&&history.length>1)return history.back();
+      // The iPhone onboarding preview opens the radio method in a fresh tab.
+      if(externalSetup&&device()==='iphone'){
+        const {theme,mode}=document.documentElement.dataset;
+        const target=new URLSearchParams({sheet:'connection',theme,mode});
+        return location.assign('../onboarding/index.html?'+target);
+      }
       return go('first-radio','advance');
     }
     if(choices()){

@@ -2863,7 +2863,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
 <body>
 <header class="topbar"><a href="#top" class="brand"><span id="wordmark-art" aria-hidden="true"></span>MagHop</a><nav aria-label="Document"><a href="MagHop-iPhone-Duo.html">iPhone Duo</a><a href="#library">Screen library</a><a href="#design-system">Design system</a></nav></header>
 <main id="top">
-<section class="intro"><div><p class="eyebrow">iOS design reference</p><h1>MagHop for&nbsp;iOS<span>.</span></h1><p class="lede">Choose a public name, connect to the Reticulum network and exchange messages over LXMF.</p><div class="introactions"><a class="hot" id="startRadio" href="#library">Set up MagHop <span>↗</span></a><a id="startIdentity" href="#library">Add a contact <span>→</span></a><a id="startChats" href="#library">Explore chats <span>→</span></a></div></div><div class="motionblock"><div id="coverart"></div><div class="motiontools"><button id="motionToggle" type="button">Pause motion</button><span>·</span><button id="downloadArt" type="button">Save animation ↓</button></div></div></section>
+<section class="intro"><div><p class="eyebrow">iOS design reference</p><h1>MagHop for&nbsp;iOS<span>.</span></h1><p class="lede">Create your identity, connect to MagHop and start chatting with a friend.</p><div class="introactions"><a class="hot" id="startRadio" data-onboarding-link="obWelcome" href="onboarding/index.html">Set up MagHop <span>↗</span></a><a id="startIdentity" href="#library">Add a contact <span>→</span></a><a id="startChats" href="#library">Explore chats <span>→</span></a></div></div><div class="motionblock"><div id="coverart"></div><div class="motiontools"><button id="motionToggle" type="button">Pause motion</button><span>·</span><button id="downloadArt" type="button">Save animation ↓</button></div></div></section>
 <section id="library"><div class="libraryheading"><div><p class="eyebrow">Screen library</p><h2 id="boardTitle">First launch</h2></div><button id="fullboard" class="utility">View full board ↗</button></div>
 <div class="library-tools">
   <div class="ap-bar" id="ap-bar" role="group" aria-label="Preview appearance"></div>
@@ -2958,7 +2958,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
     <div class="ds-split">
       <section><h3>App icon</h3>
         <div class="ds-pop-icon"><img src="mockups/mvp-app-icon.png" alt="Lime speech bubble with three linked nodes on cobalt"><div class="ds-note">Use Pop on the Home Screen, in notifications and in system prompts, including when Glass is selected.<br><a href="mockups/mvp-app-icon.png" download="AppIcon.png">Download 1024 × 1024 PNG ↓</a></div></div>
-        <h3>Signal motion</h3><div class="ds-motion"><div id="ds-bubble"></div><button type="button" class="utility" id="ds-motion">Pause motion</button></div><p class="ds-note">Use the still glass illustration on the public-name step and in the header. The signal travels between the nodes every 4.8 seconds here. In <a href="?screen=mvp-launch#library">Launch</a>, a single hop forms the same triangle inside a lime bubble in Pop or the glass bubble in Glass. With Reduce Motion, show the still bubble. The illustration introduces the network and carries no connection status.</p></section>
+        <h3>Signal motion</h3><div class="ds-motion"><div id="ds-bubble"></div><button type="button" class="utility" id="ds-motion">Pause motion</button></div><p class="ds-note">The glass illustration in the reference header shows the signal traveling between nodes every 4.8 seconds. In <a href="?screen=mvp-launch#library">Launch</a>, a single hop forms the same triangle inside a lime bubble in Pop or the glass bubble in Glass. With Reduce Motion, show the still bubble. The illustration introduces the network and carries no connection status.</p></section>
       <section><h3>Interaction patterns</h3><div class="ds-pattern-list">
         <div><h4>Change appearance</h4><p>Choose Pop or Glass, then System, Light or Dark. Switch in place and preserve focus, navigation and drafts. Use the same small conversation in both previews. At larger sizes, stack the controls and hide the extra example.</p><a href="#library" data-ds-screen="mvp-appearance">Open Appearance →</a></div>
         <div><h4>Share your identity</h4><p>Open Settings with the gear, then choose Show my code. Keep the QR on white in both appearances. Share the public card and a copyable address.</p><a href="#library" data-ds-screen="mvp-idCard">Open contact card →</a></div>
@@ -2987,7 +2987,8 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><h4>Active peer actions</h4><p>Show just the personal status text below the name when available. Move last heard beside the name. Keep the saved contact symbol and chevron. Open the peer sheet for the full note and its source. <a data-ds-screen="mvp-apServer" href="#library">Rows</a> · <a data-ds-screen="mvp-apNew" href="#library">Peer sheet</a> · <a data-ds-screen="mvp-apLarge" href="#library">Largest text</a></p></div>
         <div><h4>Active peer search</h4><p>Reuse the New chat field directly above the active list. Pin it below the navigation bar while typing. The count and rows filter locally, with no change to the servers. <a data-ds-screen="mvp-apSearchEmpty" href="#library">Connection</a> · <a data-ds-screen="mvp-apSearchServer" href="#library">One server</a> · <a data-ds-screen="mvp-apSearchLarge" href="#library">Largest text</a></p></div>
         <div><h4>First setup without a connection</h4><p>Keep both recovery actions. Place Open chats last as a quiet button only at the end of first setup. It opens Chats with Disconnected. That status returns to the same issue with Back and the two recovery actions.</p><a href="#library" data-ds-screen="mvp-unreachable">Server unreachable →</a> <a href="#library" data-ds-screen="mvp-denied">Local access off →</a></div>
-        <div><h4>First connection</h4><p>After the public name, offer Prometheus One, a custom server or a LoRa radio. Skip the choice if a radio or server is already saved on this device. When radio is unavailable, keep the two server choices.</p><a href="#library" data-ds-screen="mvp-serverChoice">Choose a connection →</a> · <a data-radio-example="first-radio" href="radio/index.html?screen=first-radio">LoRa radio →</a></div>
+        <div><h4>First setup</h4><p>After Launch, explain what an identity does. Offer restore and import under I already have an identity. For a new identity, show the name and public status before creation. Once connected, offer an exchange of codes or a direct route to Chats.</p><a href="#library" data-ds-screen="mvp-obWelcome">Welcome →</a> · <a href="onboarding/README.md">Onboarding guide →</a></div>
+        <div><h4>First connection</h4><p>Recommend Prometheus One. Keep Custom server and supported radio methods under Other ways to connect. Skip this choice if a radio or server is already saved on this device.</p><a href="#library" data-ds-screen="mvp-obConnect">Connect to MagHop →</a> · <a href="#library" data-ds-screen="mvp-obConnection">Connection options →</a></div>
         <div><h4>First radio</h4><p>Continue opens Bluetooth LE or Wi-Fi. Connect only after review. End setup on Connection and let the user open Chats even if the radio is unavailable or can only receive.</p><a data-radio-example="first-method" href="radio/index.html?screen=first-method">Choose a method →</a> · <a data-radio-example="first-failed" href="radio/index.html?screen=first-failed">Connection failed →</a> · <a data-radio-example="first-listen" href="radio/index.html?screen=first-listen">Listen only →</a></div>
         <div><h4>Saved connections</h4><p>A saved radio allows removal of the final TCP server. Removing the only radio can leave MagHop disconnected. Preserve chats and contacts.</p><a data-radio-example="no-servers" href="radio/index.html?screen=no-servers">None saved →</a> · <a data-radio-example="remove-last" href="radio/index.html?screen=remove-last">Remove last server →</a> · <a data-radio-example="remove-only-radio" href="radio/index.html?screen=remove-only-radio">Remove only radio →</a> · <a data-radio-example="no-routes" href="radio/index.html?screen=no-routes">No connections →</a></div>
         <div><h4>Adding a radio</h4><p>From Connection, choose Bluetooth LE or Wi-Fi, set the modem values and review before connecting. A Wi-Fi bridge is a radio route.</p><a data-radio-example="choose" href="radio/index.html?screen=choose">Choose a method →</a> · <a data-radio-example="setup" href="radio/index.html?screen=setup">Radio settings →</a> · <a data-radio-example="remove" href="radio/index.html?screen=remove">Remove radio →</a></div>
@@ -3031,7 +3032,7 @@ h1{letter-spacing:-.052em}.libraryheading h2,footer h2,.dhead h2{letter-spacing:
         <div><dt>Dark Mode &amp; Increase Contrast</dt><dd>System follows the device’s appearance. Light and Dark override it for this app. The in-app picker and iOS Settings → Apps → MagHop share the selection. Use semantic foreground and background colors in both appearances.</dd></div>
       </dl></section>
     </div>
-    <details class="ds-code"><summary>Use the SwiftUI kit</summary><p>Add MagHopDesignSystem.swift and Settings.bundle to the iOS app target. Use AppIcon.appiconset for the installed icon. Place LaunchMark.imageset in Assets.xcassets. Use LaunchMark at 72 × 72 pt for the public-name step. Center three 16 pt dots in the launch storyboard. Match them in SwiftUI before playing the transition. The two launch SVGs illustrate the motion in a browser. Apply .magHopAppearance() to the root view. Place MagHopAppearancePicker() in the app’s Settings form. Both settings screens use the same local preference.</p>
+    <details class="ds-code"><summary>Use the SwiftUI kit</summary><p>Add MagHopDesignSystem.swift and Settings.bundle to the iOS app target. Use AppIcon.appiconset for the installed icon. Place LaunchMark.imageset in Assets.xcassets. Use the identity illustration on Choose your name. Center three 16 pt dots in the launch storyboard. Match them in SwiftUI before playing the transition. The two launch SVGs illustrate the motion in a browser. Apply .magHopAppearance() to the root view. Place MagHopAppearancePicker() in the app’s Settings form. Both settings screens use the same local preference.</p>
 <pre><code>.safeAreaInset(edge: .bottom) {
     MagHopPrimaryButton(title: "Connect", action: connect)
         .disabled(!endpointIsValid)
@@ -3085,9 +3086,9 @@ describe("keyreview","Review the identity","A preview helps the owner confirm th
  ["Identifiers","Display the file name, public LXMF address and distinct identity hash. Provide separate copy affordances."],
  ["Name","Allow a public display name before confirming the import."],
  ["Confirmation","Activate the imported identity on first launch, then choose the network connection."]],["mode"]);
-const modeSpecs=[["Choices","Internet uses Wi-Fi or mobile data to reach a Reticulum server. Radio uses an external RNode."],["Earlier concept","The current choice combines the two server options and LoRa radio on one page."]];
-describe("mode","Choose a connection","This earlier two-way study is superseded by the first-launch connection choice.",modeSpecs,["mvp-serverChoice","radio"]);
-describe("internet","Internet selected","Internet connects through a server over Wi-Fi or mobile data.",modeSpecs,["mvp-serverChoice","radio"]);
+const modeSpecs=[["Choices","Internet uses Wi-Fi or mobile data to reach a Reticulum server. Radio uses an external RNode."],["Earlier concept","The current setup recommends Prometheus One. Other ways to connect opens the alternative methods."]];
+describe("mode","Choose a connection","This earlier two-way study is superseded by the first-launch connection choice.",modeSpecs,["mvp-obConnect","radio"]);
+describe("internet","Internet selected","Internet connects through a server over Wi-Fi or mobile data.",modeSpecs,["mvp-obConnect","radio"]);
 describe("server","Set up the server","Use the address supplied by the server operator.",[
  ["Fields","Start with an empty address, editable TCP port 4242 and a blank optional name. The host placeholder is an example only."],
  ["Name","Keep the label on this device. A blank name is valid. Trim surrounding spaces and accept up to 64 characters."],
@@ -3750,16 +3751,50 @@ window.addEventListener('storage',e=>{
 });
 
 // The MVP boards lead the library. Each tab also has a directly linkable specification.
-// MH-033. The two-row layout remains available to builds without radio support.
+// Builds without radio support keep both internet options.
 const setupRadioEnabled=displayParams.get('radio')!=='0';
 const isConnectionChoice=id=>id==='serverChoice'||id==='serverRadio';
+// The library and its board exports use the same illustrations and layouts as the interactive setup.
+const onboardingScreens={obWelcome:1,obName:2,obConnect:3,obReady:4,obIdentity:'identity',obConnection:'connection',obFriend:'friend',obCode:'code'};
+function onboardingURL(key,embed=false){
+ const route=onboardingScreens[key];
+ const params=new URLSearchParams({theme:designTheme,mode:document.documentElement.dataset.theme});
+ params.set(typeof route==='number'?'step':'sheet',route);
+ if(!setupRadioEnabled)params.set('radio','0');
+ if(embed)params.set('embed','1');
+ return 'onboarding/index.html?'+params;
+}
+function onboardingPreview(key,snapshot){
+ const title=h(screens[mid(key)].title);
+ const open=snapshot?'':'<a data-onboarding-link="'+key+'" href="'+h(onboardingURL(key))+'" aria-label="Open interactive setup · '+title+'" style="position:absolute;inset:0"></a>';
+ return '<div class="phone" style="padding:0"><iframe inert title="'+title+'" data-onboarding="'+key+'" src="'+h(onboardingURL(key,true))+'" width="390" height="844" style="border:0;flex:none"></iframe>'+open+'</div>';
+}
+function refreshOnboarding(){
+ for(const link of document.querySelectorAll('[data-onboarding-link]'))link.href=onboardingURL(link.dataset.onboardingLink);
+ for(const frame of document.querySelectorAll('iframe[data-onboarding]')){
+  const src=onboardingURL(frame.dataset.onboarding,true);
+  if(frame.getAttribute('src')!==src)frame.src=src;
+ }
+ for(const link of document.querySelectorAll('[data-onboarding-board]'))link.href='onboarding/boards/'+designTheme+'-'+document.documentElement.dataset.theme+'-'+link.dataset.onboardingBoard+'.png';
+}
 const mvpBoards = [
   ['mvp-start','First launch',[
-    ['launch','Launch','Three dots form a network. Compare the bubble with the MagHop name beneath it or centered on its own.','Cold launch|Start with three still dots at the center of the iOS launch screen. Animate once in the app for up to 980 ms. Open the destination as soon as it’s ready. Skip the motion on resume and with Reduce Motion.','name'],
-    ['name','Public name','Before the first announce, disclose the name and starter status together. Only new identities start with Everyone.','Continue|Enable for a nonblank trimmed name. Preserve the draft on Back. Restore and Import remain available without entering a name and never receive the starter status.','serverChoice,psNameLarge,rFile,ikSource,psProfile'],
-    ['serverChoice',setupRadioEnabled?'Choose a connection':'Choose a server','Start with Prometheus One selected. Connect uses 1.maghop.app:4242. Custom server opens the address form. When supported, LoRa radio opens the method picker.','Selection|Use one selection group. Back keeps the choice and draft. A saved radio or server on this device skips this step after identity deletion, restore or import.','online,server,unreachable'],
+    ['launch','Launch','Three dots form a network. Compare the bubble with the MagHop name beneath it or centered on its own.','Cold launch|Start with three still dots at the center of the iOS launch screen. Animate once in the app for up to 980 ms. Open the destination as soon as it’s ready. Skip the motion on resume and with Reduce Motion.','obWelcome']]],
+  ['mvp-onboarding','Onboarding',[
+    ['obWelcome','Welcome to MagHop','Explain how a friend can reach you without a phone number. Get started opens the name field.','First visit|Offer recovery before asking for a name. Returning users with a configured identity resume their saved destination.','obName,obIdentity'],
+    ['obName','Choose your name','A nickname works. Show the public name and starter status together before creating a new identity.','Create my identity|Require a nonblank trimmed name of at most 64 UTF-8 bytes. Keep the draft on Back. Only new identities receive the starter status with Everyone visibility.','obConnect,obWelcome,psNameLarge,psProfile'],
+    ['obConnect','Connect to MagHop','Explain what the server does. Prometheus One is already selected, so anyone unsure can tap Connect.','Recommended server|Use 1.maghop.app:4242. Wait for a real connection before showing success. Reuse an existing connection on this device when one is saved.','obReady,obConnection,unreachable,denied'],
+    ['obReady','You’re connected','Help the user start a conversation. Adding a friend and showing a code are optional.','Open chats|After a successful first server connection, offer Open chats. Preserve the destination through any notification notice that’s due.','obFriend,obCode,niNotice,empty,chats']]],
+  ['mvp-onboarding-options','Onboarding options',[
+    ['obIdentity','Keep your identity','From Welcome, choose I already have an identity. Restore a MagHop backup or import a private key to keep the same address.','After recovery|Ask for a name again. Never assign the starter status to a restored or imported identity.','rFile,ikSource,obWelcome'],
+    ['obConnection','Connection options','Other ways to connect keeps the default available and explains when to use a custom server.'+(setupRadioEnabled?' Offer LoRa radio only to people with compatible hardware.':''),'Alternatives|Use the existing server form.'+(setupRadioEnabled?' For a radio, continue to the Bluetooth LE or Wi-Fi method picker.':''),'obConnect,server'],
+    ['obFriend','Add a friend','Scan a friend’s QR code in person or enter their address from a distance.','Review|Let people check the address before saving. After saving, open the conversation and preserve any existing draft.','scan,addAddress,review,obReady'],
+    ['obCode','My code','Show a scannable address and explain who can use it to start a conversation.','Example|The prototype uses a sample code. In the app, reuse the personal contact card for the active identity.','idCard,obReady']]],
+  ['mvp-setup-reference','Setup references',[
+    ['name','Public name','Earlier layout. The current Welcome screen offers identity recovery before the name step.','Disclosure|Keep the visibility note with the name field. Restore and Import remain available without entering a name.','obName,obIdentity,psNameLarge,rFile,ikSource,psProfile'],
+    ['serverChoice',setupRadioEnabled?'Choose a connection':'Choose a server','Earlier selector. The current main screen recommends Prometheus One and puts alternatives in a sheet.','Saved routes|Keep the choice and any draft. A saved radio or server on this device skips this step after identity deletion, restore or import.','obConnect,obConnection,obReady,server,unreachable'],
     ...(setupRadioEnabled?[['serverRadio','LoRa radio','Continue opens the Bluetooth LE or Wi-Fi choice without saving a server. Keep the limits visible only when LoRa radio is selected.','First connection|Review settings before Connect. Stay on Connection until Open chats, even after a failure or with Listen only. Back preserves all entries.','serverChoice,server']]:[]),
-    ['server','Custom server','Enter the server address and check the port. Name (optional) helps identify the server on this device.','Custom setup|Only the port starts filled, with 4242. Use node.example as a placeholder only. Connect requires a valid host, port 1–65535 and a name of at most 64 characters after trimming. Blank names are valid. Keep the same-network hint inline. Connect starts the connection directly. iOS handles any permission alert.','online,denied,unreachable,serverChoice']]],
+    ['server','Custom server','Enter the server address and check the port. Name (optional) helps identify the server on this device.','Custom setup|Only the port starts filled, with 4242. Use node.example as a placeholder only. Connect requires a valid host, port 1–65535 and a name of at most 64 characters after trimming. Blank names are valid. Keep the same-network hint inline. Connect starts the connection directly. iOS handles any permission alert.','obReady,denied,unreachable,obConnection']]],
   ['mvp-appearance','Appearance',[
     ['apSettings','Settings','Open Appearance from Settings. The value shows the selected theme and color scheme.','Default|Start with Pop and System. If the device already has a color preference, retain it.','appearance,settings,chats'],
     ['appearance','Theme & color','Choose Pop or Glass, then System, Light or Dark. The conversation preview updates immediately.','Independence|Only System follows device appearance. Keep each preference on the device. Changing either preserves the current screen, drafts, identity and other choice.','ppChats,ppThread,idCard,largeAppearance,apSettings'],
@@ -3775,8 +3810,8 @@ const mvpBoards = [
     ['online','Connected','Connected to the server and listening for LXMF announces. A recent announce is evidence of activity, not guaranteed reachability.','Active window|Count distinct peers heard in the last 30 minutes, including the boundary. Tap or hold a peer for the same choices as on the server.','rnBoth,rnAdd,apConnection,apNew,chats,zero,retry'],
     ['zero','No active peers','A working server can have zero recent peers. Keep the connection visibly healthy.','History|Show the actual last announce if one exists, even beyond 30 minutes. Use “None yet” only if no announce has been received.','new,empty'],
     ['retry','Reconnecting','A previously working connection dropped. Keep local chats available while the transport retries.','Feedback|Amber status and plain-language reason. Update seconds visually. Announce loss and restoration once each, never each tick. Preserve last-known announce.','online,chats'],
-    ['unreachable','Server unreachable','First setup only. Open chats finishes setup without waiting for the server. Keep the saved address and any scheduled retry.','Recovery|Try again uses the same server. Edit server preserves all fields. In Chats, tap Disconnected to return with Back and just those two actions.','denied,server,online'],
-    ['denied','Local access off','Use only for a confirmed denial. Open chats is the final quiet action during first setup. Chats shows Disconnected until an interface connects.','Recovery|Open Settings or choose another server. Recheck access on return. Do not retry the blocked connection while permission is off. Tap Disconnected in Chats to see the two recovery actions with Back.','unreachable,serverChoice']]],
+    ['unreachable','Server unreachable','Open chats finishes setup without waiting for the server. Keep the saved address and any scheduled retry.','Recovery|Try again uses the same server. Edit server preserves all fields. A successful first connection opens You’re connected. A retry from Chats returns to Chats.','obReady,denied,server'],
+    ['denied','Local access off','Use only for a confirmed denial. Open chats is the final quiet action during first setup. Chats shows Disconnected until an interface connects.','Recovery|Open Settings or choose another server. Recheck access on return. Do not retry the blocked connection while permission is off. Tap Disconnected in Chats to see the two recovery actions with Back.','obConnection,unreachable']]],
   ['mvp-inbox','Chats & discovery',[
     ['chats','Chats','Place the title, Settings gear and plus on one line. Use lime with black for Pop and blue with white for Glass. One button below Chats shows the connection and any inbox activity. Tap for Connection or hold for Announce now.','Inbox|Pull down to check for offline messages. Open Contacts at the end of the All and Unread row. Keep this row in place throughout a check. Try “north” to find a matching message. Keep peer counts in Connection.','contacts,csBoth,pullStart,chatMenu,blChats,blStranger,offCheck,largeSync,online,thread,settings'],
     ['chatMenu','Plus menu','Tap the plus for New chat or Add contact. Anchor the two actions below the button, in that order.','Interaction|Use a native Menu. Give the plus the accessible name “New chat or add contact”. Dismiss with a tap outside or Escape. Returning from either destination restores focus to the plus.','new,add,chats'],
@@ -3935,7 +3970,7 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-states')+1,0,
  ['mvp-identity-removal','Delete identity',[
   ['idManage','Identity settings','Place Back up identity and Import identity below the public address and above Delete identity… in Settings.','Entry|The first tap opens the native confirmation. The phone on this board is scrolled to Identity.','idConfirmDelete,bkStart,idCard'],
   ['idConfirmDelete','Confirm deletion','Identify the current address and explain the need for a private-key backup before removing anything.','Actions|Cancel is the safe default. Back up first exits the destructive flow. Only Delete identity authorizes removal from this device. Remove the old address link after success, retrying when online if needed. Return focus to the initiating row on cancellation.','idManage,bkStart,idDeleted,idDeleteError'],
-  ['idDeleted','Identity deleted','Confirm local removal after it succeeds. Offer Set up MagHop and start first launch without the old identity.','Scope|The public address card cannot restore the private key. Keep device connections separate from identity data. Skip the choice if a server or radio remains on this device.','name,idManage'],
+  ['idDeleted','Identity deleted','Confirm local removal after it succeeds. Set up MagHop returns to Welcome without the old identity.','Scope|The public address card cannot restore the private key. Keep device connections separate from identity data. Skip the choice if a server or radio remains on this device.','obWelcome,idManage'],
   ['idDeleteError','Removal failed','Explain that the identity could not be removed from this device. Return to Settings to review and confirm any later attempt.','Recovery|Keep the user on the current identity after a failed key removal. Report success only after durable deletion.','idManage,idConfirmDelete']]]);
 
 mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-identity-removal'),0,
@@ -3974,11 +4009,11 @@ mvpBoards.splice(mvpBoards.findIndex(([id])=>id==='mvp-retry-window')+1,0,
 
 mvpBoards.push(
  ["mvp-restore","Restore from backup",[
-  ["rFile","Choose a backup","From Choose your name, open Restore from backup and choose the encrypted file in Files.","Entry|The secondary action is available with a blank name. Cancel returns to setup without creating or replacing an identity.","rPicker,rWrong,rDamaged,rNewer,name"],
+  ["rFile","Choose a backup","On Welcome, choose I already have an identity → Restore from backup. Select the encrypted file in Files.","Entry|No name is required. Cancel returns to the identity options without creating or replacing an identity.","rPicker,rWrong,rDamaged,rNewer,obIdentity"],
   ["rPicker","Files","Use the system document picker. This preview contains a sample backup.","Selection|Filter for .reticulumbackup and validate the contents. A cancelled picker returns to Choose a backup.","rPass,rFile"],
   ["rPass","Backup password","Show the selected filename and one secure field. Allow paste and password managers.","Prototype|Enter the sample password “trail lantern” to unlock the example. Values stay in the field and clear on exit.","rConfirm,rAuth,rFile"],
   ["rConfirm","Confirm identity","After unlocking, show the derived address suffix and the authenticated backup creation date in local time.","Install|Only Restore identity installs the key and blocked destinations together. Read older backups with an empty list. If another identity exists, stop. A save failure keeps the confirmation and permits retry. Returning to the password step requires entering the password again.","rName,rPass"],
-  ["rName","Choose a name after restore","Only the name is public here. Do not generate a status for a restored identity.","Navigation|Preserve existing preferences. Without a saved audience, start with My Contacts for the first note. Announce the restored block count only when positive. Skip the connection choice if a server or radio remains on this device.","serverChoice,psEmpty"]
+  ["rName","Choose a name after restore","Only the name is public here. Do not generate a status for a restored identity.","Navigation|Preserve existing preferences. Without a saved audience, start with My Contacts for the first note. Announce the restored block count only when positive. Skip the connection choice if a server or radio remains on this device.","obConnect,psEmpty"]
  ]],
  ["mvp-restore-errors","Restore errors",[
   ["rWrong","Wrong file","Explain which file to choose and keep the picker available.","Recovery|Validate the file contents even if the extension matches. Choosing the wrong file never changes the identity.","rPicker,rFile"],
@@ -4414,14 +4449,14 @@ const lkBoards=[
   ["lkForgot","Face ID available","Explain that new backups restore the identity and blocked contacts. Offer a biometric unlock to back it up while possible.","Access|Face ID can unlock and open Back up identity. Changing or disabling the PIN still requires the current PIN.","bkStart,lkNoAccess,lkErase"],
   ["lkNoAccess","No access","Offer another PIN attempt or an explicitly destructive start over. Never promise recovery of local history.","No bypass|The backup password does not unlock existing data. Recovery takes place from setup after confirmed erasure.","lkUnlock,lkErase"],
   ["lkErase","Confirm erasure","List what is lost, including the private identity if no backup exists. Cancel is the safe default.","Destructive action|For a linked address, include the notification sentence. Cancel changes nothing. After successful local erasure, queue unlinking even offline. The prototype only simulates erasure.","lkErased,lkNoAccess"],
-  ["lkErased","Start over","Clear the local identity, conversations, contacts, pending sends and lock. Leave external backups intact.","Next|Set up MagHop returns to Choose your name. Restore a saved encrypted backup there.","name,rFile"]]],
+  ["lkErased","Start over","Clear the local identity, conversations, contacts, pending sends and lock. Leave external backups intact.","Next|Set up MagHop returns to Welcome. Choose I already have an identity to restore an encrypted backup.","obWelcome,rFile"]]],
  ["mvp-import-identity","Import identity",[
-  ["ikSource","Choose source","Open Import identity below Continue on Choose your name or from Settings → Identity. Prefer a file.","Privacy|The source is an unencrypted private key. The browser uses examples only and never reads the clipboard or personal files.","ikFiles,ikPaste,rFile"],
+  ["ikSource","Choose source","Open Import identity from Welcome → I already have an identity or from Settings → Identity. Prefer a file.","Privacy|The source is an unencrypted private key. The browser uses examples only and never reads the clipboard or personal files.","ikFiles,ikPaste,rFile,obIdentity"],
   ["ikFiles","Files","Choose an identity key file from another Reticulum app or Python RNS.","Validation|Read only the selected file. Accept a raw 64-byte identity after validation. Never create a key if the file is absent.","ikReview,ikInvalid,ikBackup"],
   ["ikPaste","Paste key","Read the clipboard only through an explicit Paste action. Use a protected, masked control.","Input|Accept 128 hexadecimal digits or standard Base64 decoding to 64 bytes. A public address cannot import an identity. The browser supplies a simulated key.","ikPasted,ikBroken"],
   ["ikPasted","Key entered","Use a fixed mask. Keep private bytes out of labels, logs, state restoration, previews and analytics.","Review|Clear the temporary entry on cancellation or completion. Never alter the original file or clipboard without permission.","ikReview,ikBroken"],
   ["ikReview","Verify address","Derive the full LXMF delivery destination locally. Ask the owner to compare it with the address in the source app.","Trust|A structurally valid but different key can yield another address. Do not save, connect or announce before explicit confirmation.","ikName,ikFailed"],
-  ["ikName","Imported","Choose a public name before connecting. Imported identities get no starter status.","Scope|Keep locally saved routes and skip the choice if any remain. A bare key imports no block list. Never carry the previous identity’s list or status over. Use My Contacts for a first note only when there is no preference.","serverChoice,ikSource,psEmpty"]]],
+  ["ikName","Imported","Choose a public name before connecting. Imported identities get no starter status.","Scope|Keep locally saved routes and skip the choice if any remain. A bare key imports no block list. Never carry the previous identity’s list or status over. Use My Contacts for a first note only when there is no preference.","obConnect,ikSource,psEmpty"]]],
  ["mvp-import-replace","Replace identity",[
   ["ikSettings","Identity settings","Offer Import identity after Back up identity and before Delete identity. Keep encrypted restore in initial setup.","Protection|If App Lock is on, require the current PIN before opening replacement. The standalone example has a PIN.","ikVerify,ikSource,bkStart"],
   ["ikVerify","Verify PIN","Verify the current app PIN before handling the replacement.","Authorization|Use 246810 in the preview. Unlocking with Face ID alone does not authorize replacement.","ikSource,lkWait"],
@@ -4489,7 +4524,7 @@ const psBoards=[
   ['psAudience','Status privacy','Everyone comes first. The next two choices use private, end-to-end encrypted updates between MagHop users. Nobody keeps the note on this device.','Privacy|A change takes effect on Save. Narrowing a public audience removes the old text with the next announce. Never change photo visibility here.','psLocal,psEdit,psChats'],
   ['psClear','Clear status','Clear empties the draft. Save removes the status and keeps the selected audience for the next note. Cancel leaves everything intact.','Removal|Remove public text with the next announce, within 15 minutes. A missed update can leave the old text visible for up to 24 hours in MagHop or longer elsewhere. Withdraw private copies separately.','psEmpty,psProfile,psPrivate']]],
  ['mvp-status-setup','Status at setup and in My profile',[
-  ['psNameLarge','Large text at setup','One wrapping note discloses the initial public status before Continue. Keep Restore and Import available.','Dynamic Type|Allow vertical scrolling. VoiceOver reads the note with the display name field. Keep the starter text out of restored and imported identities.','name,rName,ikName,psProfile'],
+  ['psNameLarge','Large text at setup','Earlier layout showing how the visibility note wraps. Use the current name screen for the action and placement.','Dynamic Type|Allow vertical scrolling. VoiceOver reads the note with the display name field. Keep the starter text out of restored and imported identities.','obName,rName,ikName,psProfile'],
   ['psContacts','My Contacts','Existing users retain their saved status and audience. Show only the people who can see this status in the footer.','Private updates|Match saved destinations. Changes to the photo audience never edit the status audience.','psEdit,psChats'],
   ['psChats','Everyone I chat with','Share privately with people you have messaged first or replied to.','Eligibility|Receiving a message, seeing an announcement or learning a path alone never qualifies someone.','psEdit,psNobody'],
   ['psNobody','Nobody','Keep the note on this device. The owner still sees it in My profile.','Local only|Do not distribute this text. A previous public note may remain visible until the next announcement arrives or expires.','psLocal,psEmpty'],
@@ -11417,7 +11452,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-lk]');if(!b||b.disabled||!mvpIds.has(active))return;
  const f=active.slice(4),v=lkState,key=b.dataset.lk;
- const exit=v.replacing?'ikSettings':'name';
+ const exit=v.replacing?'ikSettings':'obIdentity';
  switch(key){
  case 'open':v.origin=f;lkGo(lkHome());break;
  case 'back':{
@@ -11462,7 +11497,7 @@ document.addEventListener('click',e=>{
  case 'expire':lkEndWait(f);break;
  case 'erase':lkGo('lkErase');break;
  case 'erased':phoneInstant.changeIdentity();brReset();lkState=lkExample('lkErased');historyIds.length=0;mvState.name='';lkGo('lkErased');break;
- case 'setup':lkGo('name');break;
+ case 'setup':lkGo('obWelcome');break;
  case 'import':
   v.replacing=f!=='name';v.source='file';
   if(v.replacing&&v.pin){v.purpose='import';lkGo('ikVerify')}else lkGo('ikSource');break;
@@ -12627,6 +12662,7 @@ function bcAfter(f,demo){
 }
 
 function mvScreen(id,snapshot=false,missed=null,safety=''){
+ if(Object.hasOwn(onboardingScreens,id.slice(4)))return onboardingPreview(id.slice(4),snapshot);
  if(phoneInstant.frames.has(id.slice(4))&&id!==mid('nPrompt'))return phoneInstant.screen(id.slice(4),snapshot);
  if(phoneContacts.frames.has(id.slice(4)))return phoneContacts.screen(id.slice(4),snapshot);
  if(Object.hasOwn(shViews,id.slice(4)))return shScreen(id.slice(4),snapshot);
@@ -12844,7 +12880,7 @@ function mvScreen(id,snapshot=false,missed=null,safety=''){
   }
   if(screen==='retry')foot=mvButton('Retry now',mvAct('retry'))+mvButton('Open chats',mvGo('chats'),true);
   else if(screen==='unreachable')foot=mvButton('Try again',mvAct('retry'))+mvButton('Edit server',mvGo('server'),true);
-  else if(screen==='denied')foot=mvButton('Open Settings',mvAct('osSettings'))+mvButton('Choose another server',mvGo('serverChoice'),true);
+  else if(screen==='denied')foot=mvButton('Open Settings',mvAct('osSettings'))+mvButton('Choose another server',mvGo(firstSetup?'obConnection':'serverChoice'),true);
   else foot=mvButton(off?'Connect':'Open chats',off?mvAct('retry'):screen==='online'&&phoneInstant.noticeDue()?mvGo('niNotice'):mvGo(screen==='offNoRoute'?'offSyncNone':screen==='offRoute'?'offCheck':screen==='zero'?'empty':'chats'));
   if(firstSetup)foot+=mvButton('Open chats',mvAct('openDisconnected'),true);
   break;
@@ -13004,7 +13040,7 @@ function mvCheckServerForm(settings){
 /** Only an explicit first connection can add a server. Selecting an option never mutates the list. */
 function finishServerSetup(server){
  // Retry, Edit and Choose another server resolve the same issue. Retire the error and its child forms.
- const origin=active===mid('server')&&historyIds.at(-1)===mid('serverChoice')?historyIds.at(-2):historyIds.at(-1);
+ const origin=active===mid('server')&&['mvp-serverChoice','mvp-obConnection'].includes(historyIds.at(-1))?historyIds.at(-2):historyIds.at(-1);
  const issue=Object.hasOwn(setupFailures,active.slice(4))||Object.hasOwn(setupFailures,origin?.slice(4));
  const returning=issue&&mvState.reviewingIssue;
  if(!returning)phoneInstant.reset(server);
@@ -13024,9 +13060,9 @@ function finishServerSetup(server){
  }
  if(issue){
   historyIds.length=0;mvState.reviewingIssue=false;
-  visit(mid(returning?mvState.issueChats:'online'),false);return;
+  visit(mid(returning?mvState.issueChats:'obReady'),false);return;
  }
- visit(mid('online'));
+ visit(mid('obReady'));
 }
 /** This heuristic only controls the inline hint. iOS decides whether to prompt. */
 function mvShowLocalHint(host){
@@ -13139,7 +13175,7 @@ function mvAfterDraw(){
   },1000);
  }
 }
-const mvDefaultBack={contactsMenu:'contacts',contactsActions:'contacts',contactsShare:'contactsActions',contactsRemove:'contacts',contactsReview:'contactsReceived',contactsRestricted:'contacts',contactsDetail:'contacts',contactsBlocked:'contacts',...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,phonePeers.host(frame)==='svOK'?'svList':'chats'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'name',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',serverRadio:'name',server:'serverChoice',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
+const mvDefaultBack={contactsMenu:'contacts',contactsActions:'contacts',contactsShare:'contactsActions',contactsRemove:'contacts',contactsReview:'contactsReceived',contactsRestricted:'contacts',contactsDetail:'contacts',contactsBlocked:'contacts',...Object.fromEntries([...phonePeers.frames].map(frame=>[frame,phonePeers.host(frame)==='svOK'?'svList':'chats'])),csJump:'csBoth',csBoth:'chats',csOnly:'chats',csLarge:'chats',csNone:'chats',appearance:'settings',largeAppearance:'settings',apSettings:'chats',ppDetail:'ppThread',ppThread:'ppChats',ppContacts:'ppChats',ppSettings:'ppChats',drOn:'settings',drOff:'settings',largeDrPrivacy:'settings',rFile:'obIdentity',rPicker:'rFile',rPass:'rFile',rAuth:'rPass',rWrong:'rFile',rDamaged:'rFile',rNewer:'rFile',rConfirm:'rPass',svList:'settings',svOrder:'svList',svHold:'svList',svOK:'svList',svOffice:'svList',svEdit:'svHold',svAdd:'svList',svRemove:'svOK',netMixed:'chMixed',netWait:'chPaused',netFirst:'chFirst',nOn:'settings',nDenied:'settings',nAsk:'settings',nSystem:'nDenied',nPrompt:'nAsk',anMore:'chats',anOffline:'chats',bkSettings:'chats',idCard:'settings',idCopied:'idCard',idShare:'idCard',idUnnamed:'idCard',idOffline:'idCard',idUnannounced:'idCard',idOfflineFirst:'idCard',largeIdCard:'idCard',serverChoice:'name',serverRadio:'name',server:'obConnection',online:'chats',zero:'chats',retry:'chats',unreachable:'server',denied:'server',new:'chats',empty:'chats',address:'new',contact:'thread',settings:'chats',edit:'settings',add:'chats',scan:'add',find:'add',addAddress:'add',review:'add',saved:'chats',badQR:'scan',cameraOff:'scan'};
 function mvPrep(id,from,remember=true){
  phoneInstant.prepare(id.slice(4),from?.slice(4),remember);
  phoneContacts.prepare(id.slice(4),remember);
@@ -13278,7 +13314,7 @@ document.addEventListener('click',async e=>{
   visit(mid(good?'rConfirm':'rAuth'),good);
   if(!good){$('#mock [data-restore-pass]').focus();mvSay(restoreCopy.rAuth)}break;
  }
- case 'restoreCancel':historyIds.length=0;visit(mid('name'),false);break;
+ case 'restoreCancel':historyIds.length=0;visit(mid('obIdentity'),false);break;
  case 'restoreInstall':historyIds.length=0;s.name='';brReset();brSetBlocked(!!brRestoreCount);visit(mid('rName'),false);mvSay(brRestoreCount?'Identity restored with 1 blocked contact. Choose your name.':'Identity restored. Choose your name.');break;
  case 'rnPair':case 'rnEdit':rnStart(act);break;
  case 'rnReconnect':{
@@ -13577,7 +13613,7 @@ document.addEventListener('click',async e=>{
  }
  case 'idSetUp':
   if(retainedRoutes!=='none')retainedRoutes=hasSavedRadio()?(serverDemo.length?'both':'radio'):(serverDemo.length?'server':'none');
-  historyIds.length=0;visit(mid('name'),false);break;
+  historyIds.length=0;visit(mid('obWelcome'),false);break;
  case 'idCopy':await idCopyAddress(b,idProfile(screen));break;
  case 'idShare':await idOpenShare(idProfile(screen),b);break;
  case 'idCancel':idCloseSheet();break;
@@ -13779,7 +13815,7 @@ const libraryBoardTags={
  'report-hidden':'report hidden contact card verification signature pending privacy evidence removed selection review',
  'blocked-list':'block blocked unblock settings privacy contacts','blocked-address':'block blocked contacts address privacy paste','blocked-pickers':'block blocked contacts chat privacy accessibility large-text',
  'safety-help':'support help settings privacy block report','safety-support':'support help contact form website privacy policy',
- start:'onboarding',appearance:'appearance settings theme',link:'connection server',
+ start:'launch',onboarding:'onboarding setup first-launch','onboarding-options':'onboarding setup options','setup-reference':'setup reference',appearance:'appearance settings theme',link:'connection server',
  'manual-announce':'announce connection',add:'contacts add',save:'contacts add',
  'contact-share':'contacts saved share contact card send address recipient menu long press profile',
  'contact-receive':'contacts share card chat received add save review address privacy',
@@ -13854,21 +13890,22 @@ const libraryEarlierTags={
 };
 // Tags shared by individual states on different boards.
 const libraryTagGroups={
+ welcome:'obWelcome',name:'obName',restore:'obIdentity',prometheus:'obConnect obConnection',...(setupRadioEnabled?{radio:'obConnection'}:{}),
  video:viPhone.ids.join(' '),trim:'viTrim viLimit viPrivateTrim',compression:'viDraft viPrivateDraft viPending viPreparing viLater viFailed viTooLarge viPrepareFailed viDetailsFailed viRelayDecision',captions:'viSubtitles viPlayer',
  shared:'contact rhDetail dpContact ppDetail',links:'shLinks shLink',gallery:'shPhotos shPhoto',missing:'shMissing maFileMissing maFileListMissing maFileListGone',
  animation:'launch',status:'ppProfile ppPhoto',settings:'psProfile psEdit psAudience settings apSettings ppSettings bkSettings ikSettings drSettings idManage lkPrivacy acPrivacy ppPrivacy',attachments:'urTray viAttach viMixed viDraft viInfo',accessibility:'urLarge psLarge npLarge viLarge viSubtitles',
- privacy:'lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy psAudience psNameLarge name',
- identity:'name edit ikLarge ikLargeReplace',profile:'name edit rName ikName psNameLarge',
- server:'serverChoice server unreachable denied alPause',connection:'serverChoice server',permission:'server denied cameraOff lkPermit lkDenied maMic maDenied maCamera maPhotosPermission acMic acDenied',
+ privacy:'obName obCode lkPrivacy lkCover lkNotice npFull npName npHidden npLarge alOriginal alShare alCopy psAudience psNameLarge name',
+ identity:'obWelcome obName obIdentity name edit ikLarge ikLargeReplace',profile:'obName name edit rName ikName psNameLarge',
+ server:'obConnect obConnection serverChoice server unreachable denied alPause',connection:'obConnect obConnection obReady serverChoice server',permission:'server denied cameraOff lkPermit lkDenied maMic maDenied maCamera maPhotosPermission acMic acDenied',
  error:'maFileFailed maFileMissing denied unreachable retry badQR cameraOff idDeleteError bkError bkMismatch lkWrong lkMismatch chFailed svHold alProblems alTimeout maVFailed maVLost maTallLost maLost maRejected maTooLarge maUnsupported maInterrupted maExpired drFailed failedDeleteError rlInvalid',
  chats:'ppChats ppOffline ppWaiting ppReceived ppRevoked rhList rhSelected rlInbox anHold',
  chat:'chats thread ppThread largeChat rhOpen rhClosed acChat rlSend offLate',
- contacts:'new address ppContactsOnly largeContact alContact alContacts drSupported drUnseen',
- qr:'scan badQR cameraOff rlScan ppCard ppExport ppShare',
+ contacts:'obReady obFriend obCode new address ppContactsOnly largeContact alContact alContacts drSupported drUnseen',
+ qr:'obFriend obCode scan badQR cameraOff rlScan ppCard ppExport ppShare',
  camera:'scan badQR cameraOff rlScan maCamera maDenied',
  address:'address addAddress review idCopied rlScan rlDetail largeRlDetail',
  search:'find new alSearch alNoResults psNew psFind',empty:'empty zero alEmpty alNoResults rlNone shEmpty',
- notifications:'npFull npName npHidden npLarge lkNotice',backup:'ikBackup ikBacked',import:'ikLarge ikLargeReplace',
+ notifications:'npFull npName npHidden npLarge lkNotice',backup:'obIdentity ikBackup ikBacked',import:'obIdentity ikLarge ikLargeReplace',
  'app-lock':'lkLarge lkLargeHelp',pin:'lkLarge lkLargeHelp', 'face-id':'lkOn lkForgot',
  delete:'lkErase lkErased alClear maRemove maRemoved ppRemove ppRemoved svRemove',
  photo:'maPhoto maMedium maOriginal maPhotos maViewer maPhotosPermission maCamera maReceived maDownload maLost shPhotos shPhoto',
@@ -13887,6 +13924,11 @@ const libraryTagGroups={
 };
 // Include familiar headings when the compact tab uses a shorter name.
 const libraryNames={
+ obWelcome:['Get started','Set up MagHop'],obName:['Create my identity','Public name','Name or nickname'],
+ obConnect:['Prometheus One','Recommended server','1.maghop.app:4242'],obReady:['Connected','Open chats'],
+ obIdentity:['I already have an identity','Restore from backup','Import identity'],
+ obConnection:['Other ways to connect','Custom server',setupRadioEnabled?'LoRa radio':''],
+ obFriend:['Scan QR code','Enter address'],obCode:'Show my code',
  jlHistory:'Jump to latest message Scroll to bottom of conversation',jlIncoming:'New messages below Jump to latest',jlEnd:'At the bottom of the conversation',
  apNew:'Active peers Message Add contact new peer',apSaved:'Saved contact Contact details',apServer:'Active peers server Disconnect Remove server',
  apConnection:'Connection Active peers personal status',apLarge:'Largest text AX5 peer sheet',apAway:'Offline disconnected expired peer',
@@ -14161,6 +14203,7 @@ const radioExamples={
  'listen-only':'Listen only','power-warning':'Power warning'
 };
 const radioRoutes={
+ 'mvp-obConnection':setupRadioEnabled?['first-method']:[],
  'mvp-serverChoice':setupRadioEnabled?['first-choice','first-radio','first-method','first-connected','first-failed','first-listen']:[],
  'mvp-serverRadio':['first-method','first-connected','first-failed','first-listen','no-servers'],
  'mvp-svOK':['remove-last','empty-servers'],'mvp-svList':['empty-servers','remove-last','no-routes'],'mvp-svRemove':['remove-last','remove-only-radio','no-routes'],
@@ -14198,6 +14241,17 @@ function drawScreenNotes(){
  if(['settings','modem','review','mvp-rnBoth','mvp-rnOnly'].includes(active))$('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" data-radio-power href="'+radioPowerURL()+'">Transmit power adjusted →</a>');
  for(const key of radioRoutes[active]||[])$('#details .routes').insertAdjacentHTML('beforeend','<a class="utility" data-radio-example="'+key+'" href="radio/index.html?screen='+key+'">'+radioExamples[key]+' →</a>');
  applyRadioExamples($('#details'));
+ const key=active.slice(4);
+ if(Object.hasOwn(onboardingScreens,key)){
+  const group=board==='mvp-onboarding'?'setup':'options';
+  const png=group==='options'&&!setupRadioEnabled?'View PNG with radio':'View PNG';
+  $('#details .introtext').insertAdjacentHTML('afterend','<div class="routes"><a class="utility" data-onboarding-link="'+key+'">Open interactive setup ↗</a><a class="utility" data-onboarding-board="'+group+'">'+png+' ↗</a><a class="utility" href="onboarding/README.md">Design notes ↗</a></div>');
+  refreshOnboarding();
+ }
+ if(['mvp-name','mvp-serverChoice','mvp-serverRadio','mvp-psNameLarge'].includes(active)){
+  const current=isConnectionChoice(key)?'obConnection':'obName';
+  $('#details').insertAdjacentHTML('afterbegin','<div class="routes"><button data-screen="'+mid(current)+'">Earlier layout · Open current design →</button></div>');
+ }
  if(['import','security','pin','unlock'].includes(board))$('#details').insertAdjacentHTML('afterbegin','<div class="routes"><button data-screen="'+(board==='import'?'mvp-ikSource':'mvp-lkPrivacy')+'">Superseded · Open current design →</button></div>');
 }
 function draw(){
@@ -14218,9 +14272,9 @@ function visit(id,remember=true,fromChats=false){
  if(id===mid('svRemove')&&!canRemoveServer(serverDemo))id=mid('svOK');
  if(id===mid('serverChoice')&&remember&&['name','psNameLarge','ikName','rName'].includes(active.slice(4))){
   const destination=keptConnection();
-  if(destination){
+  if(destination||['mvp-rName','mvp-ikName'].includes(active)){
    psSaved=['name','psNameLarge'].includes(active.slice(4))?psFresh():psEmpty();
-   psDraft=null;id=mid(destination);
+   psDraft=null;id=mid(destination||'obConnect');
   }
  }
  // Back from a subpage preserves the originating mode. Catalog links start a fresh first-run example.
@@ -14377,7 +14431,7 @@ $('#prev').onclick=()=>visit(allIds[(allIds.indexOf(active)-1+allIds.length)%all
 $('#next').onclick=()=>visit(allIds[(allIds.indexOf(active)+1)%allIds.length]);
 $('#fullboard').onclick=showBoard;$('#closeDialog').onclick=()=>$('#boardDialog').close();
 $('#startChats').onclick=()=>visit('mvp-chats');
-$('#startRadio').onclick=()=>visit('mvp-name');$('#startIdentity').onclick=()=>visit('mvp-add');
+$('#startIdentity').onclick=()=>visit('mvp-add');
 $('#wordmark-art').innerHTML=inlineBubble(true);$('#ds-mark').innerHTML=inlineBubble(true);$('#coverart').innerHTML=inlineBubble();$('#motionToggle').onclick=()=>setMotion(!paused);$('#downloadArt').onclick=saveGraphic;
 window.addEventListener('resize',()=>{scaleMock();scaleBoard()});new ResizeObserver(scaleMock).observe($('.stage'));
 motionPreference.addEventListener('change',e=>setMotion(e.matches));
@@ -14403,7 +14457,7 @@ else {
   history.replaceState(null,'');
  }else{
   if(initial.get('screen')==='mvp-serverRadio'&&setupRadioEnabled)mvState.serverChoice='radio';
-  visit(screens[initial.get('screen')]?initial.get('screen'):'mvp-name',false);
+  visit(screens[initial.get('screen')]?initial.get('screen'):'mvp-obWelcome',false);
  }
  // Following #library can clear dialog focus after the initial render.
  const firstFileControl=$('#mock [data-ma=fdCancel],#mock .sc-ask-layer [data-sc=cancel]')||
@@ -14446,6 +14500,7 @@ else {
  for(const link of document.querySelectorAll('[data-radio-power]'))link.href=radioPowerURL();
  for(const link of document.querySelectorAll('[data-radio-limit]'))link.search=new URLSearchParams({screen:'limit',device:'iphone',theme:designTheme,scheme:document.documentElement.dataset.theme});
  applyRadioExamples(document);
+ refreshOnboarding();
  const pop=designTheme==='pop',dark=document.documentElement.dataset.theme==='dark';
  $('#ap-material').innerHTML='<span>Surface <b>'+(pop?'Solid':'165° gradient')+'</b></span><span>Title <b>'+(pop?'Heavy':'Bold')+'</b></span><span>Action <b>'+(pop&&dark?'Lime':'Blue')+' capsule</b></span>';
  $('#ds-colors').innerHTML = roles.map(([token,label]) => {
