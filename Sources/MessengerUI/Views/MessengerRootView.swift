@@ -34,6 +34,10 @@ public struct MessengerRootView: View {
     @ViewState private var setupOptions: MessengerLaunchOptions?
     /// Where the first-launch setup continues after the identity was chosen.
     @ViewState private var onboardingStart: OnboardingStart?
+    /// Whether the device is an iPhone Duo, for the setup before `HomeView`.
+    @ViewState private var isDuo = DuoDevice.isKnown()
+    /// When this view first loaded.
+    @ViewState private var startedAt: Date?
 
     /// The launch arguments in effect.
     private let options: MessengerLaunchOptions
@@ -93,6 +97,8 @@ public struct MessengerRootView: View {
                     keyStore: store,
                     blockListFile: setupScreenshot == nil ? (try? dataDirectory()).map(BlockListStore.defaultFile(in:)) : nil,
                     startingStatus: options.useMockEngine ? nil : (try? dataDirectory()).map(StartingStatus.init(directory:)),
+                    setupName: isGuided && setupScreenshot == nil ? (try? dataDirectory()).map(SetupName.init(directory:)) : nil,
+                    isGuided: isGuided,
                     screenshot: setupScreenshot
                 ) { start in
                     onboardingStart = start
@@ -110,6 +116,11 @@ public struct MessengerRootView: View {
         .appLock(options: options, eraseLocalData: { await eraseLocalData() }, setUp: { setUpNewIdentity() })
         // The theme, the color scheme and the tint, once for the window.
         .magHopAppearance()
+        .onDuoFound {
+            guard !isDuo else { return }
+            DuoDevice.remember()
+            isDuo = true
+        }
         .task {
             await start()
         }
@@ -132,6 +143,7 @@ public struct MessengerRootView: View {
     /// there is no identity yet.
     private func start() async {
         guard case .loading = state, options.launchFrame == nil else { return }
+        if startedAt == nil { startedAt = Date() }
         if let directory = try? dataDirectory(), IdentityRemoval.isAwaitingSetup(directory: directory),
            !(options.useMockEngine && options.resetData) {
             InstantNotificationEnvironment.shared.useNoIdentity()
@@ -140,6 +152,7 @@ public struct MessengerRootView: View {
         }
         if setupScreenshot != nil {
             // Screenshots of the restore path use a throwaway store and never touch the mock key.
+            await identifyDevice()
             state = .choosingIdentity(IdentityStore(secrets: InMemoryKeychain()))
             return
         }
@@ -160,6 +173,7 @@ public struct MessengerRootView: View {
             if try !store.hasKey() {
                 InstantNotificationEnvironment.shared.useNoIdentity()
                 guard activeOptions.createsMockIdentity else {
+                    await identifyDevice()
                     state = .choosingIdentity(store)
                     return
                 }
@@ -170,6 +184,23 @@ public struct MessengerRootView: View {
             return
         }
         await load()
+    }
+
+    /// Whether the first setup is the guided one of iPhone.
+    private var isGuided: Bool {
+        GuidedSetup.isUsed(isPhone: MagHopDevice.isPhone, isDuo: isDuo || options.duoPoses?.isEmpty == false)
+    }
+
+    /// Gives the system the time to report a fold before the first setup opens: iPhone Duo has another
+    /// one, and closed it looks like any iPhone. Only the first launch without an identity waits, on a
+    /// system that knows such a device, and hardly longer than the launch animation takes. A report that
+    /// comes later still changes the setup (`IdentitySetupFlow`).
+    private func identifyDevice() async {
+        guard DuoDevice.mayBeFound else { return }
+        let end = (startedAt ?? Date()).addingTimeInterval(DuoDevice.reportTime)
+        while !isDuo, Date() < end, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(40))
+        }
     }
 
     /// The launch options in effect: the launch arguments, or `setupOptions` after Set up
@@ -507,7 +538,10 @@ struct HomeView: View {
     @ViewBuilder
     private var content: some View {
         if isOnboarding || model.needsSetup {
-            OnboardingFlow(model: model, screen: options.screen, start: onboardingStart) { peer in
+            OnboardingFlow(
+                model: model, screen: options.screen, start: onboardingStart,
+                isGuided: GuidedSetup.isUsed(isPhone: MagHopDevice.isPhone, isDuo: isOnDuo)
+            ) { peer in
                 isOnboarding = false
                 path = peer.map { [.chat($0)] } ?? []
             } openRoute: { route in

@@ -11,8 +11,12 @@ import UniformTypeIdentifiers
 /// path (debug builds, with `--mock-engine`). They run on a throwaway in-memory key store with a
 /// sample backup, so the mock identity is never touched.
 enum IdentitySetupScreenshot: String, CaseIterable {
-    /// "Choose your name" with Restore from backup.
+    /// The first step: "Choose your name" with Restore from backup, or Welcome in the guided setup.
     case setup = "setup-identity"
+    /// Welcome, "Choose your name" and Keep your identity of the guided setup; the first step elsewhere.
+    case welcome = "setup-welcome"
+    case name = "setup-name"
+    case keepIdentity = "setup-keep-identity"
     /// The file step.
     case file = "restore-file"
     /// The file step after choosing a file that is not a backup.
@@ -59,8 +63,10 @@ enum IdentitySetupScreenshot: String, CaseIterable {
     func apply(to restore: IdentityRestore, keyImport: IdentityImport) async -> [IdentitySetupFlow.Route] {
         #if DEBUG
         switch self {
-        case .setup:
+        case .setup, .welcome, .keepIdentity:
             return []
+        case .name:
+            return [.name]
         case .importSource:
             return [.importIdentity]
         case .importPasteEmpty:
@@ -121,11 +127,15 @@ enum IdentitySetupScreenshot: String, CaseIterable {
 /// (`mvp-import-identity` board), shows the derived address, and installs it after confirmation.
 /// Nothing is created or installed before one of them.
 ///
+/// The guided setup of iPhone (`isGuided`) has Welcome in its place, with the name as a step of its own
+/// and the two other ways in the sheet Keep your identity. What they lead to is the same.
+///
 /// The restore screens have no board of their own: they follow the backup boards
 /// (`mvp-identity-backup`, `mvp-backup-recovery`) and the step screens of the setup.
 struct IdentitySetupFlow: View {
-    /// The screens of the restore path.
+    /// The screens of the restore path, and the name of the guided setup.
     enum Route: Hashable {
+        case name
         case file
         case password
         case confirm
@@ -136,8 +146,9 @@ struct IdentitySetupFlow: View {
     let keyStore: IdentityStore
     /// A state to show at once, for screenshots.
     var screenshot: IdentitySetupScreenshot?
-    /// The personal status of a new identity; nil for none (demo data).
-    let startingStatus: StartingStatus?
+    /// Whether the setup is the guided one. It may turn out a moment later that it is not
+    /// (`DuoDevice`); what was typed stays then.
+    let isGuided: Bool
     /// Called once the identity exists, with where the setup continues.
     let finish: (OnboardingStart) -> Void
 
@@ -147,39 +158,60 @@ struct IdentitySetupFlow: View {
     @ViewState private var keyImport: IdentityImport
     /// Whether creating the new identity failed.
     @ViewState private var creationFailed = false
+    /// What creates the identity, once.
+    @ViewState private var creation: IdentityCreation
+    /// Whether Keep your identity is open, over Welcome.
+    @ViewState private var keepsIdentity = false
+    /// The VoiceOver focus on the action that opens it.
+    @AccessibilityFocusState private var keepFocus: Bool
 
     /// Creates the flow over `keyStore`; a restored backup's block list is written to
-    /// `blockListFile` before the identity's model starts.
+    /// `blockListFile` before the identity's model starts. A new identity gets the status of
+    /// `startingStatus`, nil for none (demo data), and its name is kept in `setupName`.
     init(
-        keyStore: IdentityStore, blockListFile: URL? = nil, startingStatus: StartingStatus? = nil,
-        screenshot: IdentitySetupScreenshot? = nil, finish: @escaping (OnboardingStart) -> Void
+        keyStore: IdentityStore, blockListFile: URL? = nil, startingStatus: StartingStatus? = nil, setupName: SetupName? = nil,
+        isGuided: Bool = false, screenshot: IdentitySetupScreenshot? = nil, finish: @escaping (OnboardingStart) -> Void
     ) {
         self.keyStore = keyStore
-        self.startingStatus = startingStatus
+        self.isGuided = isGuided
         self.screenshot = screenshot
         self.finish = finish
         _restore = ViewState(initialValue: IdentityRestore(keyStore: keyStore, blockListFile: blockListFile))
         _keyImport = ViewState(initialValue: IdentityImport(keyStore: keyStore))
+        _creation = ViewState(initialValue: IdentityCreation(
+            keyStore: keyStore, startingStatus: startingStatus, setupName: setupName
+        ))
     }
 
-    /// The name step with the restore screens pushed over it.
+    /// The first step, Welcome or the name, with the other screens pushed over it.
     var body: some View {
         NavigationStack(path: $path) {
-            DisplayNameStep(
-                form: $form,
-                actionTitle: "Continue",
-                disclosure: StartingStatus.setupNote,
-                showsMark: true,
-                footer: AnyView(IdentityChoiceRows(
-                    restore: { path.append(.file) },
-                    importIdentity: { path.append(.importIdentity) }
-                ))
-            ) {
-                createNew()
+            Group {
+                if isGuided {
+                    GuidedWelcomeStep(
+                        start: { open(.name) }, keepIdentity: { keepsIdentity = true }, keepFocus: $keepFocus
+                    )
+                } else {
+                    DisplayNameStep(
+                        form: $form,
+                        actionTitle: "Continue",
+                        disclosure: StartingStatus.setupNote,
+                        showsMark: true,
+                        footer: AnyView(IdentityChoiceRows(
+                            restore: { path.append(.file) },
+                            importIdentity: { path.append(.importIdentity) }
+                        ))
+                    ) {
+                        createNew()
+                    }
+                }
             }
             .navigationBarHiddenOnIOS()
             .navigationDestination(for: Route.self) { route in
                 switch route {
+                case .name:
+                    GuidedNameStep(form: $form) { createNew() }
+                        .magHopNavigationTitle()
                 case .file:
                     RestoreFileStep(restore: restore) { path.append(.password) }
                         .magHopNavigationTitle()
@@ -208,8 +240,22 @@ struct IdentitySetupFlow: View {
                 keyImport.discard()
             case .file?: restore.goBack(to: .chooseFile)
             case .password?: restore.goBack(to: .password)
-            case .confirm?, .importIdentity?: break
+            case .name?, .confirm?, .importIdentity?: break
             }
+        }
+        .sheet(isPresented: $keepsIdentity) {
+            if path.isEmpty { keepFocus = true }
+        } content: {
+            KeepIdentitySheet(
+                restore: { keepIdentity(with: .file) },
+                importIdentity: { keepIdentity(with: .importIdentity) }
+            )
+        }
+        .onChange(of: isGuided) { _, isGuided in
+            // An iPhone Duo was found: its first step is the name, with what was typed.
+            guard !isGuided else { return }
+            keepsIdentity = false
+            path.removeAll { $0 == .name }
         }
         .alert("Couldn’t create identity", isPresented: $creationFailed) {
             Button("OK", role: .cancel) {}
@@ -218,20 +264,30 @@ struct IdentitySetupFlow: View {
         }
         .task {
             guard let screenshot else { return }
-            path = await screenshot.apply(to: restore, keyImport: keyImport)
+            path = await screenshot.apply(to: restore, keyImport: keyImport).filter { isGuided || $0 != .name }
+            keepsIdentity = isGuided && screenshot == .keepIdentity
         }
     }
 
-    /// Continue: the user chose a new identity.
+    /// Opens a step; a second tap while it comes in does not open it twice.
+    private func open(_ route: Route) {
+        if path.last != route { path.append(route) }
+    }
+
+    /// A choice of Keep your identity: closes the sheet and opens the way.
+    private func keepIdentity(with route: Route) {
+        open(route)
+        keepsIdentity = false
+    }
+
+    /// Continue or Create my identity: the user chose a new identity. It is created once.
     private func createNew() {
-        guard form.displayNameError == nil else { return }
-        do {
-            _ = try keyStore.createNew(startingStatus: startingStatus)
-        } catch {
-            creationFailed = true
-            return
+        switch creation.create(name: form.displayName) {
+        case .created: finish(OnboardingStart(name: form.displayName, startsAtServer: true))
+        case .existing: finish(OnboardingStart(name: form.displayName, startsAtServer: false))
+        case .failed: creationFailed = true
+        case .ignored: break
         }
-        finish(OnboardingStart(name: form.displayName, startsAtServer: true))
     }
 
     /// Restore identity: installs the decrypted key, then continues with the name.

@@ -36,6 +36,9 @@ enum DuoDevice {
     /// The key of the model identifier that reported a hinge or a fold.
     static let storageKey = "duo.modelIdentifier"
 
+    /// How long the first setup waits for a hinge or a fold, in seconds from the launch.
+    static let reportTime: TimeInterval = 1.6
+
     /// Whether this model was found to be an iPhone Duo before.
     static func isKnown(model: String = modelIdentifier, in defaults: UserDefaults = .standard) -> Bool {
         !model.isEmpty && defaults.string(forKey: storageKey) == model

@@ -13,12 +13,15 @@ struct RadioSetupView: View {
     let step: RadioSetupModel.Step
     /// What Connect does in the first setup; nil connects the radio here and goes back once it is on.
     var connectFirst: (() -> Void)?
+    /// Whether the first step says what a radio can’t do: in the guided setup, which has no list of
+    /// connections that says it before.
+    var showsLimits = false
 
     /// The step.
     var body: some View {
         Group {
             switch step {
-            case .method: RadioMethodStep(setup: setup)
+            case .method: RadioMethodStep(setup: setup, showsLimits: showsLimits)
             case .bluetooth: RadioNearbyStep(setup: setup)
             case .wifi: RadioAddressStep(setup: setup)
             case .settings: RadioSettingsStep(setup: setup)
@@ -132,6 +135,7 @@ struct RadioSetupNote: View {
 /// Add radio: Bluetooth LE or Wi-Fi. A method that the build or the device lacks is left out.
 private struct RadioMethodStep: View {
     let setup: RadioSetupModel
+    let showsLimits: Bool
     @Environment(\.pushRoute) private var pushRoute
 
     /// The methods.
@@ -146,6 +150,7 @@ private struct RadioMethodStep: View {
                     row("wifi", "Wi-Fi", "Enter the radio’s address and port.", .wifi)
                 }
                 RadioSetupNote(text: "Both options use LoRa to send and receive messages.")
+                if showsLimits { RadioSetupNote(text: RelayPresentation.radioNote) }
             }
         }
     }

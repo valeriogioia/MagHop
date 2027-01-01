@@ -74,6 +74,11 @@ public final class FirstServerSetup {
     public var draft = ServerDraft()
     /// Whether a Connect is being saved; a second one is ignored meanwhile.
     public private(set) var isSaving = false
+    /// Whether the name was chosen before the app was last closed, in the guided setup: it goes on after
+    /// that step then.
+    public let hasKeptName: Bool
+    /// Where the guided setup keeps the name until the settings have it.
+    @ObservationIgnored private let setupName: SetupName
     /// Whether the steps of the radio were opened: what was typed there stays from then on.
     @ObservationIgnored private var hasBegunRadio = false
 
@@ -84,10 +89,22 @@ public final class FirstServerSetup {
         self.model = model
         hasSavedServer = model.hasSavedServer
         hasSavedRoute = hasSavedServer || model.hasSavedRadio
-        nameForm = SettingsForm(settings: model.settings)
-        if nameForm.trimmedDisplayName.isEmpty {
-            nameForm.displayName = name
+        var form = SettingsForm(settings: model.settings)
+        let setupName = SetupName(directory: model.storeDirectory)
+        let keptName = form.trimmedDisplayName.isEmpty ? setupName.name(for: model.ownDestination) : nil
+        if form.trimmedDisplayName.isEmpty {
+            form.displayName = name.isEmpty ? keptName ?? "" : name
         }
+        nameForm = form
+        hasKeptName = keptName != nil
+        self.setupName = setupName
+    }
+
+    /// Keeps the name of the form for a later launch, until a connection saves it in the settings. It is
+    /// not announced.
+    public func keepName() {
+        guard nameForm.displayNameError == nil else { return }
+        try? setupName.keep(nameForm.trimmedDisplayName, for: model.ownDestination)
     }
 
     /// The options to choose from: a radio only where the device and the build can use one.
@@ -159,7 +176,9 @@ public final class FirstServerSetup {
         model.leaveFirstServerOut()
         var form = SettingsForm(settings: model.settings)
         form.displayName = nameForm.displayName
-        return await model.apply(form)
+        guard await model.apply(form) else { return false }
+        setupName.forget()
+        return true
     }
 
     /// Saves a form with the chosen name, then makes sure the app is connecting.
@@ -172,6 +191,7 @@ public final class FirstServerSetup {
         let previous = model.settings.endpoint
         let hasFailed = model.connectionPhase.isProblem
         guard await model.apply(form) else { return false }
+        setupName.forget()
         if !model.settings.connectionEnabled {
             await model.connect()
         } else if hasFailed, model.settings.endpoint == previous {
