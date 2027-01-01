@@ -1469,15 +1469,16 @@ struct ChatView: View {
                 return
             }
         }
+        // The sheet asks the model: inside it the state of this view reads as empty.
+        let text = draft
         if byRadio == nil, let request = RadioFileRequest(
-            about: { model.radioFileQuestion(caption: draft, draft: wholeDraft) },
+            about: { model.radioFileQuestion(caption: text, draft: model.attachmentDraft(for: destination)) },
             answer: { send(sendDirectly: sendDirectly, byRadio: $0) },
             closed: { end in if end != .chosen { focus(.composer) } }
         ) {
             attach.radioQuestion = request
             return
         }
-        let text = draft
         isHandingOver = true
         Task {
             defer { isHandingOver = false }
