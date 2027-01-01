@@ -146,7 +146,7 @@ function list(){
 const syncExample=()=>syncSnapshot&&['checking','offline'].includes(s.screen);
 const canRefresh=()=>syncExample()||(s.connected&&network.relayEnabled());
 function connectionText(){
- if(!s.connected&&!syncExample())return 'Disconnected';
+ if(!s.connected&&!syncExample())return network.radioAttempt()||'Disconnected';
  if(sync===1)return 'Connected, checking for messages...';
  if(sync===2)return syncTimer?'Connected, receiving 4 of 7':'Connected, receiving 0 of 1';
  return 'Connected';
@@ -158,7 +158,7 @@ function refreshIcon(){
 }
 function sidebar(){
  return `<aside class="mac-side" aria-label="Chats"><div class="mac-top">${traffic(true)}${ib('toggle','sidebar','Hide sidebar · ⌃⌘S',17)}</div>
- <div class="mac-current"><div><h1>Chats${mark}</h1><button data-act="screen:connection" title="${connectionText()}" aria-description="${syncDescription()}" class="byline ${s.connected||syncExample()?'':'off'}"><i aria-hidden="true"></i><span class="mac-status-text">${connectionText()}</span></button></div>${ib('plus','plus','New chat or add contact',23,'mac-icon mac-plus')}</div>
+ <div class="mac-current"><div><h1>Chats${mark}</h1><button data-act="screen:connection" title="${connectionText()}" aria-description="${syncDescription()}" class="byline ${s.connected||syncExample()?'':network.radioAttempt()?'busy':'off'}"><i aria-hidden="true"></i><span class="mac-status-text">${connectionText()}</span></button></div>${ib('plus','plus','New chat or add contact',23,'mac-icon mac-plus')}</div>
  ${searchField('find','Search chats',find)}
  <div class="mac-filter"><button class="${!filter?'on':''}" aria-pressed="${!filter}" data-act="all">All</button><button class="${filter?'on':''}" aria-pressed="${filter}" data-act="unread">Unread</button>${WideContacts.entry()}${network.relayEnabled()||syncExample()?`<button data-act="sync" class="sync" aria-label="Check for messages" title="Check for messages · ⌘R" ${canRefresh()?'':'disabled'}>${refreshIcon()}</button>`:''}</div>
  <div class="mac-list">${list()}</div>

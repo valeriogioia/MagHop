@@ -14,7 +14,14 @@ window.ConnectionRadio=(()=>{
   /** Return an independent radio draft, separate from the server list and its retry timers. */
   function create(screen){
     const status=screen==='radio-add'?'none':screen==='radio-down'?'disconnected':'ready';
-    return {status,name:'RNode Alba',profile:'Medium Fast',sf:9,radioOnly:screen==='radio-only'};
+    return {status,name:'RNode Alba',profile:'Medium Fast',sf:9,radioOnly:screen==='radio-only',dropped:screen==='radio-down'};
+  }
+
+  /** A user-initiated disconnect does not simulate the lost-link example. */
+  function attempt(radio,detail=false){
+    if(radio?.status!=='connecting')return '';
+    if(detail)return radio.dropped?'Reconnecting to radio…':'Connecting to radio…';
+    return radio.dropped?'Reconnecting':'Connecting';
   }
 
   /** Keep spoken and visible setup states in sync across window sizes. */
@@ -27,5 +34,5 @@ window.ConnectionRadio=(()=>{
     return profile+' · SF'+(profiles[profile]??sf);
   }
 
-  return Object.freeze({screens,peer,profiles,antenna,icon,create,label,profileLabel});
+  return Object.freeze({screens,peer,profiles,antenna,icon,create,attempt,label,profileLabel});
 })();

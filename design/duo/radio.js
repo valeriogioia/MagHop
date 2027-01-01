@@ -36,7 +36,7 @@
     const {name,sf,status}=radio;
     return status==='none'?row('radio',R.icon,'Add radio','RNode via Bluetooth LE'):
       status==='ready'?row('radio',R.icon,name,'Bluetooth LE · SF'+sf,state(R.label(status),true)):
-      status==='connecting'?row('radio',R.icon,name,'Bluetooth LE',state(R.label(status),false),false,true):
+      status==='connecting'?row('radio',R.icon,name,'Bluetooth LE',state(R.attempt(radio)+'…',false),false,true):
       row('radio',R.icon,name,'Bluetooth LE · Disconnected','<span class="dr-retry">Reconnect</span>',false);
   }
   function summary(header){

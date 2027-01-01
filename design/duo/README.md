@@ -76,6 +76,10 @@ Choose **First setup** in the reference footer from Cover, Open or any other pos
 
 ## TCP servers and a Bluetooth radio
 
+[First radio attempt](../radio/index.html?device=duo&screen=first-connecting) · [Both attempts failed](../radio/index.html?device=duo&screen=both-failed) · [Radio working after TCP failure](../radio/index.html?device=duo&screen=first-both)
+
+Follow the [combined status rules](../README.md#tcp-servers-and-a-bluetooth-radio). With no usable route, the first radio attempt reads **Connecting** in Chats and **Connecting to radio…** in Connection. Reserve **Reconnecting** for recovery after a link drops. If both attempts fail, show **Disconnected** with a separate gray note below each failed route. Keep **Connected** when either route works.
+
 For the first release, use [manual Radio settings](../radio/index.html?device=duo&screen=setup) for **Bandwidth**, **Spreading factor** and **Coding rate**, then [Review your radio](../radio/index.html?device=duo&screen=review). Named [LoRa presets](../README.md#lora-profiles) in earlier examples are for a future release. A radio may be the only saved route. If that radio can only receive, show [Listen only](../radio/README.md#frequency-and-power) instead of Connected.
 
 The [combined Connection proposal](../MagHop-iPhone-Duo.html?screen=connection-radio) uses the [same radio states as iOS](../README.md#tcp-servers-and-a-bluetooth-radio). The prototype simulates Bluetooth and server actions. **Peers** retains the original TCP examples.

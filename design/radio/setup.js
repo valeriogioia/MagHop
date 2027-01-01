@@ -83,7 +83,9 @@
     'first-radio':['LoRa radio','Continue to the radio methods. No server is saved or contacted.'],
     'first-method':['First radio','Choose Bluetooth LE or Wi-Fi. Back preserves the connection choice and drafts.'],
     'first-connected':['First connection ready','The radio is the only saved route. Open chats finishes first setup. Use the status in Chats to manage connections.'],
-    'first-both':['Server and radio saved','The first server attempt failed. The radio connected. Open TCP servers to check the saved server or Open chats to finish.'],
+    'first-connecting':['Connecting to radio','The saved server did not respond. Open chats to see Connecting, or simulate a successful radio link.'],
+    'both-failed':['Server and radio unavailable','Try again retries the server. Reconnect retries the radio. Open chats keeps both saved connections.'],
+    'first-both':['Server and radio saved','A working route keeps MagHop connected. Open the saved server or the radio to inspect it.'],
     'first-wifi-failed':['First Wi-Fi attempt failed','Edit address keeps the address, port and radio settings. Keep or correct the values, then continue through review and connect again.'],
     'first-failed':['First radio unavailable','Try again, choose a server instead, or finish setup offline. In Chats, select Disconnected to return to the saved radio.'],
     'first-listen':['First radio · Listen only','You can finish setup while listening. Edit the frequency or add a server to send.'],
@@ -104,16 +106,26 @@
   const listenAdvice='You can receive messages, but you can’t send on this frequency.';
   const params=new URLSearchParams(location.search);
   let first,choice,servers,serverDraft,returnToResult,externalSetup,externalName,openedChats,supportsRadio;
+  const combinedViews=['first-connecting','both-failed','first-both'];
+  const combined=()=>combinedViews.includes(view);
+  const combinedResult=()=>connected||radioReady()?'first-both':radioAttempt?'first-connecting':'both-failed';
+  let radioAttempt,serverFailed,combinedExample,radioTimer;
   function firstResult(){
-    if(servers.length&&saved)return 'first-both';
+    if(servers.length&&saved)return combinedResult();
     if(failure)return failure==='endpoint'?'first-wifi-failed':'first-failed';
     return listenOnly()?'first-listen':'first-connected';
   }
-  const iPadSheet=()=>device()==='ipad'&&['first-both','no-servers','empty-servers','no-routes'].includes(view);
+  const iPadSheet=()=>device()==='ipad'&&(combined()||['no-servers','empty-servers','no-routes'].includes(view));
   const emptyRoutes=()=>!servers.length&&!saved;
   const confirming=()=>['remove','remove-last','remove-server','remove-only-radio'].includes(view);
   const choices=()=>['first-choice','first-radio'].includes(view);
-  const overviewStatus=()=>!connected&&radioReady()&&listenOnly()?'Listen only':linked()?'Connected':'Disconnected';
+  function overviewStatus(compact=false){
+    if(connected)return 'Connected';
+    if(radioReady())return listenOnly()?'Listen only':'Connected';
+    if(radioAttempt==='first')return compact?'Connecting':'Connecting to radio…';
+    if(radioAttempt==='reconnect')return compact?'Reconnecting':'Reconnecting to radio…';
+    return 'Disconnected';
+  }
   const names={wifi:'Wi-Fi',bt:'Bluetooth LE'};
   // Sample controls and simulated reply only. Actual capabilities come from the RNode.
   const demo={host:'192.168.1.50',port:'7633',powerOptions:Array.from({length:23},(_,n)=>n),powerLimit:17};
@@ -136,13 +148,16 @@
   let view,saved,host,port,err,connected,timer,announce,endpoint;
   const group=html=>'<div class="group">'+html+'</div>';
   const header=name=>'<h1 tabindex="-1">'+name+'</h1>';
-  const radioReady=()=>!!saved&&!failure;
+  const radioReady=()=>!!saved&&!failure&&!radioAttempt;
   const linked=()=>connected||radioReady();
   const radioName=()=>saved==='wifi'?endpoint.host:failure==='not-rnode'?'Field device':'RNode Alba';
   const kind=()=>saved?names[saved]+(radioReady()?' · SF'+settings.sf:''):'Bluetooth LE or Wi-Fi';
 
   function load(scene){
-    clearTimeout(timer);
+    clearTimeout(timer);clearTimeout(radioTimer);
+    combinedExample=combinedViews.includes(scene);
+    serverFailed=combinedExample;
+    radioAttempt=scene==='first-connecting'?'first':'';
     failure=Object.hasOwn(problems,scene)?scene:null;
     retrying=false;
     limited=scene==='limit';
@@ -161,17 +176,18 @@
     externalSetup=scene==='first-method'&&params.get('origin')==='setup';
     externalName=scene==='first-choice'&&params.get('origin')==='duo-name'&&history.length>1;
     returnToResult=openedChats=false;
-    const solo=['remove-last','only-server','first-both'].includes(scene);
+    const solo=combinedExample||['remove-last','only-server'].includes(scene);
     servers=solo?[primaryServer]:Object.hasOwn(firstScenes,scene)?[]:initialServers.slice();
     serverDraft={name:'',host:'',port:'4242'};
-    if(['first-connected','first-both','first-failed','first-wifi-failed','first-listen','no-servers','empty-servers','remove-last','remove-only-radio'].includes(scene)){
+    if(combinedExample||['first-connected','first-failed','first-wifi-failed','first-listen','no-servers','empty-servers','remove-last','remove-only-radio'].includes(scene)){
       saved=method='bt';
+      if(scene==='both-failed')failure='unresponsive';
       if(scene==='first-wifi-failed'){saved=method='wifi';failure='endpoint'}
       if(scene==='first-failed')failure=Object.hasOwn(problems,params.get('problem'))?params.get('problem'):'initial';
       if(scene==='first-listen')settings.frequency='868.650';
       draft={...settings};
     }
-    connected=!!servers.length&&scene!=='first-both';err='';
+    connected=!!servers.length&&!serverFailed;err='';
     host=['error','setup','review','wifi-denied'].includes(scene)||saved==='wifi'?demo.host:'';
     port=demo.port;endpoint={...demo};
     if(scene==='error')err='Can’t reach the radio. Check its address and port.';
@@ -207,12 +223,13 @@
   function radioRow(){
     if(!saved)return row('bt','Add radio',kind(),'','choose');
     const name=escape(radioName());
+    if(radioAttempt)return '<div class="radio-progress">'+row(saved,name,kind(),state(radioAttempt==='first'?'Connecting…':'Reconnecting…',false))+'</div>';
     if(!failure)return row(saved,name,kind(),routeState(),'detail')+(listenOnly()?'':limitNote());
     const {text,action,label}=problem();
     const note=mac()?text.replace('In Settings','In System Settings'):text;
     const button=(!first||servers.length)&&action?btn(action,label,'link','aria-describedby="reason"'+(retrying?' disabled':'')):'';
     const progress=failure==='pairing'?'Pairing…':failure==='unconfirmed'?'Checking…':'Connecting…';
-    return row(saved,name,kind(),state(retrying?progress:'Disconnected',false),!first&&(openedChats||!servers.length)?'detail':'')+
+    return row(saved,name,kind(),state(retrying?progress:'Disconnected',false),(!first&&(openedChats||!servers.length))||combined()?'detail':'')+
       '<div class="radio-issue">'+icon('info',18)+'<div><p id="reason" role="status">'+note+'</p>'+button+'</div></div>';
   }
 
@@ -250,8 +267,8 @@
       btn('openChats','Open chats','link recovery quiet');
   }
   function chats(){
-    const statusText=overviewStatus();
-    const statusButton=btn('manage',state(statusText,statusText==='Connected')+icon('right',13),'manage');
+    const statusText=overviewStatus(true);
+    const statusButton=btn('manage',state(statusText,statusText==='Connected')+icon('right',13),'manage'+(radioAttempt&&!connected?' in-progress':''));
     const helper=statusText==='Disconnected'?'Open Connection to manage your radio and servers.':
       statusText==='Listen only'?listenAdvice:'Start a conversation to see it here.';
     return statusButton+'<div class="empty-state">'+icon('chat',32)+'<h2>No chats yet</h2><p class="note">'+helper+'</p></div>';
@@ -263,12 +280,17 @@
   function serverForm(){
     return '<form id="server-form">'+group(field('host','Server address',serverDraft.host,'node.example')+
       field('port','Port',serverDraft.port,'4242')+field('name','Name (optional)',serverDraft.name,'For example, Home'))+
-      '<div role="status" id="issue"></div><button class="primary" type="submit">'+(first?'Connect':'Add server')+'</button></form>';
+      '<div role="status" id="issue"></div><button class="primary" type="submit">'+(first||view==='editServer'?'Connect':'Add server')+'</button></form>';
   }
   const serverLine=(server,action='')=>row('server',escape(server.name),escape(server.host)+':'+escape(server.port),state(connected?'Connected':'Disconnected',connected),action);
+  function serverIssue(){
+    const glyph='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4a2 2 0 0 1 3.4 0L22 18a2 2 0 0 1-1.7 3H3.7A2 2 0 0 1 2 18zM12 9v4m0 4h.01"/></svg>';
+    return '<div class="radio-issue server-issue">'+glyph+'<div role="status">The server did not respond. Check the address and port, and make sure the server is running.</div></div>';
+  }
   function serverDetail(){
     const guard=servers.length===1&&!saved;
-    return group(serverLine(servers[0]))+btn('tcpToggle',connected?'Disconnect':'Connect','primary')+
+    return group(serverLine(servers[0])+(serverFailed?serverIssue():''))+btn('tcpToggle',connected?'Disconnect':'Connect','primary')+
+      (serverFailed?btn('editServer','Edit server','link recovery'):'')+
       (guard?'<p class="note">This is your only server. You can disconnect it, but you can’t remove it.</p>':
         btn('removeServer','Remove server…','link recovery destructive'));
   }
@@ -287,26 +309,34 @@
     const tcp=servers.length?row('server','TCP servers',servers.length+' saved',state(connected?'1 connected':'Disconnected',connected),'servers'):
       row('server','TCP servers','None saved','','empty-servers');
     const radio=supportsRadio?radioRow():'';
+    const issue=serverFailed&&!radioReady()?serverIssue():'';
+    const radioOnly=combined()&&radioReady()&&!connected?'Radio only · ':'';
     const details=btn('announce','Announce now','outline',canAnnounce()?'':'disabled');
     const statusText=overviewStatus();
-    const summary=wide()&&!iPadSheet()?`<div class="summary"><i>${icon('network',24)}</i><div><h2>${statusText}</h2><small>${mac()&&servers.length?(connected?'1':'0')+' of '+servers.length+(servers.length===1?' TCP server connected':' TCP servers connected'):servers.length?'Last announce · '+announce:'Radio only'}</small></div>${details}</div>`:
+    const summary=wide()&&!iPadSheet()?`<div class="summary"><i>${icon('network',24)}</i><div><h2>${statusText}</h2><small>${mac()&&servers.length?radioOnly+(connected?'1':'0')+' of '+servers.length+(servers.length===1?' TCP server connected':' TCP servers connected'):servers.length?'Last announce · '+announce:'Radio only'}</small></div>${details}</div>`:
       '<div class="summary">'+state(statusText,statusText==='Connected')+'</div>';
-    const routes=mac()&&servers.length?caption('TCP servers')+serverRows()+(radio?caption('Radio')+group(radio):''):group(tcp+radio);
-    const relay=row('chat','Offline delivery','', '<small>Automatic</small>');
+    const routes=mac()&&servers.length?caption('TCP servers')+serverRows(issue)+(radio?caption('Radio')+group(radio):''):group(tcp+issue+radio);
+    const relay=combined()&&!connected?row('chat','Offline delivery','Automatic · No relay available'):row('chat','Offline delivery','', '<small>Automatic</small>');
+    const messaging=(mac()?'':caption('Messaging'))+group(relay);
+    if(combined()&&!linked()){
+      const idle=caption('Active peers · 0','Last 30 min')+group(row('network','No recent peers','Peers appear here after they announce.'))+
+        caption('Last announce')+group(row('clock','Last announce received','None yet'));
+      return summary+routes+messaging+(radioAttempt?idle:'');
+    }
     const peers=`<label class="mh-field">${icon('search',16)}<input type="search" aria-label="Search active peers" placeholder="Name or address"></label>
       ${caption('Active peers · '+(connected?3:radioReady()?1:0),'Last 30 min')}<div class="group peers"></div>`;
-    if(iPadSheet()){
+    if(iPadSheet()||(combined()&&!mac())){
       // The newest peer in this fixture was heard in an announce. Sending one never changes that time.
       const last=linked()?ActivePeers.samples[0].heard+' min ago':'None yet';
-      return summary+routes+caption('Messaging')+group(relay)+peers+
+      return summary+routes+messaging+peers+
         caption('Last announce')+group(row('clock','Last announce received',last));
     }
     return summary+routes+(mac()?'':group(relay))+peers+(wide()?group((mac()?relay:'')+row('clock','Activity log','2 warnings in the last hour')):'');
   }
 
-  function serverRows(){
+  function serverRows(issue=''){
     const extra=servers.length>1?row('server','Community hub','hub.community.example:4242',state('Waiting to retry',false)):'';
-    return group(serverLine(servers[0],'tcp')+extra);
+    return group(serverLine(servers[0],'tcp')+issue+extra);
   }
 
   /** Use the same address-based note and search rules as the full Connection list. */
@@ -416,11 +446,11 @@
     switch(view){
       case 'first-choice':case 'first-radio':return connectionChoice();
       case 'first-connected':case 'first-failed':case 'first-wifi-failed':case 'first-listen':return firstOutcome();
-      case 'first-both':return overview();
+      case 'first-connecting':case 'both-failed':case 'first-both':return overview();
       case 'empty-servers':return emptyServers();
       case 'no-routes':return noRoutes();
       case 'chats':return chats();
-      case 'addServer':return serverForm();
+      case 'editServer':case 'addServer':return serverForm();
       case 'first-method':
       case 'choose':return '<p class="lead">How does this device connect to your RNode?</p>'+
         group(row('bt','Bluetooth LE','Find a nearby radio.','','search')+row('wifi','Wi-Fi','Enter the radio’s address and port.','','wifi'))+
@@ -456,6 +486,9 @@
     const recoveryLabel=['no-servers','detail'].includes(view)&&(failure==='bt-off'?'Bluetooth on':failure==='bt-denied'?'Allow access':null);
     const sampleLabel=recoveryLabel||{
       'remove-last':failure?'Radio online':listenOnly()?'Radio offline':'Listen only',
+      'first-connecting':radioAttempt==='first'?'Radio connected':null,
+      'first-both':radioAttempt==='first'?'Radio connected':null,
+      chats:radioAttempt==='first'?'Radio connected':null,
       'first-failed':failure==='bt-off'?'Bluetooth on':failure==='bt-denied'?'Allow access':null,
       review:first?'Simulate failure':null,
       'bt-off':'Bluetooth on','bt-first-off':'Bluetooth on','bt-denied':'Allow access','wifi-denied':'Allow access',
@@ -480,6 +513,7 @@
     updateGallery();
     const head={
       'first-choice':supportsRadio?'Choose a connection':'Choose a server','first-radio':'Choose a connection','first-method':'Add radio',
+      'first-connecting':'Connection','both-failed':'Connection',editServer:'Edit server',
       'first-connected':'Connection','first-both':'Connection','first-failed':'Connection','first-wifi-failed':'Connection','first-listen':'Connection',
       'empty-servers':'TCP servers','remove-only-radio':'Radio settings','only-server':'Server details',
       'remove-last':'Server details','remove-server':'Server details','no-servers':'Connection','no-routes':'Connection',
@@ -488,7 +522,12 @@
       remove:'Radio settings',servers:'TCP servers',tcp:'Server details'}[view];
     const firstResultPage=first&&view===firstResult();
     const sheet=iPadSheet();
-    const finish=view==='first-both'||(sheet&&view!=='empty-servers');
+    const finish=combined()||(sheet&&view!=='empty-servers');
+    const actions=finish&&!mac();
+    const recovery=view==='both-failed';
+    const footer=recovery?
+      btn('retryServer','Try again','primary','aria-label="Try again, server"')+btn('editServer','Edit server','link')+btn('openChats','Open chats','link'):
+      btn('openChats','Open chats','primary');
     const navBack=choices()?!wide():view!=='chats'&&!firstResultPage&&!finish;
     const nav=navBack&&(head||openedChats)?
       btn('back',icon('back',choices()?22:18)+(choices()?'':'Back'),'link','aria-label="Back"'):(mac()&&(!first||finish)?traffic():'');
@@ -501,11 +540,12 @@
     const barHeading=wide()&&!onboarding&&!sheet;
     const closeLink=!head&&!mac()&&device()!=='duo'&&!openedChats?close:'';
     el.innerHTML=status()+(onboarding&&mac()?'<div class="intro-traffic">'+traffic()+'</div>':'')+
-      '<section class="setup '+(head?'subpage ':'')+(first&&!finish?'initial ':'')+(sheet?'connection-sheet ':'')+(newStyle?'route-view ':'')+(choices()?'route-choice':'')+'">'+
+      '<section class="setup '+(head?'subpage ':'')+(first&&!finish?'initial ':'')+(sheet||actions?'connection-sheet ':'')+
+      (combined()?'combined ':'')+(radioAttempt&&!connected?'in-progress ':'')+(newStyle?'route-view ':'')+(choices()?'route-choice':'')+'">'+
       '<header>'+nav+(barHeading?heading:'')+closeLink+'</header>'+
-      (sheet&&finish?sheetActions():'')+
+      (actions?sheetActions():'')+
       '<div class="screen-body">'+titleIcon+(barHeading?'':heading)+body()+'</div>'+
-      (finish?'<footer>'+btn('openChats','Open chats','primary')+'</footer>':'')+
+      (finish?'<footer class="'+(recovery?'server-recovery':'')+'">'+footer+'</footer>':'')+
       '<div class="announce" role="status"></div></section>';
     if($('#frequency'))refreshFields();
     if(confirming()){
@@ -517,6 +557,7 @@
     if(focus)($('[name="'+focus+'"]')||$('[data-act="'+focus+'"]')||el.querySelector('h1'))?.focus({preventScroll:true});
   }
   function home(){
+    if(combinedExample&&servers.length&&saved)return combinedResult();
     if(first)return firstResult();
     if(emptyRoutes())return 'no-routes';
     if(!servers.length)return 'no-servers';
@@ -556,6 +597,7 @@
       return;
     }
     if(view==='chats'||(first&&view===firstResult()))return;
+    if(view==='editServer')return go(editOrigin,'editServer');
     if(view==='addServer')return first?go('first-choice','advance'):go(saved?'empty-servers':'no-routes','addServer');
     if(view==='busy')return go('review','connect');
     if(view==='review'||view==='wifi-denied')return go('setup','review');
@@ -568,8 +610,9 @@
     if(view===home())return go('chats','manage');
     go(home(),failure?problem().action||'title':saved?'detail':'choose');
   }
+  let editOrigin;
   function saveServer(server){
-    servers=[server];connected=true;
+    servers=[server];connected=true;serverFailed=false;
     go(home(),first?'openChats':mac()?'tcp':'servers');
   }
   function failSetup(reason){
@@ -603,7 +646,20 @@
     if(!first)$('.announce').textContent=radioName()+' connected.';
   }
   /** Simulate a successful retry after the external cause has been resolved. */
+  function completeRadio(){
+    clearTimeout(radioTimer);
+    radioAttempt='';failure=null;
+    if(combined())go(home());
+    else if(view==='chats')paint('manage');
+    else if(view==='detail')paint('title');
+  }
   function retry(){
+    if(combinedExample&&failure==='unresponsive'){
+      radioAttempt='reconnect';failure=null;
+      go(home());
+      radioTimer=setTimeout(completeRadio,1800);
+      return;
+    }
     retrying=true;
     paint();
     timer=setTimeout(()=>{if(failure==='initial')confirmSettings();ready(saved)},650);
@@ -635,6 +691,11 @@
       case 'useServer':
         choice='default';returnToResult=true;externalSetup=false;
         return go('first-choice');
+      case 'retryServer':return saveServer(servers[0]);
+      case 'editServer':
+        editOrigin=view;
+        serverDraft={...servers[0]};
+        return go('editServer','host');
       case 'openChats':
         first=returnToResult=externalSetup=externalName=false;openedChats=true;
         return go('chats','manage');
@@ -655,10 +716,10 @@
       case 'cancel':return back();
       case 'forget':
         if(view==='remove-last'||view==='remove-server'){
-          servers.shift();connected=false;
+          servers.shift();connected=false;serverFailed=false;
           go(home(),servers.length?'servers':'empty-servers');$('.announce').textContent='Server removed.';return;
         }
-        saved=failure=null;host='';port=demo.port;endpoint={...demo};limited=tuning=false;
+        clearTimeout(radioTimer);radioAttempt='';saved=failure=null;host='';port=demo.port;endpoint={...demo};limited=tuning=false;
         settings={...defaults};draft={...settings};
         go(home(),'choose');$('.announce').textContent='Radio removed.';return;
       case 'apply':
@@ -668,7 +729,7 @@
         paint();
         $(listenOnly()?'#frequency':'#tx').focus();return;
       case 'announce':
-        if(iPadSheet()){
+        if($('.sheet-actions')){
           const menu=$('.sheet-actions');
           menu.open=false;menu.querySelector('summary').focus();
           const receipt=$('.announce');
@@ -678,7 +739,7 @@
           return;
         }
         announce='09:42';paint(action);$('.announce').textContent=listenOnly()?'Announce sent via TCP':'Announce sent';return;
-      case 'tcpToggle':connected=!connected;return go(home(),mac()?'tcp':'servers');
+      case 'tcpToggle':connected=!connected;serverFailed=false;return go(home(),mac()?'tcp':'servers');
       case 'wifi':method='wifi';if(view==='detail'){host=endpoint.host;port=endpoint.port}return go('wifi');
       case 'search':
         method='bt';go('search');
@@ -729,7 +790,7 @@
   el.addEventListener('submit',e=>{
     e.preventDefault();
     if(view==='busy')return;
-    const adding=view==='addServer';
+    const adding=view==='addServer'||view==='editServer';
     let address=adding?serverDraft.host:host,number=adding?serverDraft.port:port;
     address=address.trim().replace(/^tcp:\/\//i,'');number=number.trim()||(adding?'4242':demo.port);
     const target=address.match(/^(\[[\da-f:]+\]|[^:]+):(\d+)$/i);
@@ -757,6 +818,7 @@
     go('setup');
   });
   function sample(){
+    if((combined()||view==='chats')&&radioAttempt==='first')return completeRadio();
     if(view==='review'&&first)return failSetup(method==='wifi'?'endpoint':'initial');
     if(view==='first-failed'||(['detail','no-servers'].includes(view)&&['bt-off','bt-denied'].includes(failure)))return retry();
     if(view==='remove-last'){

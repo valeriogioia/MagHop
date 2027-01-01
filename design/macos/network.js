@@ -63,6 +63,7 @@
     input('serverName','Name (optional)',N.serverName,'For example, Home','dir="auto"')+
     '</div>'+feedback+'<p class="net-muted net-local"'+(privateIP(N.host.trim())?'':' hidden')+'>For this local server, join the same network.</p>';
   const ready=()=>M.state.connected!==false;
+  const radioAttempt=(detail=false)=>ready()?'':ConnectionRadio.attempt(N.radio,detail);
   const params=new URLSearchParams(location.search);
   const supportsRadio=params.get('radio')!=='0';
   const canChooseRadio=()=>supportsRadio&&N.issue!=='setup-denied';
@@ -261,7 +262,7 @@
     const {name,sf,status}=N.radio, add=status==='none',down=status==='disconnected',busy=status==='connecting';
     const title=add?'Add radio':name;
     const sub=add?'RNode via Bluetooth LE':'Bluetooth LE · '+(down?'Disconnected':'SF'+sf);
-    const action=down?'Reconnect':add?'':ConnectionRadio.label(status);
+    const action=down?'Reconnect':add?'':busy?ConnectionRadio.attempt(N.radio)+'…':ConnectionRadio.label(status);
     const tone=down?'net-reconnect':busy?'net-muted':'net-success';
     const end=down||busy?'':'<span class="net-tip">'+i('chevron',13)+'</span>';
     return stack(b(down?'reconnectRadio':'radioSettings',
@@ -293,7 +294,7 @@
     show('');
     setTimeout(()=>{
       if(N.radio!==radio)return;
-      radio.status='ready';
+      radio.status='ready';radio.dropped=false;
       M.state.connected=true;
       // Keep other dialogs or a draft on screen if the user left during the attempt.
       if(N.page===N.radioPage&&!N.sub||!N.page)M.render();
@@ -307,11 +308,11 @@
     if(N.sub==='detail'||(N.page==='retry'&&!N.sub))return serverDetail();
     const online=ready(), servers=N.servers.filter(s=>online&&s.status==='Connected');
     const radio=ConnectionRadio.screens.includes(N.page);
-    const title=online?'Connected':paused()?'Waiting to retry':'Disconnected';
+    const title=online?'Connected':radio?radioAttempt(true)||'Disconnected':paused()?'Waiting to retry':'Disconnected';
     const count=N.servers.length===1?'1 server connected':servers.length+' of '+N.servers.length+' servers connected';
     const viaRadio=radio&&N.radio.status==='ready';
     const radioOnly=viaRadio&&!servers.length;
-    const tcpCount=!N.servers.length?'No servers saved':N.servers.length===1?(servers.length?'1 TCP server connected':'1 TCP server disconnected'):
+    const tcpCount=!N.servers.length?'No servers saved':N.servers.length===1?(servers.length?'1 TCP server connected':'0 of 1 TCP server connected'):
       servers.length+' of '+N.servers.length+' TCP servers connected';
     const support=radio?(radioOnly?'Radio only · ':'')+tcpCount:online?count:paused()?b('all','Retry now','btn')+'Next attempt at 09:49.':b('all','Connect','btn');
     return win('Connection',face('network',title,support,b('announce',N.announcing?'Announce requested.':'Announce now','quiet',!online||N.announcing?'disabled':''))+
@@ -779,5 +780,5 @@
     const button=document.querySelector('.net-window [data-net-default]');
     if(button){event.preventDefault();button.click()}
   });
-  window.network={html,click,keepRoutes,previewSetup,input:read,discard,connectionPage,previewConnection,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
+  window.network={html,click,radioAttempt,keepRoutes,previewSetup,input:read,discard,connectionPage,previewConnection,previewRelay,currentRelay,relayEnabled:()=>!N.relayOff};
 })();

@@ -229,3 +229,29 @@
 .connection-sheet:has(.sheet-actions) .screen-body{padding-top:27px;padding-bottom:8px}
 .connection-sheet:has(.sheet-actions) .screen-body>h1{padding-right:54px}
 .connection-sheet .announce{top:73px;right:var(--inset);bottom:auto;background:none;color:var(--accent)}
+
+/* Each fault stays with its route. Both recovery and an offline exit remain reachable. */
+.combined .server-issue+.line,.combined .radio-progress{border-top:1px solid var(--divider)}
+.combined .radio-issue svg{flex:none}
+.combined footer.server-recovery{display:flex;flex-direction:column;gap:3px}
+#preview .combined .summary>.state{color:var(--muted);font-weight:600}
+#preview .combined .summary>.state.good{color:var(--ok)}
+#preview .combined .line .state:not(.good){color:var(--muted)}
+#preview .combined.in-progress .summary :is(h2,.state),#preview .combined .radio-progress .line .state,#preview .manage.in-progress .state{color:var(--accent)}
+[data-device=mac] .combined footer.server-recovery{flex-direction:row;align-items:center;gap:20px}
+[data-device=mac] #preview .combined footer.server-recovery .primary{margin-left:0}
+[data-device=mac] .combined footer.server-recovery [data-act="openChats"]{margin-left:auto}
+:is([data-device=iphone],[data-device=duo]) .combined header:empty{display:none}
+:is([data-device=iphone],[data-device=duo]) .combined .sheet-actions{top:14px;right:var(--inset)}
+:is([data-device=iphone],[data-device=duo]) .combined .screen-body{padding-block:17px 4px}
+:is([data-device=iphone],[data-device=duo]) #preview .combined .screen-body>h1{margin-bottom:10px}
+:is([data-device=iphone],[data-device=duo]) .combined .line{padding-block:9px}
+:is([data-device=iphone],[data-device=duo]) #preview .combined footer .primary{min-height:49px}
+[data-device=duo] #preview .combined .screen-body>h1{margin-bottom:5px;font-size:1.75em}
+[data-device=duo] .combined .summary:has(>.state){margin-bottom:11px}
+[data-device=duo] .combined h3{margin-block:7px 4px}
+[data-device=duo] .combined .group{margin-bottom:7px}
+[data-device=duo] .combined .line{padding:5px 12px;min-height:48px;gap:8px}
+[data-device=duo] .combined .radio-issue{padding:7px 12px;font-size:.86em}
+[data-device=duo] .combined footer.server-recovery{display:grid;grid-template-columns:1fr 1fr}
+[data-device=duo] .combined .server-recovery .primary{grid-column:span 2}
