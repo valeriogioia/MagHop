@@ -169,6 +169,14 @@ public final class InstantNotifications {
         return entry(of: address) != nil
     }
 
+    /// Whether the removal of a link is under way and may still succeed: worth a little time when the
+    /// app leaves the screen, since until then the server goes on alerting. Without an engine the
+    /// removal has a connection of its own.
+    public var isRemovingLink: Bool {
+        guard worker != nil, engine == nil || isServerConnected else { return false }
+        return missingSteps().contains { $0.isRemoval }
+    }
+
     /// The one note under the switch.
     ///
     /// - Parameters:

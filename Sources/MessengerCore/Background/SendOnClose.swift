@@ -5,7 +5,8 @@
 import Foundation
 
 /// Extra time when the app moves to the background while it still has work: an outgoing
-/// message being attempted, or a check for messages in progress.
+/// message being attempted, a check for messages in progress, or the removal of a link of Instant
+/// notifications.
 ///
 /// The app asks the system for a background task (`beginBackgroundTask`) only when
 /// `needsTime` is true, runs `run(until:)`, and ends the task as soon as it returns. The

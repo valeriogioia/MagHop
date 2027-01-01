@@ -62,6 +62,9 @@ public protocol BackgroundWorkHost: AnyObject {
     /// `MessengerModel.hasOutboundWorkInFlight(at:)`).
     func hasOutboundWorkInFlight(at now: Date) -> Bool
 
+    /// Whether MagHop's server is being asked to remove the link of Instant notifications.
+    var isRemovingNotificationLink: Bool { get }
+
     /// Starts the engine for background work. With `restart` the engine is started again even
     /// when it runs, because its connection may have died while the app was suspended.
     /// `sessionsHeldUntil` is how long the background task keeps the app awake at most: public
@@ -102,10 +105,10 @@ extension BackgroundWorkHost {
         }
     }
 
-    /// Whether a check for messages runs or an outgoing message is being attempted at `now`:
-    /// work worth asking the system for extra time when the app moves to the background.
+    /// Whether a check for messages runs, an outgoing message is being attempted at `now`, or a link of
+    /// Instant notifications is being removed: work worth asking the system for extra time when the app moves to the background.
     public func hasBackgroundWork(at now: Date) -> Bool {
-        inboxSync.isActive || hasOutboundWorkInFlight(at: now)
+        inboxSync.isActive || hasOutboundWorkInFlight(at: now) || isRemovingNotificationLink
     }
 }
 
@@ -116,4 +119,7 @@ extension MessengerModel: BackgroundWorkHost {}
 extension BackgroundWorkHost {
     /// By default whatever can run can refresh.
     public var canRefreshInBackground: Bool { canRunInBackground }
+
+    /// By default there are no Instant notifications.
+    public var isRemovingNotificationLink: Bool { false }
 }

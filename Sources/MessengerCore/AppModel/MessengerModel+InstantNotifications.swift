@@ -15,6 +15,10 @@ extension MessengerModel {
         instantNotifications.useIdentity(ownDestination, engine: engine as? any NotifierRequesting)
     }
 
+    /// Whether MagHop's server is being asked to remove a link, also that of an identity that was just
+    /// deleted here.
+    public var isRemovingNotificationLink: Bool { instantNotifications?.isRemovingLink == true }
+
     /// Whether MagHop's server is in the server list, also turned off. It is known by its
     /// address: its name can be changed.
     public var hasMagHopServer: Bool {
