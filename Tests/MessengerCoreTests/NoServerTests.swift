@@ -215,6 +215,9 @@ struct NoServerTests {
         model.handle(.connection(.connected))
         #expect(await ServersModel(model: model).remove(Self.home.id).isSaved)
         #expect(bench.engine.startedServers.isEmpty && bench.stops == 0 && bench.starts == 1)
+        // A late report about the server that is gone.
+        model.handle(.serverStatus(id: Self.home.id, .connected))
+        model.handle(.connection(.connected))
         #expect(model.connection == .disconnected && model.serverStatuses.isEmpty && model.connectedServerCount == (0, 0))
         #expect(model.overallPhase == .connected && model.canAnnounce && !model.needsSetup && model.canRunInBackground)
         #expect(bench.store.settings.servers.isEmpty && bench.store.settings.connectionEnabled)

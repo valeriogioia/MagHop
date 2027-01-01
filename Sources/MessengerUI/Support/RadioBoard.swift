@@ -68,11 +68,23 @@ enum RadioBoard: String, CaseIterable, Sendable {
     /// Radio settings of a radio that is away, and the question before it is removed.
     case awaySettings = "radio-away-settings"
     case remove = "radio-remove"
+    /// Only the radio, with no server saved, and the empty list of the servers.
+    case noServers = "radio-no-servers"
+    case emptyServers = "radio-empty-servers"
+    /// Remove last server?, with a radio that is ready, may only receive, or is away.
+    case removeLast = "radio-remove-last"
+    case removeLastListening = "radio-remove-last-listening"
+    case removeLastAway = "radio-remove-last-away"
+    /// Remove radio?, with no server saved, and Connection after it.
+    case removeOnlyRadio = "radio-remove-only-radio"
+    case noRoutes = "radio-no-routes"
 
     /// What Radio settings opens with.
     @MainActor static var edit: (@MainActor (RadioSettingsModel) -> Void)?
-    /// Whether Radio settings opens with the question before the radio is removed.
+    /// Whether the details open with the question before the radio, or the last server, is removed.
     @MainActor static var confirmsRemoval = false
+    /// Whether Radio settings asks it once the board has removed its servers.
+    @MainActor static var confirmsOnlyRadio = false
 
     /// The settings of the boards.
     static let settings = RNodeSettings(frequency: 867_200_000, bandwidth: 125_000, txPower: 14, spreadingFactor: 8, codingRate: 5)
@@ -83,10 +95,12 @@ enum RadioBoard: String, CaseIterable, Sendable {
         self = value
     }
 
-    /// The screens over Connection.
-    var routes: [MainRoute] {
+    /// The screens over Connection. `server` is the first server of the demo.
+    func routes(server: UUID) -> [MainRoute] {
         switch self {
-        case .listenOnly, .bandEdge, .invalidFrequency, .unsupportedFrequency, .powerWarning, .power, .refused, .wifiSettings, .awaySettings, .remove: [.radio]
+        case .emptyServers: [.servers]
+        case .removeLast, .removeLastListening, .removeLastAway: [.serverDetail(server)]
+        case .listenOnly, .bandEdge, .invalidFrequency, .unsupportedFrequency, .powerWarning, .power, .refused, .wifiSettings, .awaySettings, .remove, .removeOnlyRadio: [.radio]
         case .choose: steps(.method)
         case .searching, .nearby, .searchOff: steps(.method, .bluetooth)
         case .address, .wrongAddress, .noAnswer: steps(.method, .wifi)
@@ -100,6 +114,12 @@ enum RadioBoard: String, CaseIterable, Sendable {
 
     /// Steps of the setup.
     private func steps(_ steps: RadioSetupModel.Step...) -> [MainRoute] { steps.map(MainRoute.radioSetup) }
+
+    /// The boards of Remove last server?.
+    private static let lastServer: [RadioBoard] = [.removeLast, .removeLastListening, .removeLastAway]
+
+    /// Whether the board has no server saved.
+    var isWithoutServers: Bool { [.noServers, .emptyServers, .removeOnlyRadio, .noRoutes].contains(self) }
 
     /// Whether the board starts without a radio.
     var isWithoutRadio: Bool {
@@ -153,6 +173,15 @@ enum RadioBoard: String, CaseIterable, Sendable {
     @MainActor
     func prepare(_ model: MessengerModel) async {
         if let setup = model.radioSetup { prepare(setup) }
+        let servers = ServersModel(model: model)
+        if isWithoutServers {
+            for server in servers.servers { _ = await servers.remove(server.id) }
+            if self == .noRoutes { model.radio?.remove() }
+            return
+        }
+        if Self.lastServer.contains(self) {
+            for server in servers.servers.dropFirst() { _ = await servers.remove(server.id) }
+        }
         if self == .listeningAlone {
             // After the demo connected its servers, whose statuses would otherwise follow.
             try? await Task.sleep(for: .seconds(2))
@@ -179,7 +208,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
         case .unreachable, .noAnswer: .transport(.unreachable(nil))
         case .reviewProblem: .transport(.pairingFailed)
         case .reviewDenied: .transport(.unreachable("-65570: PolicyDenied"))
-        case .awaySettings: .session(.silent)
+        case .awaySettings, .removeLastAway: .session(.silent)
         default: nil
         }
     }
@@ -189,7 +218,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
     func radio() -> RadioModel {
         var settings = Self.settings
         let isWiFi = [.unreachable, .wifi, .wifiSettings].contains(self)
-        if [.listening, .listeningAlone].contains(self) { settings.frequency = 868_650_000 }
+        if [.listening, .listeningAlone, .removeLastListening].contains(self) { settings.frequency = 868_650_000 }
         // Where 17 dBm has no warning, which would come before the note about the lower power.
         if self == .power { settings.frequency = 869_525_000 }
         Self.edit = switch self {
@@ -221,7 +250,8 @@ enum RadioBoard: String, CaseIterable, Sendable {
         }
         default: nil
         }
-        Self.confirmsRemoval = self == .remove
+        Self.confirmsRemoval = self == .remove || Self.lastServer.contains(self)
+        Self.confirmsOnlyRadio = self == .removeOnlyRadio
         let way: RadioConfiguration.Way = isWiFi ? .wifi(host: "192.168.1.50", port: 7633) : .bluetooth(id: UUID(), name: "RNode Alba")
         let chosen = isWithoutRadio ? nil : RadioConfiguration(way: way, settings: settings)
         let radio = RadioModel.demo(chosen, delay: 1) { [self] number, asked in

@@ -22,6 +22,8 @@ struct ConnectionEndActionsTests {
     @Test(arguments: phases)
     func setupAlwaysLeadsToTheChats(_ phase: ConnectionPhase) {
         #expect(ConnectionOverviewView.endActions(for: phase, isFirstSetup: true).contains(.openChats))
+        // Without a server there is nothing to connect here.
+        #expect(ConnectionOverviewView.endActions(for: phase, isFirstSetup: false, hasServers: false) == [.openChats])
     }
 
     /// The way out comes last, after what the board has.

@@ -44,52 +44,28 @@ struct MacServerFields: View {
     }
 }
 
-/// Remove server? on the Mac (`remove` panel of the `connection` board in
-/// design/macos/network.js): what stays, then Cancel and the destructive Remove server. Esc
-/// cancels and Return never confirms.
-struct MacRemoveServerSheet: View {
-    /// The server's name.
-    let name: String
-    /// Removes the server.
+/// Remove server?, Remove last server? and Remove radio? on the Mac (`remove` panel of the `connection`
+/// board in design/macos/network.js): what stays, then Cancel and the destructive action. Esc cancels
+/// and Return never confirms.
+struct MacRemoveSheet: View {
+    let title: String
+    let message: String
+    /// The words on the destructive button.
+    let action: LocalizedStringKey
+    /// Removes the server or the radio.
     let remove: () -> Void
     /// Closes the sheet.
     let close: () -> Void
 
     /// The title, the message and the actions.
     var body: some View {
-        MacSettingsPanel(title: "Remove server?") {
-            MacSettingsPanelNote(text: "Remove \(name) from this device? Chats and contacts will stay here.")
+        MacSettingsPanel(title: title) {
+            MacSettingsPanelNote(text: message)
         } actions: {
             Button("Cancel", action: close)
                 .buttonStyle(.macPanel(.plain))
                 .keyboardShortcut(.cancelAction)
-            Button("Remove server", role: .destructive) {
-                close()
-                remove()
-            }
-            .buttonStyle(.macPanel(.danger))
-        }
-    }
-}
-
-/// Remove radio? on the Mac, like Remove server?.
-struct MacRemoveRadioSheet: View {
-    /// The radio's name.
-    let name: String
-    /// Removes the radio.
-    let remove: () -> Void
-    /// Closes the sheet.
-    let close: () -> Void
-
-    /// The title, the message and the actions.
-    var body: some View {
-        MacSettingsPanel(title: "Remove radio?") {
-            MacSettingsPanelNote(text: RadioRemovalQuestion.message(name))
-        } actions: {
-            Button("Cancel", action: close)
-                .buttonStyle(.macPanel(.plain))
-                .keyboardShortcut(.cancelAction)
-            Button("Remove", role: .destructive) {
+            Button(action, role: .destructive) {
                 close()
                 remove()
             }

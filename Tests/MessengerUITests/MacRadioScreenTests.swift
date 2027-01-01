@@ -18,25 +18,35 @@ struct MacRadioScreenTests {
     private static let size = CGSize(width: MacLayout.settingsWindow.width - MacLayout.settingsSidebar, height: 700)
 
     /// Every board of the setup and of the details draws its screen.
-    @Test(arguments: RadioBoard.allCases.filter { $0.isWithoutRadio || !$0.routes.isEmpty || $0 == .bluetooth || $0 == .unresponsive })
+    @Test(arguments: RadioBoard.allCases.filter { ![.bluetoothOff, .notAllowed, .pairing, .forgotten].contains($0) })
     func draws(_ board: RadioBoard) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-radio-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let engine = MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16))
-        let model = MessengerModel(engine: engine, store: try MessengerStore(directory: directory))
+        let store = try MessengerStore(directory: directory)
+        var settings = store.settings
+        settings.displayName = "Maya"
+        settings.servers = try #require(ServerList(servers: [ServerEntry(name: "Prometheus One", host: "one.example", port: 4242)]))
+        store.updateSettings(settings)
+        let model = MessengerModel(engine: engine, store: store)
         for server in model.engineServers { model.handle(.serverStatus(id: server.id, .connected)) }
         model.handle(.connection(.connected))
         model.radio = board.radio()
         let setup = try #require(model.radioSetup)
         board.prepare(setup)
+        let first = model.settings.servers.primary
+        if board.isWithoutServers { await board.prepare(model) }
+        #expect(model.settings.servers.isEmpty == board.isWithoutServers)
         RadioBoard.confirmsRemoval = false
 
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: Self.size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: Pane(model: model, path: board.routes, asksForRemoval: board == .remove))
+        let question = await question(of: board, server: first.id, model: model, setup: setup)
+        let host = NSHostingView(rootView: Pane(model: model, path: board.routes(server: first.id), question: question))
         window.contentView = host
         defer { window.contentView = nil }
-        for _ in 0..<12 {
+        // A refused frequency needs a second attempt of the radio.
+        for _ in 0..<(board == .unsupportedFrequency ? 40 : 12) {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(150))
         }
@@ -51,6 +61,25 @@ struct MacRadioScreenTests {
         if let folder = ProcessInfo.processInfo.environment["MAGHOP_PICTURES"] {
             let file = URL(fileURLWithPath: folder).appendingPathComponent("mac-\(board.rawValue.dropFirst("radio-".count)).png")
             try bitmap.representation(using: .png, properties: [:])?.write(to: file)
+        }
+    }
+
+    /// The question of a board that asks before a removal, once its radio has its state.
+    private func question(of board: RadioBoard, server: UUID, model: MessengerModel, setup: RadioSetupModel) async -> MacRemoveSheet? {
+        switch board {
+        case .remove, .removeOnlyRadio:
+            return MacRemoveSheet(
+                title: "Remove radio?", message: setup.removalWarning(hasServers: !model.settings.servers.isEmpty),
+                action: "Remove", remove: {}, close: {}
+            )
+        case .removeLast, .removeLastListening, .removeLastAway:
+            for _ in 0..<100 where model.radio?.isReady != true && model.radio?.failure == nil {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            let message = ServersModel(model: model).lastServerWarning(for: server) ?? ""
+            return MacRemoveSheet(title: "Remove last server?", message: message, action: "Remove", remove: {}, close: {})
+        default:
+            return nil
         }
     }
 
@@ -69,8 +98,8 @@ struct MacRadioScreenTests {
     private struct Pane: View {
         let model: MessengerModel
         @ViewState var path: [MainRoute]
-        /// Whether to draw the question before the radio is removed, which is a sheet with a window of its own.
-        let asksForRemoval: Bool
+        /// The question before a removal, which is a sheet with a window of its own.
+        let question: MacRemoveSheet?
 
         /// The stack, as in the Settings window.
         var body: some View {
@@ -78,7 +107,7 @@ struct MacRadioScreenTests {
                 MacRouteView(route: .connection, model: model, path: $path)
                     .macRouteDestinations(model: model, path: $path)
             }
-            .overlay { if asksForRemoval { MacRemoveRadioSheet(name: "RNode Alba", remove: {}, close: {}) } }
+            .overlay { question }
             .environment(\.magHopSettingsPane, true)
             .environment(\.magHopSettingsRowSymbols, true)
             .environment(\.magHopTheme, .pop)

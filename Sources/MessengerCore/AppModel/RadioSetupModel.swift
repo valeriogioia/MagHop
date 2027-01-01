@@ -206,6 +206,15 @@ public final class RadioSetupModel {
         returnsToRow = true
     }
 
+    /// What the user should know before the radio goes. `hasServers` says whether another way into the
+    /// network is left.
+    public func removalWarning(hasServers: Bool) -> String {
+        guard hasServers else {
+            return "MagHop will have no connection until you add a radio or a server. Your chats and contacts stay on this device."
+        }
+        return "MagHop will stop using \(radio.presentation?.name ?? "this radio"). Your chats and contacts stay on this device."
+    }
+
     /// Forgets the radio from its details, which then close. The pairing of the system stays.
     public func remove() {
         radio.remove()

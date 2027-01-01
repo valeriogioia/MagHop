@@ -169,7 +169,7 @@ struct MacRouteView: View {
         case .serverDetail(let id):
             ServerDetailView(servers: ServersModel(model: model), serverID: id)
         case .radio:
-            if let setup = model.radioSetup { RadioSettingsView(setup: setup) }
+            if let setup = model.radioSetup { RadioSettingsView(setup: setup, hasServers: !model.settings.servers.isEmpty) }
         case .radioSetup(let step):
             if let setup = model.radioSetup { RadioSetupView(setup: setup, step: step) }
         case .offlineDelivery:

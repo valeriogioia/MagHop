@@ -1597,7 +1597,9 @@ public final class MessengerModel {
         case .outboundMessage, .deliveryReceipt, .profileMessage, .statusMessage, .olderPublicStatus, .statusClearAnnounced,
              .relayActivity, .reaction:
             break
-        case .connection(let status):
+        case .connection(let reported):
+            // A report about a server that was just removed may still arrive.
+            let status = settings.servers.isEmpty ? .disconnected : reported
             if status == .connected, connection != .connected { instantNotifications?.connectionReturned() }
             connection = status
             if status != .connected {
@@ -1620,6 +1622,7 @@ public final class MessengerModel {
                 break
             }
         case .serverStatus(let id, let status):
+            guard !settings.servers.isEmpty else { break }
             serverStatuses[id] = status
             trackServerRetry(id, status: status)
             switch status {

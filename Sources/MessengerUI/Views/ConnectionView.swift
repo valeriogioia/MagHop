@@ -41,6 +41,8 @@ struct ConnectionOverviewView: View {
     @ViewState private var peers: ActivePeerActionsModel
     /// The search of the active peers.
     @ViewState private var search: ActivePeerSearchModel
+    /// Whether the form of a server is open from Connection with no route.
+    @ViewState private var addsServer = false
     /// The search field or the active peer with the keyboard focus.
     @FocusState private var focusedPeer: ActivePeerFocus?
     /// Where VoiceOver returns to when the choice of a peer closes.
@@ -90,6 +92,7 @@ struct ConnectionOverviewView: View {
             content(now: context.date)
             #endif
         }
+        .firstServerForm(isPresented: $addsServer, servers: servers)
         .activePeerChoice(peers, focus: peerFocus, search: search) {
             settingsPane || showsPeers(model.overallPhase) || search.isEditing
         }
@@ -124,7 +127,7 @@ struct ConnectionOverviewView: View {
         let hasOwnHeader = isSeated || (split != nil && search.isPinned)
         return ActivePeerSearchScreen(
             title: "Connection", search: search, peers: peers, focus: peerFocus, now: now,
-            showsSection: showsPeers(phase), margins: (top: isSeated ? 0 : 12, bottom: 24)
+            showsSection: showsPeers(phase) && !hasNoRoutes, margins: (top: isSeated ? 0 : 12, bottom: 24)
         ) {
             VStack(alignment: .leading, spacing: 8) {
                 if !isSeated {
@@ -142,20 +145,24 @@ struct ConnectionOverviewView: View {
                 AnnounceReceiptLine(model: model, now: now)
             }
             if let setup = radioSetup {
-                routesSection(setup: setup, now: now)
+                if hasNoRoutes {
+                    newRoutesSection(setup: setup, now: now)
+                } else {
+                    routesSection(setup: setup, now: now)
+                }
             } else {
                 serversSection(now: now)
             }
             // Beside the choice on iPhone Duo the people come first (`peer-open`).
-            if split == nil {
+            if split == nil, !hasNoRoutes {
                 relaySection(now: now)
             }
             notice(for: model.connectionPhase, now: now)
         } below: {
-            if split != nil {
+            if split != nil, !hasNoRoutes {
                 relaySection(now: now)
             }
-            if showsPeers(phase) {
+            if showsPeers(phase), !hasNoRoutes {
                 lastAnnounceSection(now: now)
             }
             if let error = model.storageError {
@@ -196,7 +203,9 @@ struct ConnectionOverviewView: View {
 
     /// Whether the actions at the end do more than open the chats, which Back does on iPhone Duo.
     private func offersRecovery(_ phase: ConnectionPhase) -> Bool {
-        switch phase {
+        // Without a server the way back is in the rows: the radio, or Add radio and Add server.
+        guard hasServers else { return false }
+        return switch phase {
         case .connected, .connecting, .delayed: false
         case .off, .lost, .unreachable, .localNetworkDenied: true
         }
@@ -269,6 +278,31 @@ struct ConnectionOverviewView: View {
     /// The setup of the radio, where the device can use one and the screen offers it.
     private var radioSetup: RadioSetupModel? { isFirstSetup ? nil : model.radioSetup }
 
+    /// Whether a server is saved. Without one MagHop relies on its radio.
+    private var hasServers: Bool { !model.settings.servers.isEmpty }
+
+    /// Whether no server and no radio is saved (`no-routes` boards of design/radio). The chats stay.
+    private var hasNoRoutes: Bool { !hasServers && !model.hasSavedRadio }
+
+    /// Add radio and Add server, while MagHop has no way into the network.
+    private func newRoutesSection(setup: RadioSetupModel, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            RowGroup {
+                RadioRows(setup: setup, now: now)
+                Divider().magHopGroupDividerInsets(leading: 56)
+                Button { addsServer = true } label: {
+                    RouteRow(
+                        systemImage: "server.rack", title: "Add server", detail: "Host or IP address and port",
+                        status: nil, tone: .neutral
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+            Text("Add a radio or a server to send and receive messages.")
+                .magHopSettingsNote()
+        }
+    }
+
     /// The servers and our radio in one card (`mvp-connection-radio`): the servers behind one row,
     /// the radio, or Add radio, under it.
     private func routesSection(setup: RadioSetupModel, now: Date) -> some View {
@@ -279,8 +313,9 @@ struct ConnectionOverviewView: View {
                 pushRoute?(.servers)
             } label: {
                 RouteRow(
-                    systemImage: "globe", title: "TCP servers", detail: "\(model.settings.servers.servers.count) saved",
-                    status: connected > 0 ? "\(connected) connected" : phase == .connecting ? phase.label : "Disconnected",
+                    systemImage: "server.rack", title: "TCP servers",
+                    detail: hasServers ? "\(model.settings.servers.servers.count) saved" : "None saved",
+                    status: !hasServers ? nil : connected > 0 ? "\(connected) connected" : phase == .connecting ? phase.label : "Disconnected",
                     tone: connected > 0 ? .good : phase == .connecting ? .progress : .neutral
                 )
             }
@@ -289,7 +324,9 @@ struct ConnectionOverviewView: View {
             RadioRows(setup: setup, now: now)
         }
         // The note under the radio follows the corners of the card.
-        .clipShape(RoundedRectangle(cornerRadius: MagHopStyle.groupRadius, style: .continuous))
+        .clipShape(RoundedRectangle(
+            cornerRadius: settingsPane ? MagHopStyle.settingsGroupRadius : MagHopStyle.groupRadius, style: .continuous
+        ))
     }
 
     /// The notices of problems: the retry countdown, the first-attempt failure, or the blocked
@@ -363,7 +400,10 @@ struct ConnectionOverviewView: View {
     /// The boards of a server never reached and of blocked local network access have no way to the
     /// chats. Elsewhere Back leads there; the first setup has nothing to go back to, so it gets Open
     /// chats as well. The engine goes on trying to connect behind the chats.
-    static func endActions(for phase: ConnectionPhase, isFirstSetup: Bool) -> [EndAction] {
+    ///
+    /// Without a saved server there is nothing to connect here: the radio has its own row.
+    static func endActions(for phase: ConnectionPhase, isFirstSetup: Bool, hasServers: Bool = true) -> [EndAction] {
+        guard hasServers else { return [.openChats] }
         let wayOut: [EndAction] = isFirstSetup ? [.openChats] : []
         switch phase {
         case .connected, .connecting, .delayed: return [.openChats]
@@ -376,7 +416,7 @@ struct ConnectionOverviewView: View {
 
     /// The primary action of the state and the quiet ones under it.
     private func actions(for phase: ConnectionPhase) -> some View {
-        let actions = Self.endActions(for: phase, isFirstSetup: isFirstSetup)
+        let actions = Self.endActions(for: phase, isFirstSetup: isFirstSetup, hasServers: isFirstSetup || hasServers)
         return VStack(spacing: 4) {
             ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
                 if index == 0 {
@@ -430,38 +470,14 @@ struct ConnectionOverviewView: View {
     private func paneContent(now: Date) -> some View {
         let phase = model.overallPhase
         return SettingsPaneScroll(title: "Connection", keepsHeight: search.isEditing || !search.text.isEmpty) {
-            paneHero(phase: phase, now: now)
-            paneServers(now: now)
-            if let setup = radioSetup {
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle(text: "Radio")
-                    RowGroup {
-                        RadioRows(setup: setup, now: now)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: MagHopStyle.settingsGroupRadius, style: .continuous))
-                }
-            }
-            panePeers(now: now)
-            VStack(alignment: .leading, spacing: 8) {
-                SectionTitle(text: "Delivery and diagnostics")
-                RowGroup {
-                    NavigationLink(value: MainRoute.offlineDelivery) {
-                        CardRow(
-                            systemImage: "tray", title: "Offline delivery",
-                            subtitle: model.offlineDeliverySummary(now: now), showsChevron: true
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Shows and changes the relay for offline messages")
-                    Divider().magHopGroupDividerInsets(leading: 56)
-                    NavigationLink(value: MainRoute.activityLog) {
-                        CardRow(systemImage: "waveform.path.ecg", title: "Activity log", showsChevron: true)
-                    }
-                    .buttonStyle(.plain)
-                }
-                if let error = model.storageError {
-                    SettingsPaneError(text: error)
-                }
+            if hasNoRoutes, let setup = radioSetup {
+                StatusLabel(tone: tone(of: phase), text: model.overallLabel(now: now), font: .system(size: 12))
+                newRoutesSection(setup: setup, now: now)
+            } else {
+                paneHero(phase: phase, now: now)
+                paneRoutes(now: now)
+                panePeers(now: now)
+                paneDelivery(now: now)
             }
             if offersOpenChats {
                 paneEndActions(for: phase)
@@ -476,11 +492,54 @@ struct ConnectionOverviewView: View {
                     paneDisconnectButton
                         .keyboardShortcut(nil)
                 }
-            } else if !offersOpenChats && phase == .connected {
+            } else if !offersOpenChats && phase == .connected && hasServers {
                 ToolbarItem(placement: .cancellationAction) {
                     connectServersButton
                         .keyboardShortcut(nil)
                 }
+            }
+        }
+    }
+
+    /// The servers with the radio under them. Without a server one card has both.
+    @ViewBuilder private func paneRoutes(now: Date) -> some View {
+        if let setup = radioSetup, !hasServers {
+            routesSection(setup: setup, now: now)
+        } else {
+            paneServers(now: now)
+            if let setup = radioSetup {
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionTitle(text: "Radio")
+                    RowGroup {
+                        RadioRows(setup: setup, now: now)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: MagHopStyle.settingsGroupRadius, style: .continuous))
+                }
+            }
+        }
+    }
+
+    /// The offline delivery and the activity log.
+    private func paneDelivery(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(text: "Delivery and diagnostics")
+            RowGroup {
+                NavigationLink(value: MainRoute.offlineDelivery) {
+                    CardRow(
+                        systemImage: "tray", title: "Offline delivery",
+                        subtitle: model.offlineDeliverySummary(now: now), showsChevron: true
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows and changes the relay for offline messages")
+                Divider().magHopGroupDividerInsets(leading: 56)
+                NavigationLink(value: MainRoute.activityLog) {
+                    CardRow(systemImage: "waveform.path.ecg", title: "Activity log", showsChevron: true)
+                }
+                .buttonStyle(.plain)
+            }
+            if let error = model.storageError {
+                SettingsPaneError(text: error)
             }
         }
     }
@@ -491,7 +550,7 @@ struct ConnectionOverviewView: View {
         let (connected, total) = model.connectedServerCount
         return MacConnectionHero(
             title: model.isListeningOnly ? model.overallLabel(now: now) : MacConnectionLine.title(of: phase, now: now),
-            line: model.radio?.configuration == nil || phase != .connected
+            line: !hasServers ? .count("Radio only") : model.radio?.configuration == nil || phase != .connected
                 ? MacConnectionLine(phase: phase, connected: connected, total: total)
                 : MacConnectionLine(besideRadioConnected: connected, total: total),
             tone: tone(of: phase),
@@ -513,7 +572,7 @@ struct ConnectionOverviewView: View {
             if model.connectionPhase != .off {
                 paneDisconnectButton
                     .buttonStyle(.macPanel(.plain))
-            } else if phase == .connected {
+            } else if phase == .connected, hasServers {
                 connectServersButton
                     .buttonStyle(.macPanel(.plain))
             }

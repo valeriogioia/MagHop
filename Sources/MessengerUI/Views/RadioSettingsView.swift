@@ -13,6 +13,8 @@ import SwiftUI
 /// The three values of the modem stand for themselves: named LoRa profiles may follow later.
 struct RadioSettingsView: View {
     let setup: RadioSetupModel
+    /// Whether a server is saved, for the question before the radio goes.
+    let hasServers: Bool
     @ViewState private var form: RadioSettingsModel
     @ViewState private var confirmsRemoval = false
     @Environment(\.magHopSettingsPane) private var settingsPane
@@ -20,8 +22,9 @@ struct RadioSettingsView: View {
     @Environment(\.pushRoute) private var pushRoute
 
     /// Creates the screen for the radio of this device.
-    init(setup: RadioSetupModel) {
+    init(setup: RadioSetupModel, hasServers: Bool) {
         self.setup = setup
+        self.hasServers = hasServers
         let form = RadioSettingsModel(radio: setup.radio)
         #if DEBUG
         // Once: this runs for every new value of the view.
@@ -56,6 +59,11 @@ struct RadioSettingsView: View {
             }
         }
         .magHopNavigationTitle()
+        #if DEBUG
+        .onChange(of: hasServers) {
+            if RadioBoard.confirmsOnlyRadio, !hasServers { confirmsRemoval = true }
+        }
+        #endif
         .onChange(of: form.radio.state) { form.follow() }
         .onChange(of: form.problem) { _, problem in
             if let problem { AccessibilityNotification.Announcement(problem.text).post() }
@@ -64,7 +72,7 @@ struct RadioSettingsView: View {
 
     /// Remove radio?, which points at the button that asks for it where there is room.
     private var question: RadioRemovalQuestion {
-        RadioRemovalQuestion(name: form.radio.presentation?.name ?? "", isPresented: $confirmsRemoval, remove: remove)
+        RadioRemovalQuestion(message: setup.removalWarning(hasServers: hasServers), isPresented: $confirmsRemoval, remove: remove)
     }
 
     /// The radio as it is now, why it is away, and the full address of one behind Wi-Fi, which opens
@@ -243,22 +251,18 @@ private struct RadioTextButton: View {
 /// Remove radio?, as an alert with Cancel first. Only the radio is forgotten: its pairing with this device,
 /// the servers, the chats and the contacts stay.
 struct RadioRemovalQuestion: ViewModifier {
-    let name: String
+    /// What the removal means.
+    let message: String
     @Binding var isPresented: Bool
     let remove: () -> Void
     @Environment(\.magHopSettingsPane) private var settingsPane
-
-    /// What the removal does, with the name of the radio or its address.
-    static func message(_ name: String) -> String {
-        "MagHop will stop using \(name). Your chats and contacts stay on this device."
-    }
 
     /// The question over the screen.
     func body(content: Content) -> some View {
         #if os(macOS)
         if settingsPane {
             content.sheet(isPresented: $isPresented) {
-                MacRemoveRadioSheet(name: name, remove: remove) { isPresented = false }
+                MacRemoveSheet(title: "Remove radio?", message: message, action: "Remove", remove: remove) { isPresented = false }
             }
         } else {
             alert(content)
@@ -274,7 +278,7 @@ struct RadioRemovalQuestion: ViewModifier {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive, action: remove)
         } message: {
-            Text(Self.message(name))
+            Text(message)
         }
     }
 }

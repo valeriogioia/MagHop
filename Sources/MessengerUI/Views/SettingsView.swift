@@ -143,8 +143,11 @@ struct SettingsView: View {
                     offlineDeliveryRow
                     Divider().padding(.leading, 56)
                     activityLogRow
-                    Divider().padding(.leading, 16)
-                    connectionButton
+                    // Without a server there is only the radio, which has its own row in Connection.
+                    if !model.settings.servers.isEmpty {
+                        Divider().padding(.leading, 16)
+                        connectionButton
+                    }
                 }
             }
 

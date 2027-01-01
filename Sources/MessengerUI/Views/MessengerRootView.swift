@@ -1334,7 +1334,7 @@ struct HomeView: View {
             guard ActivePeerScreenshot(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
         case let screen? where options.useMockEngine && RadioBoard(screen: screen) != nil:
-            return [.connection] + (RadioBoard(screen: screen)?.routes ?? [])
+            return [.connection] + (RadioBoard(screen: screen)?.routes(server: model.settings.servers.primary.id) ?? [])
         case let screen? where options.useMockEngine && PeerSearchBoard(screen: screen) != nil:
             guard PeerSearchBoard(screen: screen)?.isServer == true else { return [.connection] }
             return [.connection, .serverDetail(model.settings.servers.primary.id)]
@@ -1710,7 +1710,7 @@ struct HomeView: View {
                 servers: ServersModel(model: model), serverID: id, parent: path.contains(.connection) ? "Connection" : "Servers"
             )
         case .radio:
-            if let setup = model.radioSetup { RadioSettingsView(setup: setup) }
+            if let setup = model.radioSetup { RadioSettingsView(setup: setup, hasServers: !model.settings.servers.isEmpty) }
         case .radioSetup(let step):
             if let setup = model.radioSetup { RadioSetupView(setup: setup, step: step) }
         case .offlineDelivery:

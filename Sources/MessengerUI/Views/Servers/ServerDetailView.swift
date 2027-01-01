@@ -30,6 +30,8 @@ struct ServerDetailView: View {
     @ViewState private var markedPeer: ActivePeerFocus?
 
     @ViewState private var confirmsRemoval = false
+    /// Whether Remove last server? is open, which a saved radio allows.
+    @ViewState private var confirmsLastRemoval = false
     /// Whether the Mac panel asks Remove server?.
     @ViewState private var confirmsPaneRemoval = false
     @ViewState private var errorMessage: String?
@@ -81,6 +83,14 @@ struct ServerDetailView: View {
             }
         }
         .magHopNavigationTitle()
+        #if DEBUG
+        .task {
+            guard RadioBoard.confirmsRemoval, servers.server(serverID) != nil else { return }
+            // Once the radio of the board has its state, which the question tells.
+            try? await Task.sleep(for: .seconds(3))
+            if settingsPane { confirmsPaneRemoval = true } else { confirmsLastRemoval = true }
+        }
+        #endif
         .onChange(of: disconnectStandsLast) { _, isLast in
             if isLast { disconnectMoved = .now }
         }
@@ -169,6 +179,12 @@ struct ServerDetailView: View {
         } message: {
             Text("MagHop stops using this server. Your chats and contacts stay on this device.")
         }
+        .alert("Remove last server?", isPresented: $confirmsLastRemoval) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive, action: remove)
+        } message: {
+            Text(servers.lastServerWarning(for: server.id) ?? "")
+        }
     }
 
     /// The address and the last announce heard.
@@ -227,7 +243,16 @@ struct ServerDetailView: View {
             paneActions(server: server, status: status)
         }
         .sheet(isPresented: $confirmsPaneRemoval) {
-            MacRemoveServerSheet(name: server.label, remove: remove) { confirmsPaneRemoval = false }
+            if let warning = servers.lastServerWarning(for: server.id) {
+                MacRemoveSheet(title: "Remove last server?", message: warning, action: "Remove", remove: remove) {
+                    confirmsPaneRemoval = false
+                }
+            } else {
+                MacRemoveSheet(
+                    title: "Remove server?", message: "Remove \(server.label) from this device? Chats and contacts will stay here.",
+                    action: "Remove server", remove: remove
+                ) { confirmsPaneRemoval = false }
+            }
         }
     }
 
@@ -290,7 +315,8 @@ struct ServerDetailView: View {
         ActivePeerListFocus(keyboard: $focusedPeer, voiceOver: $spokenPeer, marked: $markedPeer)
     }
 
-    /// Edit and Remove; Remove is unavailable for the last server, with the reason.
+    /// Edit and Remove; Remove is unavailable for the last server, with the reason. Where a radio can be
+    /// used it is left out then, and stays for the last server while a radio is saved.
     private func manageSection(server: ServerEntry) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             SectionTitle(text: "Manage")
@@ -302,15 +328,17 @@ struct ServerDetailView: View {
                     CardRow(systemImage: "pencil", title: "Edit server", showsChevron: true)
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 56)
-                Button {
-                    confirmsRemoval = true
-                } label: {
-                    let tint = servers.canRemoveServers ? MagHopStyle.error : Color.secondary
-                    CardRow(systemImage: "trash", title: "Remove server…", tint: tint, titleTint: tint)
+                if servers.canRemoveServers || servers.model.radioSetup == nil {
+                    Divider().padding(.leading, 56)
+                    Button {
+                        if servers.lastServerWarning(for: server.id) == nil { confirmsRemoval = true } else { confirmsLastRemoval = true }
+                    } label: {
+                        let tint = servers.canRemoveServers ? MagHopStyle.error : Color.secondary
+                        CardRow(systemImage: "trash", title: "Remove server…", tint: tint, titleTint: tint)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!servers.canRemoveServers || isWorking)
                 }
-                .buttonStyle(.plain)
-                .disabled(!servers.canRemoveServers || isWorking)
             }
             if !servers.canRemoveServers {
                 Text("This is your only server. You can disconnect it, but you can't remove it.")

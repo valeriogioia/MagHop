@@ -243,6 +243,15 @@ enum MessengerBootstrap {
             try store.flush()
         }
         #endif
+        #if DEBUG
+        if options.useMockEngine, RadioBoard(screen: options.screen) != nil, let servers = DemoNetwork.boardServers,
+           store.settings.servers.count != servers.count, store.settings.hasName {
+            // A board of the last connection, shown before, removed them.
+            var settings = store.settings
+            settings.servers = servers
+            store.updateSettings(settings)
+        }
+        #endif
         if let name = options.displayName, store.settings.displayName.isEmpty {
             // No server is saved before the user chooses one: a mock run uses the demo server,
             // while a real run keeps the name and opens the setup at Choose a server.

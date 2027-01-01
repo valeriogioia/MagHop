@@ -68,9 +68,12 @@ struct RadioBoardTests {
         #expect(await until { alone.presentation?.status == "Listen only" })
     }
 
-    /// The question names the radio, in the words of the design.
+    /// The question names the radio, in the words of the design, and tells when nothing else is left.
     @Test func asksBeforeARemoval() {
-        #expect(RadioRemovalQuestion.message("RNode Alba") == "MagHop will stop using RNode Alba. Your chats and contacts stay on this device.")
+        let setup = RadioSetupModel(radio: RadioBoard.bluetooth.radio())
+        #expect(setup.removalWarning(hasServers: true) == "MagHop will stop using RNode Alba. Your chats and contacts stay on this device.")
+        #expect(setup.removalWarning(hasServers: false) == "MagHop will have no connection until you add a radio or a server. "
+            + "Your chats and contacts stay on this device.")
     }
 
     /// Polls a condition for at least two minutes and 200 turns.
