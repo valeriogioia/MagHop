@@ -30,6 +30,13 @@ struct GuidedSetupTests {
         func deleteSecret(account: String) throws { try inner.deleteSecret(account: account) }
     }
 
+    /// The model of a launch, whose engine has the address of the identity.
+    private func launchedModel(of installation: Installation) throws -> MessengerModel {
+        let identity = try #require(try installation.keys.loadExisting())
+        let engine = MockMessengerEngine(ownDestination: identity.destinationHash(for: .lxmfDelivery))
+        return MessengerModel(engine: engine, store: try installation.launch())
+    }
+
     @Test("Only an iPhone that does not fold has it")
     func devices() {
         #expect(GuidedSetup.isUsed(isPhone: true, isDuo: false))
@@ -130,6 +137,34 @@ struct GuidedSetupTests {
         #expect(name.name(for: one) == nil)
         name.forget()
         #expect(!FileManager.default.fileExists(atPath: directory.url.appendingPathComponent(SetupName.fileName).path))
+    }
+
+    @Test("Delete identity and Erase local data take the kept name along; the next setup starts without it")
+    func forgetsTheNameWithTheIdentity() async throws {
+        let installation = try Installation()
+        let name = SetupName(directory: installation.directory)
+        let file = installation.directory.appendingPathComponent(SetupName.fileName)
+        let first = IdentityCreation(keyStore: installation.keys, startingStatus: installation.status, setupName: name)
+        #expect(first.create(name: "Alex") == .created)
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        // Both end in this one removal: Erase local data calls it for the open identity.
+        let model = try launchedModel(of: installation)
+        model.enableIdentityDeletion(IdentityRemoval(identity: installation.keys, directory: installation.directory))
+        #expect(await model.deleteIdentity())
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        let parent = installation.directory.deletingLastPathComponent()
+        let left = FileManager.default.enumerator(at: parent, includingPropertiesForKeys: nil)?.compactMap { ($0 as? URL)?.lastPathComponent }
+        #expect(left?.contains(SetupName.fileName) == false, "nor in a directory set aside")
+
+        // The setup that follows: an imported identity has to be named, a new one has its own name.
+        IdentityRemoval.finishSetup(directory: installation.directory)
+        try installation.keys.install(Identity())
+        let imported = FirstServerSetup(model: try launchedModel(of: installation))
+        #expect(!imported.hasKeptName && imported.nameForm.displayName.isEmpty)
+        try installation.keys.deleteKey()
+        let second = IdentityCreation(keyStore: installation.keys, startingStatus: installation.status, setupName: name)
+        #expect(second.create(name: "Maya") == .created)
+        #expect(FirstServerSetup(model: try launchedModel(of: installation)).nameForm.displayName == "Maya")
     }
 
     @Test("A restored identity is asked for its name again until it was given")

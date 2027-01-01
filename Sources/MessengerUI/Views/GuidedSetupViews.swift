@@ -174,36 +174,68 @@ private struct GuidedServerCard: View {
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     @Environment(\.magHopTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// The card.
+    /// The card: in one line, or at accessibility sizes the words under the symbols, in the whole width.
     var body: some View {
         let palette = theme.palette(for: scheme)
-        HStack(spacing: 13) {
-            Image(systemName: "server.rack")
-                .font(.system(size: 21))
-                .foregroundStyle(palette.accent)
-                .frame(width: 46, height: 46)
-                .background(palette.softAccent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(DefaultServer.name)
-                    .font(.system(size: 18 * scale, weight: .semibold))
-                    .foregroundStyle(palette.ink)
-                Text("Recommended")
-                    .font(.system(size: 15 * scale))
-                    .foregroundStyle(palette.muted)
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        symbol
+                        Spacer(minLength: 0)
+                        checkmark
+                    }
+                    words
+                }
+            } else {
+                HStack(spacing: 13) {
+                    symbol
+                    words
+                    Spacer(minLength: 0)
+                    checkmark
+                }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(palette.surface)
-                .frame(width: 24, height: 24)
-                .background(palette.accent, in: Circle())
         }
         .modifier(GuidedSetupCard(outline: palette.accent.opacity(0.4)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(DefaultServer.name), Recommended")
         .accessibilityAddTraits(.isSelected)
+    }
+
+    /// The server on its tile.
+    private var symbol: some View {
+        let palette = theme.palette(for: scheme)
+        return Image(systemName: "server.rack")
+            .font(.system(size: 21))
+            .foregroundStyle(palette.accent)
+            .frame(width: 46, height: 46)
+            .background(palette.softAccent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// The name and the recommendation.
+    private var words: some View {
+        let palette = theme.palette(for: scheme)
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(DefaultServer.name)
+                .font(.system(size: 18 * scale, weight: .semibold))
+                .foregroundStyle(palette.ink)
+            Text("Recommended")
+                .font(.system(size: 15 * scale))
+                .foregroundStyle(palette.muted)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The mark of the selection.
+    private var checkmark: some View {
+        let palette = theme.palette(for: scheme)
+        return Image(systemName: "checkmark")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(palette.surface)
+            .frame(width: 24, height: 24)
+            .background(palette.accent, in: Circle())
     }
 }
 

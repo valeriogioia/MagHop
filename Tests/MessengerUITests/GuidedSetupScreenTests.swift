@@ -145,6 +145,28 @@ struct GuidedSetupFlowTests {
             for _ in 0..<times { _ = found.accessibilityPerformPress?() }
         }
 
+        /// Types `text` in the field of the sheet with this placeholder, in place of what it has, and presses
+        /// Return. The pages of a stack in a sheet can't be read as VoiceOver does here: AppKit never ends.
+        func submit(_ text: String, in placeholder: String) async throws {
+            func field(in view: NSView?) -> NSTextField? {
+                if let field = view as? NSTextField, field.isEditable, field.placeholderAttributedString?.string == placeholder
+                    || field.placeholderString == placeholder { return field }
+                return view?.subviews.lazy.compactMap { field(in: $0) }.first
+            }
+            for _ in 0..<60 {
+                if let sheet = window.attachedSheet, let found = field(in: sheet.contentView), sheet.makeFirstResponder(found),
+                   let editor = found.currentEditor() as? NSTextView {
+                    editor.insertText(text, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+                    try await Task.sleep(for: .milliseconds(150))
+                    editor.insertNewline(nil)
+                    try await Task.sleep(for: .milliseconds(150))
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            Issue.record("no field \(placeholder)")
+        }
+
         /// Waits until the sheet has gone.
         func sheetGoes() async throws -> Bool {
             for _ in 0..<60 {
@@ -380,6 +402,41 @@ struct GuidedSetupFlowTests {
         #expect(throws: ContactAddressError.self) { try contacts.parseAddress(app.model.ownDestination.hex).get() }
         #expect(throws: ContactAddressError.self) { try contacts.parseAddress("maya@example.org").get() }
         #expect(contacts.scan(app.model.ownDestination.hex) == .ownAddress)
+    }
+
+    /// Add a friend from its row to the conversation: a wrong address and our own lead nowhere, a friend is
+    /// saved after the review,
+    /// and the setup ends with the conversation while the notice about notifications is still due, which
+    /// then opens over that conversation.
+    @Test func theNotificationNoticeKeepsTheConversation() async throws {
+        let app = try App()
+        let notices = InstantNotifications(
+            service: DemoInstantNotificationService(isOnline: true), storage: InstantNotificationStorage(directory: app.directory),
+            permission: NotificationPermissionAccess(current: { .undecided }, ask: {})
+        )
+        app.model.enableInstantNotifications(notices)
+        let stage = Stage(app.setup(start: created))
+        defer { stage.close() }
+        try await stage.press("Connect")
+        for _ in 0..<60 where !app.hasStarted { try await Task.sleep(for: .milliseconds(50)) }
+        app.model.handle(.connection(.connected))
+        #expect(try await stage.shows("You’re connected"))
+        try await stage.press("Add a friend, Scan")
+        try await stage.press("Enter an address")
+        let (address, name) = ("32 hexadecimal digits", "Local contact name")
+        // Refused: the address stays in its field for the next one.
+        for refused in ["maya@example.org", "ee11", app.model.ownDestination.hex] {
+            #expect(throws: ContactAddressError.self) { try ContactsModel.shared(for: app.model).parseAddress(refused).get() }
+            try await stage.submit(refused, in: address)
+        }
+        #expect(app.ends.isEmpty && ContactsModel.shared(for: app.model).contacts.isEmpty)
+        let maya = Data(repeating: 0xEE, count: 16)
+        try await stage.submit(maya.hex, in: address)
+        #expect(app.ends.isEmpty && ContactsModel.shared(for: app.model).contacts.isEmpty, "the review comes first")
+        try await stage.submit("Maya", in: name)
+        for _ in 0..<60 where app.ends.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(app.ends == [maya] && ContactsModel.shared(for: app.model).contacts.map(\.destination) == [maya])
+        #expect(notices.isNoticeDue, "the setup neither shows nor ends it")
     }
 
     /// Everywhere else the review goes on as before.
