@@ -25,6 +25,8 @@
   buttons scroll with the page.
 - Mac: **Offline delivery** at the end of the first setup opens its screen over your chats. Before, a click
   on it did nothing.
+- Mac: VoiceOver can select an option in **Choose a server**, such as **Custom server**. Before, the press did
+  nothing.
 - iPad and Mac: tap **Disconnected** in Chats to see why your server can’t be reached, and what you can do.
   The panel closes by itself once MagHop is connected.
 - **Edit server** opens with the values of the server that failed, and **Back** returns to the problem.

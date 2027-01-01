@@ -268,13 +268,11 @@ struct GuidedSetupFlowTests {
     /// again on Add radio.
     @Test func tellsTheLimitsInTheChoice() async throws {
         let app = try App(hasRadio: true)
-        let other = Stage(app.setup(start: created, isGuided: false))
-        defer { other.close() }
-        #expect(try await other.shows("Choose a connection"))
-        #expect(try await other.lacks(Self.limits), "Prometheus One is selected")
-        let stage = Stage(app.setup(start: created, screen: RadioBoard.firstRadio.rawValue, isGuided: false))
+        let stage = Stage(app.setup(start: created, isGuided: false))
         defer { stage.close() }
         #expect(try await stage.shows("Choose a connection"))
+        #expect(try await stage.lacks(Self.limits), "Prometheus One is selected")
+        try await stage.press("LoRa radio")
         #expect(try await stage.shows(Self.limits))
         try await stage.press("Continue")
         #expect(try await stage.shows("Both options use LoRa"))
@@ -349,6 +347,33 @@ struct GuidedSetupFlowTests {
     }
 
     // MARK: - The server
+
+    /// VoiceOver selects an option of the choice with a press, in the setup and in Choose another server.
+    @Test func selectsWithAPress() async throws {
+        let app = try App()
+        let stage = Stage(app.setup(start: created, isGuided: false))
+        defer { stage.close() }
+        #expect(try await stage.shows("Choose a server"))
+        #expect(try await stage.lacks("Continue"), "Prometheus One is selected")
+        try await stage.press("Custom server")
+        #expect(try await stage.shows("Continue"))
+        try await stage.press("Prometheus One")
+        #expect(try await stage.shows("Connect"))
+        #expect(try await stage.lacks("Continue"))
+        try await stage.press("Custom server")
+        try await stage.press("Continue")
+        #expect(try await stage.shows("Connect to a server"))
+        #expect(!app.hasStarted && app.ends.isEmpty)
+
+        var edits = 0
+        let other = Stage(NavigationStack {
+            ChooseServerView(model: app.model, editServer: { edits += 1 }, saved: {})
+        })
+        defer { other.close() }
+        try await other.press("Custom server")
+        try await other.press("Continue")
+        #expect(edits == 1)
+    }
 
     /// Looking at the other ways saves and connects nothing, and there is no radio where none can be used.
     @Test(arguments: [false, true]) func browsingConnectsNothing(hasRadio: Bool) async throws {

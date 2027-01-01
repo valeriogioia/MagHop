@@ -220,6 +220,8 @@ struct ServerOptionRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), \(detail)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        // The new element has lost the press of the button.
+        .accessibilityAction { select() }
     }
 }
 
