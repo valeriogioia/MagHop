@@ -82,7 +82,7 @@ Run the commands from the repository root, on `main`, with a clean working tree.
    ```
 
 4. **Verify.** Run `swift build` and `swift test`, then install the Release build on an iPhone and try the changes of this release.
-5. **Archive and upload** the build to App Store Connect, as described in [TECHNICAL.md](../TECHNICAL.md#release-builds-and-testflight), and add it to a TestFlight group. Upload the iOS app (iPhone and iPad) and the Mac app separately, from the same commit.
+5. **Archive and upload** the build to App Store Connect, as described in [TECHNICAL.md](../TECHNICAL.md#release-builds-and-testflight), check the push entitlement of both apps as described there, and add it to a TestFlight group. Upload the iOS app (iPhone and iPad) and the Mac app separately, from the same commit.
 6. **Test in TestFlight** for a few days.
 7. **If a fix is needed,** commit it with its changelog entry under `## Unreleased`, then raise the build number. This also moves the new entry under the version being released. Then repeat steps 4 to 6.
 
@@ -109,6 +109,34 @@ Run the commands from the repository root, on `main`, with a clean working tree.
 
 11. **Release the version** in App Store Connect. Prefer a phased release, so a serious problem reaches few users first.
 12. **Watch the first days:** crash reports in Xcode's Organizer, reports sent from the app, and the support mailbox.
+
+## The release with Instant notifications
+
+These steps happen once, with the first version that has Instant notifications. Only iPhone and iPad have them.
+
+Before the upload:
+
+- **Push Notifications** is on for the App ID `com.valeriogioia.maghop`. That made the older provisioning profiles invalid; Xcode makes new ones with `-allowProvisioningUpdates`. The Mac app needs new ones too, but has no push entitlement.
+- The service runs and has a production key for the App Store and TestFlight. Its own repository describes the health check.
+- The exported iPhone app says `aps-environment` = `production`, and the Mac app has no such entry (see [TECHNICAL.md](../TECHNICAL.md#release-builds-and-testflight)). With `development`, or without the entry, no alert would ever arrive.
+
+In TestFlight, which uses the same service and the same Apple environment as the App Store:
+
+- An update shows **Get messages sooner** once, over the chats. A new installation shows it after the setup.
+- A message that waits on the MagHop inbox rings while MagHop is closed, on Wi-Fi and on mobile data. A receipt, a reaction, a profile photo and a status do not ring, when the sender has the feature on too.
+- With the switch off, or after **Delete identity**, nothing rings anymore.
+
+With the submission:
+
+- **Notes for App Review** say what the feature sends, and that the Mac app does not have it. Bring the notes of `store/listing.md` up to date first: they were written without push.
+
+On the day of the release, in this order:
+
+1. Publish the new privacy policy (`https://maghop.app/privacy/`).
+2. Publish the new App Privacy answers in App Store Connect ([compliance.md](compliance.md#tracking-and-collected-data)).
+3. Release the version.
+
+To take the feature back, release a version whose `InstantNotificationEnvironment.isReleased` is false. It sends nothing at all, so it also removes no link: stop the service and delete its links too.
 
 ## Publishing the source
 
@@ -149,6 +177,8 @@ These steps happen once, before the first App Store release:
 - [ ] `swift build` and `swift test` pass
 - [ ] The Release build was used on an iPhone without a blocking problem
 - [ ] The build was uploaded and tested in TestFlight, on iPhone and iPad, and on Mac when the Mac app ships
+- [ ] The exported iPhone app has `aps-environment` = `production`, and the Mac app has none
+- [ ] The App Privacy answers, the privacy policy and `PrivacyInfo.xcprivacy` say the same
 - [ ] "What's New" comes from `tools/release.py notes`
 - [ ] Settings → Licenses (Help → Licenses on the Mac) names the source repository and the license, and its link opens
 - [ ] The release tag is created and pushed before the version is released

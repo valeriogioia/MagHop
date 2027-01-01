@@ -44,6 +44,18 @@ When code is added, update this table and the manifest together. If settings mov
 
 The data is linked because the report carries the reporter's identity, and moderators use it to reply. The purpose is App Functionality, because moderation and abuse prevention are security functions in Apple's definitions. The relay does not put the reporter's IP address in the email. It uses the IP address only for in-memory rate limiting, which is not collection.
 
+**Instant notifications** (iPhone and iPad). MagHop's server links an address to a device only after the person saw the notice, pressed Continue with the switch on, and allowed notifications. Turning the switch off, deleting the identity or erasing the data removes the link. The server keeps the link, so it counts as collected:
+
+| Kept by the service | Apple data type | Linked to the user | Tracking | Purpose |
+| --- | --- | --- | --- | --- |
+| The MagHop address | User ID (already declared for reports) | Yes | No | App Functionality |
+| The device token from Apple | Device ID | Yes | No | App Functionality |
+| When the last message with an alert arrived, when the app last renewed the link, and whether Apple took an alert | Other Usage Data | Yes | No | App Functionality |
+
+Apple names neither push tokens nor message times in its list. These types are our choice, on the careful side. Not declared: the size of a message, which the service sees and does not keep, and the fingerprints of updates without an alert, which have no address, are kept for at most 54 hours and are linked to nobody.
+
+**One manifest for both apps.** The Mac app has no Instant notifications, sends no device token and has no push entitlement, but it bundles the same file. That is right: the iPhone, iPad and Mac apps are one app in App Store Connect with one set of App Privacy answers for all platforms, and the manifest must agree with those. It says what the app may collect at most, so the Mac app collects less than it declares, never more. A manifest of its own would have to repeat the whole table of required-reason APIs, since both apps compile the same package, and could then drift apart. Split it only if Apple ever asks for answers per platform.
+
 **Alternative.** Apple exempts "optional disclosure" from the label when all of these are true:
 
 - the data is not used for tracking or advertising;
@@ -51,9 +63,9 @@ The data is linked because the report carries the reporter's identity, and moder
 - the user provides the data in a form that shows what is sent and their account name;
 - the user chooses to send it each time.
 
-The report review screen meets most of this: it lists every field and shows "Your MagHop address". So declaring nothing is arguable. The manifest takes the conservative route and declares the three types. It also matches the privacy policy, which says reports are the only data MagHop collects.
+The report review screen meets most of this: it lists every field and shows "Your MagHop address". So declaring nothing is arguable. The manifest takes the conservative route and declares the three types. None of this applies to Instant notifications, which are part of the primary functionality and on by default.
 
-**What the owner must do.** In App Store Connect, under App Privacy, answer "Yes, we collect data". Select the same three types, each linked to the user, not used for tracking, with the purpose App Functionality. Keep the label, the manifest and the privacy policy (`https://maghop.app/privacy/`, in the website repository) consistent.
+**What the owner must do.** In App Store Connect, under App Privacy, answer "Yes, we collect data". Select these five types, each linked to the user, not used for tracking, with the purpose App Functionality: Emails or Text Messages, User ID, Other User Content, Device ID and Other Usage Data. The last two are new with Instant notifications: publish them when the first version with that feature is released, not before, because the answers count at once and for every version. The privacy policy changes on the same day (see [releasing.md](releasing.md#the-release-with-instant-notifications)). Keep the label, the manifest and the privacy policy (`https://maghop.app/privacy/`, in the website repository) consistent.
 
 ## Encryption export compliance
 

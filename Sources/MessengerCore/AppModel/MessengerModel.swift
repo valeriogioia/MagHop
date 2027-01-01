@@ -128,7 +128,14 @@ public final class MessengerModel {
     }
     /// The latest connection state reported by the engine.
     public private(set) var connection: ConnectionStatus = .disconnected {
-        didSet { followServers() }
+        didSet {
+            followServers()
+            if connection != .connected {
+                instantNotifications?.connectionLost()
+            } else if oldValue != .connected {
+                instantNotifications?.connectionReturned()
+            }
+        }
     }
     /// Whether no server was connected for a while, so that our radio stands in for them (see
     /// `radioDecision(for:)`).
@@ -1621,7 +1628,6 @@ public final class MessengerModel {
         case .connection(let reported):
             // A report about a server that was just removed may still arrive.
             let status = settings.servers.isEmpty ? .disconnected : reported
-            if status == .connected, connection != .connected { instantNotifications?.connectionReturned() }
             connection = status
             if status != .connected {
                 // No server is connected: every link died with its connection. A check the

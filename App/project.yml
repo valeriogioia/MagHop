@@ -97,6 +97,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
+        # Push for Instant notifications. The export for the App Store turns it into production.
+        CODE_SIGN_ENTITLEMENTS: MagHop/MagHop.entitlements
         ENABLE_USER_SCRIPT_SANDBOXING: YES
         DEAD_CODE_STRIPPING: YES
       configs:

@@ -82,6 +82,11 @@ public final class InstantNotifications {
     @ObservationIgnored private var askForDevice: (@MainActor () -> Void)?
     /// Whether iOS was asked in this run and did not fail since.
     @ObservationIgnored private var hasAskedForDevice = false
+    /// The relay whose messages the server alerts for.
+    public let relay: Data
+    /// Whether a server is connected. Without one no link is tried: the server does not hear about the
+    /// address, so there must be nothing to remove later either.
+    private var isServerConnected = true
     /// The engine of the identity, which carries the requests.
     @ObservationIgnored private weak var engine: (any NotifierRequesting)?
     /// The engine that names messages without an alert, and the changes of that under way.
@@ -112,18 +117,21 @@ public final class InstantNotifications {
     ///   - service: The service that links and removes; nil turns the feature off as a whole.
     ///   - storage: The file, which outlives the identity.
     ///   - permission: How to read the system's permission and ask for it.
+    ///   - relay: The relay whose messages the server alerts for.
     ///   - sleep: Waits before a retry.
     ///   - now: The clock.
     public init(
         service: (any InstantNotificationService)?,
         storage: InstantNotificationStorage,
         permission: NotificationPermissionAccess,
+        relay: Data = MagHopInbox.destination,
         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.service = service
         self.storage = storage
         access = permission
+        self.relay = relay
         self.sleep = sleep
         self.now = now
         loadIfNeeded()
@@ -159,15 +167,18 @@ public final class InstantNotifications {
 
     /// The one note under the switch.
     ///
-    /// - Parameter hasMagHopServer: Whether MagHop's server is in the server list.
-    public func note(hasMagHopServer: Bool) -> InstantNotificationNote {
+    /// - Parameters:
+    ///   - hasMagHopServer: Whether MagHop's server is in the server list.
+    ///   - hasServer: Whether any server is. With a radio alone there is nothing to wait for: the note says
+    ///     what the switch is for, and the screen offers MagHop's server.
+    public func note(hasMagHopServer: Bool, hasServer: Bool = true) -> InstantNotificationNote {
         if permission == .denied, record.isNoticeCompleted { return .denied }
         guard case .address(let address) = owner else { return record.isEnabled ? .summary : .off }
         let isTroubled = troubled.contains(address)
         if !record.isEnabled {
             return isTroubled && entry(of: address) != nil ? .removing : .off
         }
-        if registration == .waiting, isTroubled { return .pending }
+        if hasServer, registration == .waiting, isTroubled || !isServerConnected { return .pending }
         return hasMagHopServer ? .summary : .otherServers
     }
 
@@ -220,10 +231,17 @@ public final class InstantNotifications {
         reconcile()
     }
 
-    /// The connection is back: requests that failed are tried again now.
+    /// A server is connected, for the first time or again: what waited or failed is tried now.
     public func connectionReturned() {
         guard isAvailable else { return }
+        isServerConnected = true
         reconcile()
+    }
+
+    /// No server is connected, also while a radio is: links wait for the next connection.
+    public func connectionLost() {
+        guard isAvailable else { return }
+        isServerConnected = false
     }
 
     /// The identity of this device was loaded, or took the place of another one. The links of
@@ -323,7 +341,7 @@ public final class InstantNotifications {
         if let entry = record.entries.first(where: { !skipped.contains($0.link.address) && isObsolete($0.link) }) {
             return .remove(entry.link)
         }
-        guard let device, let address = wantedAddress, !skipped.contains(address),
+        guard isServerConnected, let device, let address = wantedAddress, !skipped.contains(address),
               needsConfirmation(entry(of: address), for: device) else { return nil }
         return .link(address, device)
     }
@@ -410,11 +428,13 @@ public final class InstantNotifications {
     private func perform(_ step: Step) async throws {
         guard let service else { return }
         let link: InstantNotificationLink
+        var isNew = false
         switch step {
         case .remove(let removed):
             link = removed
             try save { $0.setConfirmed(false, for: link.address) }
         case .link(let address, let device):
+            isNew = entry(of: address) == nil
             link = entry(of: address)?.link ?? InstantNotificationLink(address: address)
             try save {
                 $0.insert(link)
@@ -433,7 +453,16 @@ public final class InstantNotifications {
         }
         current = (step, request)
         defer { current = nil }
-        try await request.value
+        do {
+            try await request.value
+        } catch InstantNotificationError.notReady where isNew {
+            // The server never heard about this address: nothing is left to remove.
+            change { $0.entries.removeAll { $0.link == link } }
+            throw InstantNotificationError.notReady
+        } catch InstantNotificationError.notSent where isNew {
+            change { $0.entries.removeAll { $0.link == link } }
+            throw InstantNotificationError.notSent
+        }
         change {
             switch step {
             case .remove: $0.entries.removeAll { $0.link == link }

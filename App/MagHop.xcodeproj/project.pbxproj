@@ -26,6 +26,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		05C203F8917DB32DDFED1E49 /* MagHop.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MagHop.entitlements; sourceTree = "<group>"; };
 		09883B4284599C35AE1ED6E2 /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
 		118B250A8FD32CF09DA5C8AD /* MagHop.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MagHop.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13054403A676B7F4120DC214 /* MagHop */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MagHop; path = ..; sourceTree = SOURCE_ROOT; };
@@ -129,6 +130,7 @@
 				291EC7816A66D094A9AAB97B /* Assets.xcassets */,
 				D9614A2A32F25510A7D1044F /* Info.plist */,
 				492F07F19DF1198818791CB0 /* LaunchScreen.storyboard */,
+				05C203F8917DB32DDFED1E49 /* MagHop.entitlements */,
 				83A7BDE46F1BC8784D5E46E3 /* MagHopApp.swift */,
 				21A9FB7EDA6DC5E9F27C7AD9 /* PrivacyInfo.xcprivacy */,
 			);
@@ -291,6 +293,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MagHop/MagHop.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEAD_CODE_STRIPPING = YES;
@@ -317,6 +320,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MagHop/MagHop.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEAD_CODE_STRIPPING = YES;

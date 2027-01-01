@@ -11,6 +11,7 @@ extension MessengerModel {
     public func enableInstantNotifications(_ instantNotifications: InstantNotifications) {
         guard identityDeletion.isIdentityActive else { return }
         self.instantNotifications = instantNotifications
+        if connection != .connected { instantNotifications.connectionLost() }
         instantNotifications.useIdentity(ownDestination, engine: engine as? any NotifierRequesting)
     }
 

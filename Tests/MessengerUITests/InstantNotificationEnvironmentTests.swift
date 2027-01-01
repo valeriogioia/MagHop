@@ -27,21 +27,79 @@ struct InstantNotificationEnvironmentTests {
         #expect(SystemNotificationPermission.sample == nil)
     }
 
-    @Test("The service on this Mac is asked for with the real engine")
-    func localService() {
-        let options = MessengerLaunchOptions(arguments: ["--instant-notifications", "local"])
-        #expect(!options.useMockEngine)
-        #expect(options.instantNotifications == "local")
-        #expect(InstantNotificationEnvironment.usesLocalService(options: options))
-        #expect(InstantNotificationEnvironment.sample(options: options) == nil)
-        #expect(!InstantNotificationEnvironment.usesLocalService(options: MessengerLaunchOptions(arguments: [])))
+    private typealias Environment = InstantNotificationEnvironment
+
+    /// A build of iPhone and iPad.
+    private func build(isDebug: Bool, isSimulator: Bool = false) -> Environment.Build {
+        Environment.Build(isReleased: true, isDebug: isDebug, isSimulator: isSimulator)
+    }
+
+    /// The arguments of every kind of run.
+    private nonisolated static let runs: [[String]] = [
+        [], ["--mock-engine"], ["--instant-notifications", "local"], ["--instant-notifications", "live"],
+        ["--mock-engine", "--instant-notifications", "local"], ["--mock-engine", "--instant-notifications", "demo"],
+    ]
+
+    @Test("Only a release on a device reaches the service on MagHop's server", arguments: runs)
+    func liveService(arguments: [String]) {
+        let options = MessengerLaunchOptions(arguments: arguments)
+        for isSimulator in [true, false] {
+            for hasTrialService in [true, false] {
+                let debug = Environment.source(
+                    options: options, build: build(isDebug: true, isSimulator: isSimulator), hasTrialService: hasTrialService
+                )
+                #expect(debug != .live)
+            }
+        }
+        #expect(Environment.source(options: options, build: build(isDebug: false, isSimulator: true), hasTrialService: false) == .none)
+        #expect(
+            Environment.source(options: options, build: build(isDebug: false), hasTrialService: false)
+                == (options.useMockEngine ? .none : .live)
+        )
+        let mac = Environment.Build(isReleased: false, isDebug: false, isSimulator: false)
+        #expect(Environment.source(options: options, build: mac, hasTrialService: false) == .none)
+    }
+
+    @Test("A debug build has the feature only when it is asked for", arguments: [
+        ([], false, Environment.Source.none), ([], true, .trial), (["--instant-notifications", "local"], false, .trial),
+        (["--mock-engine"], true, .none), (["--mock-engine", "--instant-notifications", "on"], true, .demo),
+        (["--mock-engine", "--instant-notifications", "local"], false, .none), (["--instant-notifications", "demo"], false, .none),
+    ])
+    func debugBuild(arguments: [String], hasTrialService: Bool, source: InstantNotificationEnvironment.Source) {
+        let options = MessengerLaunchOptions(arguments: arguments)
+        #expect(Environment.source(options: options, build: build(isDebug: true), hasTrialService: hasTrialService) == source)
+    }
+
+    @Test("iPhone and iPad have the feature, the Mac does not")
+    func released() {
+        #if os(iOS)
+        #expect(Environment.isReleased)
+        #else
+        #expect(!Environment.isReleased)
+        #endif
+        #expect(Environment.Build.current.isDebug)
+    }
+
+    @Test("A trial app names its own service, never the real one")
+    func trialService() throws {
+        let relay = "87290cf6a3d02f709acc124fa2ba1cad"
+        let trial = try #require(TrialNotifier(info: ["Server": "mac.local:4343", "Relay": relay]))
+        #expect(trial.server == NodeEndpoint(host: "mac.local", port: 4343))
+        #expect(trial.relay == Data(hex: relay) && trial.publicKey == NotifierKey.local)
+        let own = Identity().publicKey
+        #expect(TrialNotifier(info: ["Server": "192.0.2.1:4343", "PublicKey": own.hex])?.publicKey == own)
+        #expect(TrialNotifier(info: ["Server": "192.0.2.1:4343", "PublicKey": NotifierKey.release.hex]) == nil)
+        for info: Any? in [nil, "mac.local:4343", [String: String](), ["Server": "mac.local"], ["Server": "mac.local:0"],
+                           ["Server": "mac.local:4343", "PublicKey": "00"]] {
+            #expect(TrialNotifier(info: info) == nil)
+        }
+        #expect(TrialNotifier.current == nil)
     }
 
     @Test("A demo state without the mock engine gives no service", arguments: InstantNotificationEnvironment.Sample.allCases)
     func demoNeedsTheMockEngine(sample: InstantNotificationEnvironment.Sample) {
         let options = MessengerLaunchOptions(arguments: ["--instant-notifications", sample.rawValue])
         #expect(InstantNotificationEnvironment.sample(options: options) == nil)
-        #expect(!InstantNotificationEnvironment.usesLocalService(options: options))
         #expect(InstantNotificationEnvironment.service(options: options) == nil)
         let demo = MessengerLaunchOptions(arguments: ["--mock-engine", "--instant-notifications", sample.rawValue])
         #expect(InstantNotificationEnvironment.sample(options: demo) == sample)
@@ -97,7 +155,7 @@ struct InstantNotificationEnvironmentTests {
         let debug = try #require(NotifierDestination(publicKey: NotifierKey.current))
         #expect(debug.hash == Data(hex: "5f67d755f87241b8193c380a96899503"))
         #expect(NotifierKey.server.host == "127.0.0.1")
-        #expect(!InstantNotificationEnvironment.isReleased)
+        #expect(NotifierKey.relay == MagHopInbox.destination)
     }
 
     @Test("The push service of a build follows from its profile; without one it is production", arguments: [
@@ -118,5 +176,32 @@ struct InstantNotificationEnvironmentTests {
         #expect(NotificationAuthorization.Status.denied.permission == .denied)
         #expect(NotificationAuthorization.Status.notRequested.permission == .undecided)
         #expect(NotificationAuthorization.Status.unknown.permission == nil)
+    }
+
+    /// Reads a property list of the two apps in `App/`.
+    private func appFile(_ path: String) throws -> [String: Any] {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appending(path: "App/" + path))
+        return try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+    }
+
+    @Test("The iPhone app has the push entitlement, the Mac app does not")
+    func entitlements() throws {
+        #expect(try appFile("MagHop/MagHop.entitlements")["aps-environment"] as? String == "development")
+        for name in ["MagHopMac", "MagHopMac-Release"] {
+            #expect(try !appFile("MagHopMac/\(name).entitlements").keys.contains { $0.hasSuffix("aps-environment") })
+        }
+    }
+
+    @Test("The privacy manifest names what the server of Instant notifications keeps", arguments: [
+        "UserID", "DeviceID", "OtherUsageData",
+    ])
+    func privacyManifest(type: String) throws {
+        let manifest = try appFile("MagHop/PrivacyInfo.xcprivacy")
+        let types = try #require(manifest["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
+        let entry = try #require(types.first { $0["NSPrivacyCollectedDataType"] as? String == "NSPrivacyCollectedDataType" + type })
+        #expect(entry["NSPrivacyCollectedDataTypeLinked"] as? Bool == true)
+        #expect(entry["NSPrivacyCollectedDataTypeTracking"] as? Bool == false)
+        #expect(entry["NSPrivacyCollectedDataTypePurposes"] as? [String] == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
     }
 }

@@ -67,6 +67,8 @@ public enum InstantNotificationError: Error, Equatable, Sendable {
     /// Something is still missing on this side, as the engine right after the start. It shows no
     /// trouble, since nothing was tried.
     case notReady
+    /// The server was not reached, so it learned nothing from this request.
+    case notSent
     /// Too many requests: not again before these seconds have passed.
     case tryLater(seconds: TimeInterval)
     /// The service refused the request.
