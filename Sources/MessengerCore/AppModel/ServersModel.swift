@@ -405,9 +405,33 @@ public final class ServersModel {
         if !model.settings.connectionEnabled {
             await model.connect()
         } else if list.server(id)?.addressKey == previous {
-            await model.retryConnection()
+            if isActive(id) {
+                // Only this one: the other servers keep their connections.
+                await model.retryServer(id)
+            } else {
+                await model.retryConnection()
+            }
         }
         return result
+    }
+
+    /// Uses Prometheus One in place of a server that failed (Choose another server). When it is in the
+    /// list already it is turned on and tried now, and the failed server stays as it is.
+    ///
+    /// - Parameter id: The failed server.
+    public func useDefaultServer(insteadOf id: UUID) async -> ServerChangeResult {
+        let draft = DefaultServer.draft
+        let defaultKey = ServerList.addressKey(host: DefaultServer.endpoint.host, port: DefaultServer.endpoint.port)
+        guard draft.duplicateError(in: list, editing: id) != nil,
+              let saved = servers.first(where: { $0.id != id && $0.addressKey == defaultKey }) else {
+            return await updateAndConnect(id, with: draft)
+        }
+        if saved.isEnabled, model.settings.connectionEnabled {
+            await model.retryServer(saved.id)
+        } else {
+            await connect(saved.id)
+        }
+        return .saved(server(saved.id))
     }
 
     /// Removes a server. Without a saved radio the last server cannot be removed; it can only be

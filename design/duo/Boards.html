@@ -157,12 +157,14 @@
         </article>
         <article>
           <a class="example receiving" data-pose="radio-add" href="boards/pop-light/radio-add.png"><img alt="Add a nearby RNode over Bluetooth LE"></a>
-          <h3>Add radio</h3>
+          <h3><a data-first-route="first-choice">Choose a connection</a></h3>
+          <p>Keep Prometheus One selected. <a data-first-route="first-radio">LoRa radio</a> uses Continue to choose <a data-first-route="first-method">Bluetooth LE or Wi-Fi</a>. See <a data-first-route="first-connected">Connected</a>, <a data-first-route="first-listen">Listen only</a> and <a data-first-route="first-failed">recovery</a>.</p>
           <p>Request Bluetooth access during setup. Show the effective spreading factor once the radio is ready.</p>
         </article>
         <article>
           <a class="example receiving" data-pose="radio-down" href="boards/pop-light/radio-down.png"><img alt="Reconnect RNode Alba while TCP servers stay connected"></a>
           <h3>Reconnect a radio</h3>
+          <p><a data-first-route="no-servers">None saved</a> opens the <a data-first-route="empty-servers">empty TCP list</a>. Keep the <a data-first-route="only-server">only server</a> without a radio. Review removing the <a data-first-route="remove-last">last server</a> or <a data-first-route="remove-only-radio">only radio</a>, then <a data-first-route="no-routes">add a connection</a>.</p>
           <p>Keep existing servers and their retry timers intact. Show Connecting during the radio attempt.</p>
         </article>
       </div>

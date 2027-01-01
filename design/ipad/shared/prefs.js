@@ -274,7 +274,8 @@
     case 'theme':return M.appearance(key,M.state.scheme);
     case 'scheme':return M.appearance(M.state.theme,key);
     case 'cancel':return dismiss();
-    case 'deleted':case 'erased':PadAlerts.changeIdentity();return show(id);
+    case 'deleted':network.keepRoutes();PadAlerts.changeIdentity();return show(id);
+    case 'erased':PadAlerts.changeIdentity();return show(id);
     case 'toggle':
       if(key==='metadata'){
         MediaPrivacy.enabled=!MediaPrivacy.enabled;

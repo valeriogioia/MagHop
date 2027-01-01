@@ -126,6 +126,41 @@ struct ConversationViewportTests {
         #expect(JumpToLatest.shows(viewport: viewport(height: 267, offset: -116), latestDistance: 90, isShown: false))
     }
 
+    @Test("A message or the keyboard pushes the end away, a scroll does not")
+    func pushedAway() {
+        let end = viewport(height: 2734, offset: 1966)
+        #expect(viewport(height: 2963, offset: 1966).pushesEndAway(after: end))
+        #expect(viewport(height: 2734, offset: 1966, bottom: 400).pushesEndAway(after: end))
+        #expect(!viewport(height: 2734, offset: 1737).pushesEndAway(after: end))
+        #expect(!viewport(height: 2963, offset: 2100).pushesEndAway(after: end))
+        #expect(!end.pushesEndAway(after: end))
+    }
+
+    @MainActor
+    @Test("Jump to latest does not come on the way to the end, but leaves there")
+    func jumpToLatestOnTheWay() {
+        let jump = JumpToLatest()
+        jump.isOnWayToEnd = true
+        // Measured on an iPhone 17: a message of 229 pt, followed.
+        for distance in [CGFloat(241), 180, 90, 40, 12] {
+            jump.update(away(distance))
+            #expect(!jump.isShown)
+        }
+        // What is left below the fold of a seated iPhone Duo is not on the way.
+        jump.latestDistance = 90
+        jump.update(away(241))
+        #expect(jump.isShown)
+        jump.latestDistance = 0
+        jump.update(away(241))
+        #expect(jump.isShown)
+        jump.update(away(40))
+        #expect(!jump.isShown)
+        // The reader takes over.
+        jump.isOnWayToEnd = false
+        jump.update(away(241))
+        #expect(jump.isShown)
+    }
+
     @MainActor
     @Test("Scrolling renders Jump to latest only when it shows or hides")
     func jumpToLatestRenders() {

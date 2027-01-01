@@ -285,14 +285,17 @@ struct SettingsRow: View {
 /// it and announces it, going back keeps the previous name.
 struct DisplayNameSettingsView: View {
     @Bindable var model: MessengerModel
+    /// What was typed so far, which outlives this view when an iPad window changes its layout.
+    let editing: DisplayNameEditing
 
     @ViewState private var form: SettingsForm
     @Environment(\.dismiss) private var dismiss
 
-    /// Creates the screen with the saved name.
-    init(model: MessengerModel) {
+    /// Creates the screen with the name being typed, or the saved one.
+    init(model: MessengerModel, editing: DisplayNameEditing) {
         self.model = model
-        _form = ViewState(initialValue: SettingsForm(settings: model.settings))
+        self.editing = editing
+        _form = ViewState(initialValue: editing.form(for: model))
     }
 
     /// The name step with a Save action.
@@ -310,27 +313,46 @@ struct DisplayNameSettingsView: View {
             }
         }
         .magHopNavigationTitle()
+        .onChange(of: form.displayName) { _, name in editing.text = name }
     }
 }
 
-/// Changes the server in use, opened from a connection that failed: Connect saves it, keeping its
+/// The public name while it is being edited, kept outside its screen as `PersonalStatusEditing` keeps
+/// the status: the screen is built again when an iPad window changes between its layouts.
+@MainActor
+final class DisplayNameEditing {
+    /// What was typed; nil until something was, and once the screen is left.
+    var text: String?
+
+    /// The form with the name being typed, or the saved one.
+    func form(for model: MessengerModel) -> SettingsForm {
+        var form = SettingsForm(settings: model.settings)
+        if let text { form.displayName = text }
+        return form
+    }
+}
+
+/// Changes the server that failed, opened from its connection: Connect saves it, keeping its
 /// place in the list, and tries it now. In a Mac Settings pane it is the Edit server form of
 /// design/macos/network.js, whose action stays Connect.
 struct ServerSettingsView: View {
     let model: MessengerModel
+    /// Leaves the form once the server is saved; nil goes back to the screen before it.
+    var saved: (() -> Void)?
 
     @ViewState private var draft: ServerDraft
     @ViewState private var isSaving = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.magHopSettingsPane) private var settingsPane
-    /// The server being changed.
-    private let serverID: UUID
+    /// The server being changed: the one that failed when the form opened, whatever happens meanwhile.
+    @ViewState private var serverID: UUID
 
     /// Creates the screen with the saved server.
-    init(model: MessengerModel) {
+    init(model: MessengerModel, saved: (() -> Void)? = nil) {
         self.model = model
-        let server = model.settings.servers.primary
-        serverID = server.id
+        self.saved = saved
+        let server = model.serverToRepair
+        _serverID = ViewState(initialValue: server.id)
         _draft = ViewState(initialValue: ServerDraft(server: server))
     }
 
@@ -389,7 +411,7 @@ struct ServerSettingsView: View {
         isSaving = true
         Task {
             if await ServersModel(model: model).updateAndConnect(serverID, with: draft).isSaved {
-                dismiss()
+                if let saved { saved() } else { dismiss() }
             }
             isSaving = false
         }

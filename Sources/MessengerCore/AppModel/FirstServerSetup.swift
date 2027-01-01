@@ -72,6 +72,15 @@ public final class FirstServerSetup {
         }
     }
 
+    /// Fills the custom form with the saved server, for Edit server after it failed. What was typed
+    /// there stays when it is that server, or a later correction of it.
+    public func prepareToEdit() {
+        if choice == .defaultServer || draft.trimmedHost.isEmpty {
+            draft = ServerDraft(server: model.settings.servers.primary)
+        }
+        choice = .custom
+    }
+
     /// Saves the selected server as the first one, with its name, and starts connecting.
     ///
     /// A server saved by an earlier Connect of this setup is replaced: the user went back to

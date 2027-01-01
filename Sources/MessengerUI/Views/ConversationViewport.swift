@@ -69,6 +69,12 @@ struct ConversationViewport: Equatable {
         return (wasNearEnd && grewInPlace) || distanceToEnd <= Self.followDistance
     }
 
+    /// Whether the end went further away although nobody scrolled: a message arrived, or the composer
+    /// or the keyboard took room. What follows the end does so right after this is reported.
+    func pushesEndAway(after previous: ConversationViewport) -> Bool {
+        offset == previous.offset && distanceToEnd > previous.distanceToEnd
+    }
+
     /// Whether the keyboard or a taller composer took room from a reader at the end, who then
     /// keeps the latest message in view. A conversation that still fits stays where it is.
     func coversEnd(after previous: ConversationViewport) -> Bool {
@@ -87,6 +93,9 @@ extension EnvironmentValues {
     /// Whether the conversation takes a report of its viewport; nil in the app, where it takes
     /// all. A test loses one here, as SwiftUI does on a busy device.
     @Entry var takesViewportReport: (@MainActor (ConversationViewport) -> Bool)?
+    /// Told whenever Jump to latest message comes or goes; nil in the app. A test sees here also what
+    /// shows for a moment only.
+    @Entry var jumpToLatestChanged: (@MainActor (_ isShown: Bool) -> Void)?
 }
 
 /// The rows at least half visible in the conversation, and the message of a jump. Not observed:

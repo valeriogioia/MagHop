@@ -56,9 +56,9 @@ enum ProfileScreenshot: String {
 /// commits, Cancel changes nothing. Edit Photo offers Choose New Photo, Adjust Crop and Remove
 /// Photo; removal asks first. The original in Photos is never changed.
 ///
-/// In the Mac Settings window the pane follows the `profile` board instead: Public name and
-/// Personal status with their values, Sharing with Status privacy, which opens the status editor,
-/// and the photo audience as a menu, and Show my code.
+/// In the Mac Settings window, and beside the sidebar of Settings on iPad, the pane follows the
+/// `profile` board instead: Public name and Personal status with their values, Sharing with Status
+/// privacy, which opens the status editor, and the photo audience as a menu, and Show my code.
 struct MyProfileView: View {
     @Bindable var model: MessengerModel
     /// Opens a route (Display name, My contact card).
@@ -124,14 +124,18 @@ struct MyProfileView: View {
         #endif
     }
 
+    /// Whether the profile has the layout of its board on iPad and Mac: a pane of Settings. A narrow iPad
+    /// window keeps the arrangement of iPhone.
+    private var isPane: Bool { settingsPane || showsPanel }
+
     /// The avatar, its action, and the two sections.
     var body: some View {
         DuoFoldingPage(spacing: 22, insets: insets) {
-            Text(settingsPane ? "Profile" : "My profile")
+            Text(isPane ? "Profile" : "My profile")
                 .magHopLargeTitle()
                 .accessibilityAddTraits(.isHeader)
-            if settingsPane {
-                // The Mac pane's horizontal identity row and the board's groups (review 11).
+            if isPane {
+                // The pane's horizontal identity row and the board's groups (review 11).
                 identityRow
                 paneSections
             } else {
@@ -153,6 +157,11 @@ struct MyProfileView: View {
                         PersonalStatusOwnerRow(model: model) {
                             openStatus(.text)
                         }
+                        if !MagHopDevice.isPhone {
+                            // iPad has it as a row at every width; on iPhone it is in the editor.
+                            Divider().magHopGroupDividerInsets(leading: 56)
+                            StatusPrivacyRow(model: model) { openStatus(.audience) }
+                        }
                         Divider().magHopGroupDividerInsets(leading: 56)
                         Button {
                             open(.myCard)
@@ -168,10 +177,6 @@ struct MyProfileView: View {
                 .startsBelowFold()
                 section("Privacy") {
                     RowGroup {
-                        if showsPanel {
-                            StatusPrivacyRow(model: model) { openStatus(.audience) }
-                            Divider().magHopGroupDividerInsets(leading: 56)
-                        }
                         ProfilePhotoAudienceRow(model: model)
                     }
                 }
@@ -287,9 +292,9 @@ struct MyProfileView: View {
         .accessibilityFocused($focusesPhotoAction)
     }
 
-    /// The Mac Settings pane's identity row (`profile` board, `.pref-hero`): the 64 pt portrait
+    /// The pane's identity row on iPad and Mac (`profile` board, `.pref-hero`): the 64 pt portrait
     /// beside the public name and one compact Add Photo… or Edit Photo… action. Edit Photo… is a
-    /// menu with Choose New Photo…, Adjust Crop… and Remove Photo…, so no sheet opens on the Mac.
+    /// menu with Choose New Photo…, Adjust Crop… and Remove Photo…, so no sheet opens.
     private var identityRow: some View {
         let hasPhoto = model.ownProfilePhoto != nil
         let name = model.settings.displayName
@@ -299,7 +304,7 @@ struct MyProfileView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(name.isEmpty ? "Not set" : name)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(settingsPane ? .system(size: 18, weight: .bold) : .title3.bold())
                     .foregroundStyle(name.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .fixedSize(horizontal: false, vertical: true)
                 Group {
@@ -314,7 +319,7 @@ struct MyProfileView: View {
                             Divider()
                             Button("Remove Photo…", role: .destructive) { confirmsRemoval = true }
                         } label: {
-                            MagHopCompactActionLabel(title: "Edit Photo…")
+                            MagHopCompactActionLabel(title: "Edit Photo…", isTouchTarget: !settingsPane)
                         }
                         .menuStyle(.button)
                         .menuIndicator(.hidden)
@@ -325,7 +330,7 @@ struct MyProfileView: View {
                         Button {
                             isPicking = true
                         } label: {
-                            MagHopCompactActionLabel(title: "Add Photo…")
+                            MagHopCompactActionLabel(title: "Add Photo…", isTouchTarget: !settingsPane)
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Opens your photo library")
@@ -339,7 +344,7 @@ struct MyProfileView: View {
         .padding(.vertical, 3)
     }
 
-    /// The Mac Settings pane's groups (`profile` board): Public name and Personal status with
+    /// The pane's groups on iPad and Mac (`profile` board): Public name and Personal status with
     /// their values, then Sharing with both audiences as menus, and Show my code.
     @ViewBuilder
     private var paneSections: some View {
@@ -348,8 +353,12 @@ struct MyProfileView: View {
         VStack(alignment: .leading, spacing: 7) {
             RowGroup {
                 Button {
+                    #if os(macOS)
                     // The Mac editor titled as on the board, not the iOS Display name screen.
                     editsName = true
+                    #else
+                    open(.displayName)
+                    #endif
                 } label: {
                     CardRow(systemImage: nil, title: "Public name", showsChevron: true, value: name.isEmpty ? "Not set" : name)
                 }
@@ -407,7 +416,7 @@ struct MyProfileView: View {
         }
     }
 
-    /// Who sees the photo, under Sharing in the Mac pane (design/macos/prefs.js `photoPolicy`).
+    /// Who sees the photo, under Sharing in the pane (`photoPolicy` in design/macos/prefs.js).
     static func photoPolicy(_ audience: ProfilePhotoAudience) -> String {
         switch audience {
         case .contacts: return "Only saved contacts who use MagHop can see your photo."

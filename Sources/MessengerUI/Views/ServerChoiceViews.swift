@@ -49,6 +49,7 @@ enum SetupPanelMetrics {
     static let buttonFont = Font.system(size: 13, weight: .semibold)
     static let buttonHeight: CGFloat = 34
     static let actionWidth: CGFloat = 148
+    static let headingFont = Font.system(size: 15, weight: .bold)
     #else
     static let width: CGFloat = 528
     static let radius: CGFloat = 34
@@ -65,6 +66,7 @@ enum SetupPanelMetrics {
     static let buttonFont = Font.subheadline.weight(.semibold)
     static let buttonHeight: CGFloat = MagHopStyle.minimumTarget
     static let actionWidth: CGFloat = 0
+    static let headingFont = Font.headline.bold()
     #endif
 
     /// The title in the theme's weight, scaling with the text size on iPad.
@@ -199,7 +201,6 @@ struct SetupStepScreen<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @Environment(\.setupPanel) private var panel
-    @Environment(\.magHopTheme) private var theme
 
     /// The step in the layout of the window.
     var body: some View {
@@ -218,63 +219,113 @@ struct SetupStepScreen<Content: View>: View {
         }
     }
 
-    /// The centered panel, scrolling when the window is short or the keyboard is up.
+    /// The centered panel.
     private var panelBody: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(spacing: 0) {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 26))
-                        .foregroundStyle(MagHopThemedStyle.accent)
-                        .frame(width: 60, height: 60)
-                        .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .accessibilityHidden(true)
-                        .padding(.bottom, 16)
-                    Text(title)
-                        .font(SetupPanelMetrics.titleFont(theme.titleWeight))
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.bottom, 8)
-                    Text(panelMessage ?? message)
-                        .font(SetupPanelMetrics.messageFont)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: SetupPanelMetrics.messageWidth)
-                        .padding(.bottom, 22)
-                    content()
-                        .multilineTextAlignment(.leading)
-                    HStack(spacing: 10) {
-                        SetupPanelButton(title: "Back", isPrimary: false, action: back)
-                            .keyboardShortcut(.cancelAction)
-                        SetupPanelButton(title: actionTitle, isPrimary: true, action: action)
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(!actionEnabled)
-                    }
-                    .padding(.top, 20)
-                }
-                .multilineTextAlignment(.center)
-                .padding(36)
-                .frame(maxWidth: SetupPanelMetrics.width)
-                #if os(iOS)
-                // On the Mac the window itself is the panel.
-                .background(MagHopSurface.background, in: panelShape)
-                .overlay { panelShape.strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1) }
-                .background { panelShape.fill(.black.opacity(0.18)).blur(radius: 34).offset(y: 20) }
-                #endif
-                .padding(24)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+        SetupPanelPage {
+            SetupPanelHeader(title: title, message: panelMessage ?? message, systemImage: systemImage)
+            content()
+                .multilineTextAlignment(.leading)
+            HStack(spacing: 10) {
+                SetupPanelButton(title: "Back", isPrimary: false, action: back)
+                    .keyboardShortcut(.cancelAction)
+                SetupPanelButton(title: actionTitle, isPrimary: true, action: action)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!actionEnabled)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollDismissesKeyboard(.interactively)
+            .padding(.top, 20)
         }
-        .background(MagHopSurface.background.ignoresSafeArea())
         .navigationBarHiddenOnIOS()
         #if os(macOS)
         // The panel has its own Back.
         .navigationBarBackButtonHidden(true)
         #endif
     }
+}
+
+/// The symbol, the title and the sentence at the top of a setup panel.
+struct SetupPanelHeader: View {
+    let title: String
+    let message: String?
+    let systemImage: String
+
+    @Environment(\.magHopTheme) private var theme
+
+    /// The three parts, centered.
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: systemImage)
+                .font(.system(size: 26))
+                .foregroundStyle(MagHopThemedStyle.accent)
+                .frame(width: 60, height: 60)
+                .background(MagHopThemedStyle.infoFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityHidden(true)
+                .padding(.bottom, 16)
+            Text(title)
+                .font(SetupPanelMetrics.titleFont(theme.titleWeight))
+                .accessibilityAddTraits(.isHeader)
+                .padding(.bottom, 8)
+            if let message {
+                Text(message)
+                    .font(SetupPanelMetrics.messageFont)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: SetupPanelMetrics.messageWidth)
+            }
+        }
+        .padding(.bottom, 22)
+    }
+}
+
+/// The page of a setup panel: the content in a centered card in a wide iPad window, on the window itself
+/// on the Mac, scrolling when the window is short or the keyboard is up; or the whole of a sheet.
+struct SetupPanelPage<Content: View>: View {
+    /// Whether the content stands in a card in the middle of the window; false in a sheet, which has an
+    /// edge of its own and starts at the top.
+    var isCard = true
+    @ViewBuilder let content: () -> Content
+
+    /// The page.
+    var body: some View {
+        Group {
+            if isCard {
+                GeometryReader { proxy in
+                    scroll(minHeight: proxy.size.height)
+                }
+            } else {
+                scroll(minHeight: nil)
+            }
+        }
+        .background(MagHopSurface.background.ignoresSafeArea())
+    }
+
+    /// The content with its margins, at least as tall as the window it is centered in.
+    private func scroll(minHeight: CGFloat?) -> some View {
+        ScrollView {
+            VStack(spacing: 0, content: content)
+                .multilineTextAlignment(.center)
+                .padding(36)
+                .frame(maxWidth: SetupPanelMetrics.width)
+                #if os(iOS)
+                // On the Mac the window itself is the panel.
+                .background {
+                    if isCard {
+                        panelShape.fill(.black.opacity(0.18)).blur(radius: 34).offset(y: 20)
+                        panelShape.fill(MagHopSurface.background)
+                    }
+                }
+                .overlay {
+                    if isCard { panelShape.strokeBorder(MagHopThemedStyle.groupStroke, lineWidth: 1) }
+                }
+                #endif
+                .padding(isCard ? 24 : 0)
+                .frame(maxWidth: .infinity, minHeight: minHeight)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+    }
 
     #if os(iOS)
-    /// The outline of the panel.
+    /// The outline of the card.
     private var panelShape: RoundedRectangle {
         RoundedRectangle(cornerRadius: SetupPanelMetrics.radius, style: .continuous)
     }
@@ -283,8 +334,17 @@ struct SetupStepScreen<Content: View>: View {
 
 /// A button of the setup panel's footer: the action in the theme's color, or a quiet Back.
 struct SetupPanelButton: View {
+    /// How wide the button is.
+    enum Layout {
+        /// Beside Back: the primary action has a least width.
+        case footer
+        /// A recovery action: the whole width on iPad, its natural width on the Mac.
+        case panelAction
+    }
+
     let title: LocalizedStringKey
     let isPrimary: Bool
+    var layout = Layout.footer
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
@@ -295,8 +355,9 @@ struct SetupPanelButton: View {
             Text(title)
                 .font(SetupPanelMetrics.buttonFont)
                 .foregroundStyle(isPrimary ? AnyShapeStyle(MagHopThemedStyle.actionText) : AnyShapeStyle(.primary))
-                .padding(.horizontal, isPrimary ? 24 : 16)
-                .frame(minWidth: isPrimary ? SetupPanelMetrics.actionWidth : 0, minHeight: SetupPanelMetrics.buttonHeight)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, layout == .panelAction ? 14 : isPrimary ? 24 : 16)
+                .frame(minWidth: minWidth, maxWidth: fillsWidth ? .infinity : nil, minHeight: minHeight)
                 .background(isPrimary ? MagHopThemedStyle.action : MagHopThemedStyle.group, in: Capsule())
                 .overlay {
                     if !isPrimary {
@@ -307,6 +368,25 @@ struct SetupPanelButton: View {
         }
         .buttonStyle(.plain)
         .opacity(isEnabled ? 1 : 0.55)
+    }
+
+    /// The least width.
+    private var minWidth: CGFloat {
+        isPrimary && layout == .footer ? SetupPanelMetrics.actionWidth : 0
+    }
+
+    /// The least height: the wide buttons of iPad are a little taller.
+    private var minHeight: CGFloat {
+        fillsWidth ? 48 : SetupPanelMetrics.buttonHeight
+    }
+
+    /// Whether the button takes the whole width.
+    private var fillsWidth: Bool {
+        #if os(macOS)
+        false
+        #else
+        layout == .panelAction
+        #endif
     }
 }
 

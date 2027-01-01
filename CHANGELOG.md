@@ -17,19 +17,24 @@
   buttons at the bottom of **Connection**, the status editor and the first setup.
 - When the first server does not answer, or local network access is off, the setup now has **Open chats**
   too. Before, you had to close the app and open it again to get to your chats. MagHop goes on trying to
-  connect.
+  connect, and Chats says **Disconnected** until it works. On iPad and Mac the problem has a small panel of
+  its own; on the Mac, closing the window does the same as **Open chats**. With very large text the
+  buttons scroll with the page.
+- iPad and Mac: tap **Disconnected** in Chats to see why your server can’t be reached, and what you can do.
+  The panel closes by itself once MagHop is connected.
+- **Edit server** opens with the values of the server that failed, and **Back** returns to the problem.
+  **Choose another server** offers Prometheus One or a server of your own in its place. Your other servers
+  and your notification settings stay as they are.
+- While local network access is off, MagHop stops trying that server after about two minutes. It tries once
+  more each time you come back to the app, so it connects as soon as you turned the access on. Other
+  servers are not interrupted.
+- iPad: in a wide window, **Settings → Profile** shows your name and status with their values, and who can
+  see your status and photo together under **Sharing**. A public name you are typing stays when the window
+  changes its size or the iPad turns.
 - Two people who write to each other for the first time no longer send their personal status twice while
   the first copy is still on its way.
 - When someone shares a personal status publicly and also with you, the newer one shows. Before, the one
   shared with you stayed, however old it was. When both are the same, it says **Public**.
-- When a contact does not answer, MagHop now gives a short text to **Offline delivery** after about 3
-  seconds instead of 10, and keeps trying directly as before. Short means up to about 200 characters, or
-  fewer with accents, emoji or a quoted message. Longer texts, photos, videos, files and voice notes
-  still wait 10 seconds. If your contact usually takes longer to answer, MagHop waits longer too.
-  In a simulated network, a short text to a contact who was away was on the relay after 4 seconds instead
-  of 11 (medians of 100 texts each). Of 200 texts to a contact known to answer after 1 to 4 seconds, none
-  was stored on the relay. The first texts over a very slow radio also go to the relay, until MagHop knows
-  how long the answers take. Your contact sees each message once.
 - While MagHop looks for a contact, the line below a message no longer changes for a moment to say that the
   attempt is over, just before the next one starts. It could happen when a search ended at the wrong
   moment, and again and again in the first minute after a change of the network, for example from Wi-Fi to
@@ -39,6 +44,10 @@
 - iPad: a chat keeps its place when the window becomes wider or narrower and the list of chats comes or
   goes. Before, reading older messages in a narrow window, the chat jumped to its end when the window
   became wider. When the width changed just as a chat opened, it could also land near its beginning.
+- **Jump to latest message** no longer flashes when a chat opens, or when a message arrives or you send
+  one at the end of a chat.
+- On **iPhone Duo and iPad**, a search result no longer slips out of view when you open, close or fold the
+  device, or change the width, just after the chat opened at it.
 
 ## 1.1.0 - 2026-12-31
 

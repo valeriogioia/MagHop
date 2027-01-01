@@ -111,7 +111,7 @@ struct MacRouteView: View {
         case .myCard:
             MyContactCardView(model: model, screenshot: nil)
         case .displayName:
-            DisplayNameSettingsView(model: model)
+            DisplayNameSettingsView(model: model, editing: DisplayNameEditing())
         case .appearance:
             AppearanceSettingsView()
         case .voiceNotes:
@@ -161,7 +161,9 @@ struct MacRouteView: View {
         case .appLock:
             AppLockSettingsView(initialFlow: nil, initialStep: nil)
         case .server:
-            ServerSettingsView(model: model)
+            ServerSettingsView(model: model, saved: returnToConnection)
+        case .chooseServer:
+            ChooseServerView(model: model, editServer: { path.append(.server) }, saved: returnToConnection)
         case .activityLog:
             ActivityLogView(model: model) { path.append($0) }
         case .activityEvent(let id, let expanded):
@@ -211,6 +213,7 @@ struct MacRouteView: View {
                     if path.isEmpty { closePresentation() } else { path.removeAll() }
                 },
                 editServer: { path.append(.server) },
+                chooseServer: { path.append(.chooseServer) },
                 offersOpenChats: reportSheetContent == nil
             )
         }
@@ -243,6 +246,12 @@ struct MacRouteView: View {
             pop(route)
             path.append(.backupBeforeImport)
         }
+    }
+
+    /// Leaves the form of a server for the connection it was opened from, the first screen of a sheet
+    /// and of its Settings pane.
+    private func returnToConnection() {
+        path.removeSubrange((path.lastIndex(of: .connection).map { $0 + 1 } ?? 0)...)
     }
 
     /// Leaves `route` and everything above it.

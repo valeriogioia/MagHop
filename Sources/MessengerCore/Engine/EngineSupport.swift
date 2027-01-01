@@ -104,6 +104,36 @@ struct ReconnectBackoff: Sendable {
     }
 }
 
+/// How long a server waits after the system refused the connection for want of local network access.
+///
+/// Such an attempt never leaves the device, and waiting does not help: only the user can turn the
+/// access on. The normal waits go on for the first `scheduledAttempts`, about two minutes, since the
+/// system reports the same refusal while its question is still on screen. From then on the server is
+/// left alone until something asks for one attempt: the app comes back, for example from the system's
+/// settings, the network changes, or the user tries again.
+struct LocalNetworkDenialWait: Sendable {
+    /// How many refusals in a row keep the normal wait.
+    static let scheduledAttempts = 6
+    /// The wait after that, in seconds: a day, far beyond any return to the app.
+    static let hold: TimeInterval = 24 * 60 * 60
+
+    /// The refusals in a row.
+    private(set) var count = 0
+
+    /// Whether the server is left alone now.
+    var isHolding: Bool { count > Self.scheduledAttempts }
+
+    /// Counts how an attempt ended and returns the wait before the next one.
+    ///
+    /// - Parameters:
+    ///   - reason: Why the attempt ended.
+    ///   - scheduled: The wait of the normal schedule.
+    mutating func delay(after reason: String, scheduled: TimeInterval) -> TimeInterval {
+        count = ConnectionPhase.isLocalNetworkDenial(reason) ? count + 1 : 0
+        return isHolding ? max(scheduled, Self.hold) : scheduled
+    }
+}
+
 /// A peer as the engine keeps it: what the app sees, and what sending needs.
 struct PeerEntry: Sendable {
     /// What is reported to the app.

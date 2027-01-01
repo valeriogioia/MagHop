@@ -29,6 +29,8 @@ struct ConnectionOverviewView: View {
     let openChats: () -> Void
     /// Opens the server form.
     let editServer: () -> Void
+    /// Opens the choice of another server.
+    let chooseServer: () -> Void
     /// Whether the Mac layout ends with Disconnect and Open chats; false in the sheet, whose
     /// Done goes back to the chats and whose bar has Disconnect.
     private let offersOpenChats: Bool
@@ -53,6 +55,7 @@ struct ConnectionOverviewView: View {
     /// How the list shares iPhone Duo with the choice of a peer; nil on every other device.
     @Environment(\.activePeerSplit) private var split
     @Environment(\.pushRoute) private var pushRoute
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Creates the screen for the app model.
     ///
@@ -60,18 +63,21 @@ struct ConnectionOverviewView: View {
     ///   - model: The app model.
     ///   - openChats: Leaves for the chat list.
     ///   - editServer: Opens the server form.
+    ///   - chooseServer: Opens the choice of another server.
     ///   - offersOpenChats: Whether the Mac layout ends with Disconnect and Open chats.
     ///   - isFirstSetup: Whether this is the end of the first setup.
     init(
         model: MessengerModel,
         openChats: @escaping () -> Void,
         editServer: @escaping () -> Void,
+        chooseServer: @escaping () -> Void,
         offersOpenChats: Bool = true,
         isFirstSetup: Bool = false
     ) {
         _model = Bindable(model)
         self.openChats = openChats
         self.editServer = editServer
+        self.chooseServer = chooseServer
         self.offersOpenChats = offersOpenChats
         self.isFirstSetup = isFirstSetup
         _servers = ViewState(initialValue: ServersModel(model: model))
@@ -170,6 +176,9 @@ struct ConnectionOverviewView: View {
                     .font(.footnote)
                     .foregroundStyle(MagHopTone.badText)
             }
+            if scrollsActions(phase) {
+                actions(for: phase)
+            }
         }
         .background(MagHopSurface.background.ignoresSafeArea())
         .toolbar {
@@ -192,13 +201,19 @@ struct ConnectionOverviewView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if !search.isPinned, split == nil || offersRecovery(phase) {
+            if !search.isPinned, split == nil || offersRecovery(phase), !scrollsActions(phase) {
                 actions(for: phase)
                     .padding(.horizontal, MagHopStyle.screenInset)
                     .padding(.vertical, 8)
                     .bottomActionsBackground()
             }
         }
+    }
+
+    /// Whether the actions of a problem scroll with the page: at accessibility sizes they would cover
+    /// most of it. Everywhere else, and under the list of people, they stay at the bottom.
+    private func scrollsActions(_ phase: ConnectionPhase) -> Bool {
+        typeSize.isAccessibilitySize && !showsPeers(phase)
     }
 
     /// Whether the actions at the end do more than open the chats, which Back does on iPhone Duo.
@@ -391,7 +406,7 @@ struct ConnectionOverviewView: View {
     }
 
     /// What the buttons at the end do.
-    enum EndAction: Equatable {
+    enum EndAction: Hashable {
         case openChats, connect, retryNow, tryAgain, editServer, openSystemSettings, chooseAnotherServer
     }
 
@@ -429,7 +444,7 @@ struct ConnectionOverviewView: View {
     }
 
     /// The words on the button of an action.
-    private static func title(of action: EndAction) -> LocalizedStringKey {
+    static func title(of action: EndAction) -> LocalizedStringKey {
         switch action {
         case .openChats: "Open chats"
         case .connect: "Connect"
@@ -447,7 +462,8 @@ struct ConnectionOverviewView: View {
         case .openChats: openChats()
         case .connect: Task { await model.connect() }
         case .retryNow, .tryAgain: Task { await model.retryConnection() }
-        case .editServer, .chooseAnotherServer: editServer()
+        case .editServer: editServer()
+        case .chooseAnotherServer: chooseServer()
         case .openSystemSettings: openSystemSettings()
         }
     }

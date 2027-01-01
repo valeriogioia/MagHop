@@ -30,18 +30,21 @@ final class JumpToLatest {
     /// How much of the latest message is out of sight below the fold of a seated iPhone Duo; 0
     /// in every other pose and on every other device.
     @ObservationIgnored var latestDistance: CGFloat = 0
+    /// Whether the conversation is on its way to its end, after a message or a jump. What is below the
+    /// visible part does not bring the button meanwhile; whoever ends the way looks again (`update`).
+    @ObservationIgnored var isOnWayToEnd = false
 
     /// Shows or hides the button for what the conversation shows; nil before the first layout.
     func update(_ viewport: ConversationViewport?) {
         guard let viewport else { return }
-        let shows = Self.shows(viewport: viewport, latestDistance: latestDistance, isShown: isShown)
+        let shows = Self.shows(viewport: viewport, latestDistance: latestDistance, isShown: isShown, isOnWayToEnd: isOnWayToEnd)
         if shows != isShown { isShown = shows }
     }
 
     /// Whether the button shows: from 88 pt above the end, until 44 pt or less are left. Between
     /// the two it stays as it is, so that it does not flicker. Without room for it, it hides.
-    nonisolated static func shows(viewport: ConversationViewport, latestDistance: CGFloat = 0, isShown: Bool) -> Bool {
-        let thread = viewport.contentFits ? 0 : max(0, viewport.distanceToEnd)
+    nonisolated static func shows(viewport: ConversationViewport, latestDistance: CGFloat = 0, isShown: Bool, isOnWayToEnd: Bool = false) -> Bool {
+        let thread = viewport.contentFits || isOnWayToEnd && !isShown ? 0 : max(0, viewport.distanceToEnd)
         let distance = thread + max(0, latestDistance)
         guard distance > ConversationViewport.followDistance, viewport.visibleHeight >= size + 2 * gap else { return false }
         return isShown || distance >= showDistance
