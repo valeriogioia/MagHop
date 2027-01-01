@@ -77,12 +77,15 @@ final class ManualClock: Sendable {
 
     /// Moves the clock by `seconds` and waits until the engine read it again, so that the clock
     /// cannot run ahead of an engine on a loaded machine. Steps under 5 s are no suspension.
-    func step(by seconds: TimeInterval = 1) async {
+    ///
+    /// - Parameter isStopped: Whether the engine is stopped: it reads the clock no more, and only what is
+    ///   called directly can still act, so a short wait is enough.
+    func step(by seconds: TimeInterval = 1, isStopped: Bool = false) async {
         let reads = current.withLock { state in
             state.time = state.time.addingTimeInterval(seconds)
             return state.reads
         }
-        _ = await eventually(timeout: 5) { current.withLock { $0.reads } >= reads + 2 }
+        _ = await eventually(timeout: isStopped ? 0.1 : 5) { current.withLock { $0.reads } >= reads + 2 }
     }
 
     /// Moves the clock in steps of 1 s, leaving the engine time to act on each, until

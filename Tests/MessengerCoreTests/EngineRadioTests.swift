@@ -75,9 +75,10 @@ struct EngineRadioTests {
         var searches: Int { sent(.data, to: PathRequest.controlDestinationHash).count }
 
         /// Moves the clock, a second at a time.
-        func pass(_ seconds: Int) async {
+        /// `isStopped` tells that the engine is stopped and reads the clock no more.
+        func pass(_ seconds: Int, isStopped: Bool = false) async {
             for _ in 0 ..< seconds {
-                await clock.step()
+                await clock.step(isStopped: isStopped)
                 try? await Task.sleep(for: .milliseconds(30))
             }
         }

@@ -44,12 +44,12 @@ struct RadioStopTests {
     }
 
     /// Gives the radio airtime again and every chance to send.
-    private static func offerAirtime(_ harness: Harness) async {
+    private static func offerAirtime(_ harness: Harness, isStopped: Bool = false) async {
         harness.line.state.withLock { $0.error = nil }
         for _ in 0 ..< 20 {
             await harness.engine.core.radio?.port.pump()
             await harness.engine.core.tickRadio(at: harness.clock.now())
-            await harness.pass(1)
+            await harness.pass(1, isStopped: isStopped)
         }
     }
 
@@ -69,7 +69,7 @@ struct RadioStopTests {
         let harness = try await Self.startWaiting(id)
         let core = harness.engine.core
         await harness.engine.stop()
-        await Self.offerAirtime(harness)
+        await Self.offerAirtime(harness, isStopped: true)
         #expect(harness.line.sent.isEmpty)
         // Heard and asked for afterwards.
         harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
@@ -79,7 +79,7 @@ struct RadioStopTests {
         await harness.send(UUID(), "Later")
         await harness.engine.setRadioChoice(EngineRadioTests.settings, for: id)
         harness.line.say(.session(.ready(EngineRadioTests.settings)))
-        await Self.offerAirtime(harness)
+        await Self.offerAirtime(harness, isStopped: true)
         #expect(harness.line.sent.isEmpty)
         #expect(await core.isRadioReady)
 
@@ -103,7 +103,7 @@ struct RadioStopTests {
         let sent = harness.line.sent.count
         let next = try await harness.reconnect()
         await harness.engine.announce()
-        await harness.pass(15)
+        await harness.pass(15, isStopped: true)
         #expect(next.sent.isEmpty && harness.line.sent.count == sent)
         await harness.engine.core.start(servers: [], displayName: "Radio", knownPeers: [])
         await harness.pass(15)
@@ -185,7 +185,7 @@ struct RadioStopTests {
         line.state.withLock { $0.error = nil }
         for _ in 0 ..< 30 {
             await engine.core.radio?.port.pump()
-            await clock.step()
+            await clock.step(isStopped: true)
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(line.sent.isEmpty)
