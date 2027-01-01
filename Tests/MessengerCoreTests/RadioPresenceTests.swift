@@ -45,7 +45,7 @@ struct RadioPresenceTests {
         harness.hear(PeerFactory.relayed(try Self.announce(harness, age: 3000, isAnswer: true)))
         await harness.pass(60)
         #expect(harness.texts == 3)
-        #expect(await harness.engine.core.outbound[id]?.reportedAttempt == .waitingForServer)
+        #expect(await harness.engine.core.outbound[id]?.reportedAttempt == .waitingForContact)
         // An answer that the contact made itself, a moment ago.
         harness.hear(try Self.announce(harness, age: 20, isAnswer: true))
         await harness.pass(5)
@@ -164,7 +164,7 @@ struct RadioPresenceTests {
     // MARK: - Try again
 
     /// What the app sends again by itself brings no further copies; Try again brings a new set, and says
-    /// that it waits for a server once they are used up too.
+    /// that it waits for the contact once they are used up too.
     @Test func triesAgainForTheUser() async throws {
         let harness = try await Harness.start()
         let core = harness.engine.core
@@ -179,7 +179,7 @@ struct RadioPresenceTests {
         await send()
         await harness.pass(200)
         #expect(harness.texts == 3)
-        #expect(await core.outbound[id]?.reportedAttempt == .waitingForServer)
+        #expect(await core.outbound[id]?.reportedAttempt == .waitingForContact)
         await core.stopSending(id: id)
         await send()
         await harness.pass(60)
@@ -191,7 +191,7 @@ struct RadioPresenceTests {
         #expect(await eventuallyAsync { await core.radio?.port.store.record.copies?[id]?.count == 1 })
         await harness.pass(200)
         #expect(harness.texts == 6)
-        #expect(await core.outbound[id]?.reportedAttempt == .waitingForServer)
+        #expect(await core.outbound[id]?.reportedAttempt == .waitingForContact)
         await harness.finish()
     }
 

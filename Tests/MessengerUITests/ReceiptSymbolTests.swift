@@ -15,6 +15,7 @@ struct ReceiptSymbolTests {
         #expect(MessageRow.symbol(for: .waitingForPath) == "hourglass")
         #expect(MessageRow.symbol(for: .waitingForLink) == "hourglass")
         #expect(MessageRow.symbol(for: .waitingForAirtime) == "clock")
+        #expect(MessageRow.symbol(for: .waitingForContact) == "clock")
         #expect(MessageRow.symbol(for: .preparing) == "clock")
         #expect(MessageRow.symbol(for: .sendingToRelay) == "paperplane")
     }

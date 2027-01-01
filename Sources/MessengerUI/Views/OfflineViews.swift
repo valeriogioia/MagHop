@@ -373,7 +373,7 @@ struct MessageInfoView: View {
     /// Try again. A file that would go by our radio asks first; `byRadio` is the answer.
     private func retry(_ id: UUID, byRadio: Bool? = nil) {
         if byRadio == nil, let request = RadioFileRequest(
-            about: { model.radioFileQuestion(retrying: id) }, answer: { retry(id, byRadio: $0) }
+            about: { model.radioFileQuestion(retrying: id, isOpen: $0) }, answer: { retry(id, byRadio: $0) }
         ) {
             radioQuestion = request
             return

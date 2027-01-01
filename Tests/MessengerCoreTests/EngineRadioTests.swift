@@ -450,6 +450,7 @@ struct EngineRadioTests {
         await harness.engine.setRadioChoice(nil, for: id)
         await harness.pass(20)
         #expect(harness.texts == 0 && harness.sent(.linkRequest).isEmpty)
+        #expect(await harness.engine.core.outbound[id]?.deadline == time.addingTimeInterval(7200))
 
         let node = try FakeNode()
         let port = try await node.start()

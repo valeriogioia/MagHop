@@ -12,6 +12,7 @@ extension EngineCore {
     func attemptState(of message: OutboundMessage, at time: Date? = nil) -> OutboundAttemptState? {
         guard running, canWrite || isOnRadio(message.id) else {
             guard running else { return .waitingForConnection }
+            if waitsForContact(message) { return .waitingForContact }
             if needsServer(message) { return .waitingForServer }
             // The radio takes it as soon as the packets before it are gone.
             return goesByRadio(message) ? .waitingForAirtime(until: nil) : .waitingForConnection

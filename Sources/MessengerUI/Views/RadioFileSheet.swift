@@ -15,6 +15,17 @@ struct RadioFileRequest: Identifiable {
         case dismissed
         /// There is nothing to ask any more, for example because a server is there again.
         case obsolete
+
+        /// Where VoiceOver goes once the question about a draft is gone, and what it says then; nil when the
+        /// draft was sent. When a server ended the question that is Send: only another press of it sends the
+        /// draft. Without a server it ended for another reason, for example because the radio is gone.
+        func focusInDraft(isConnected: Bool) -> (target: ChatFocus, text: String?)? {
+            switch self {
+            case .chosen: nil
+            case .obsolete where isConnected: (.send, RadioFileQuestion.serverReturned)
+            case .dismissed, .obsolete: (.composer, nil)
+            }
+        }
     }
 
     let id = UUID()
@@ -28,14 +39,19 @@ struct RadioFileRequest: Identifiable {
     var closed: @MainActor (End) -> Void = { _ in }
 
     /// Creates the request, or nil when there is nothing to ask.
+    ///
+    /// - Parameters:
+    ///   - current: What is to be asked; its argument is whether the question is on screen already.
+    ///   - answer: Takes the answer.
+    ///   - closed: Called once the sheet is gone.
     @MainActor
     init?(
-        about current: @escaping @MainActor () -> RadioFileQuestion?, answer: @escaping @MainActor (_ byRadio: Bool) -> Void,
+        about current: @escaping @MainActor (_ isOpen: Bool) -> RadioFileQuestion?, answer: @escaping @MainActor (_ byRadio: Bool) -> Void,
         closed: @escaping @MainActor (End) -> Void = { _ in }
     ) {
-        guard let question = current() else { return nil }
+        guard let question = current(false) else { return nil }
         self.question = question
-        self.current = current
+        self.current = { current(true) }
         self.answer = answer
         self.closed = closed
     }

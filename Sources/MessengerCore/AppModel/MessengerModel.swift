@@ -122,7 +122,10 @@ public struct MessageDeletion: Equatable, Sendable {
 @Observable
 public final class MessengerModel {
     /// The saved settings.
-    public internal(set) var settings: AppSettings
+    public internal(set) var settings: AppSettings {
+        // Without the last server a text may have only the radio left.
+        didSet { noteUnansweredByRadio() }
+    }
     /// The latest connection state reported by the engine.
     public private(set) var connection: ConnectionStatus = .disconnected {
         didSet { followServers() }
@@ -1701,7 +1704,7 @@ public final class MessengerModel {
                 transcribeIfAutomatic(message)
             }
         case .outbound(let id, let reported):
-            let status = namingMissedRadioChoice(withoutRelayFailure(reported), of: id)
+            let status = namingRadioExpiry(namingMissedRadioChoice(withoutRelayFailure(reported), of: id), of: id)
             settleOutboundAttempt(id: id, status: status)
             if let message = store.updateOutbound(id: id, status: status) {
                 settleOutboundTransfer(id: id, status: status)
@@ -1716,6 +1719,7 @@ public final class MessengerModel {
         case .outboundSchedule(let id, let state):
             guard outboundAttempts[id] != state, store.outboundMessage(id: id) != nil else { return }
             outboundAttempts[id] = state
+            if state == .waitingForContact { noteUnansweredByRadio() }
         case .propagationNode(let node):
             if store.recordRelay(node) != nil {
                 scheduleSave()
@@ -1931,7 +1935,7 @@ public final class MessengerModel {
 
     /// Whether a TCP server is saved, connected or not: neither an empty list, nor the one without an
     /// address that the first setup starts with. A Wi-Fi bridge to a radio is none.
-    var hasSavedServer: Bool { SettingsForm(settings: settings).hostError == nil }
+    var hasSavedServer: Bool { settings.hasSavedServer }
 
     /// Whether the app connects to servers: some are saved, and the user did not disconnect them.
     var usesServers: Bool {

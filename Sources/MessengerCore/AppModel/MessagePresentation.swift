@@ -26,6 +26,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
         case waitingForLink
         /// Our radio used up its airtime; the message goes when it may send again.
         case waitingForAirtime
+        /// Our radio made all its attempts without an answer; the text goes again when its contact is heard.
+        case waitingForContact
         /// A link transfer of the message is under way; not every part went out yet.
         case sending
         /// Handed off to the network.
@@ -129,6 +131,11 @@ public struct DeliveryReceipt: Equatable, Sendable {
             self.init(kind: .sending, text: "Sending", note: nil, canRetry: false)
             return
         }
+        if attempt == .waitingForContact, state.isStoppable {
+            self.init(kind: .waitingForContact, text: Self.unansweredText, note: nil, canRetry: false)
+            deadlineText = Self.deadlineText(of: message, now: now, calendar: calendar, locale: locale)
+            return
+        }
         let next = OutboundRetryText.next(attempt, now: now, calendar: calendar, locale: locale)
         // The line of an interrupted transfer tells what happens next: the note leaves it out.
         let isInterrupted = visibleTransfer == .interrupted
@@ -155,6 +162,10 @@ public struct DeliveryReceipt: Equatable, Sendable {
             deadlineText = Self.deadlineText(of: message, now: now, calendar: calendar, locale: locale)
         }
     }
+
+    /// The receipt of a text that got no answer by radio while no server is saved. The second sentence
+    /// starts a line of its own where both do not fit on one.
+    public static let unansweredText = "No answer by radio. Waiting for a signal from your contact."
 
     /// "Trying until tomorrow at 14:06" for a message that waits for an hour or more; nil before and after.
     private static func deadlineText(of message: StoredMessage, now: Date, calendar: Calendar, locale: Locale) -> String? {
@@ -208,7 +219,7 @@ public struct DeliveryReceipt: Equatable, Sendable {
             return (.queued, "Queued")
         case .waitingForServer? where state == .queued || state == .waitingForPath:
             return (.queued, "Waiting for server")
-        case .waitingForConnection?, .waitingForServer?, .trying?, .scheduled?, .waitingForAirtime?, nil:
+        case .waitingForConnection?, .waitingForServer?, .waitingForContact?, .trying?, .scheduled?, .waitingForAirtime?, nil:
             return nil
         }
     }
@@ -267,7 +278,8 @@ public struct DeliveryReceipt: Equatable, Sendable {
             text = "Delivered"
         case .failed(let reason):
             kind = .failed
-            text = "Not delivered: \(Self.shortFailureReason(reason))"
+            // That reason is the whole sentence.
+            text = (reason == MessengerStore.radioExpiry ? "" : "Not delivered: ") + Self.shortFailureReason(reason)
         case .preparing:
             kind = .preparing
             text = "Preparing for offline delivery…"
@@ -383,12 +395,14 @@ public struct DeliveryReceipt: Equatable, Sendable {
     }
 
     /// What VoiceOver says when a message on screen reaches `state`, once: "Message stored for
-    /// delivery." and "Message delivered."; nil for other states.
+    /// delivery.", "Message delivered." and the end of the 24 hours of a text that only our radio tried;
+    /// nil for other states.
     public static func transitionAnnouncement(for state: DeliveryState) -> String? {
         switch state {
         case .storedForDelivery: return "Message stored for delivery."
         case .delivered: return "Message delivered."
         case .stopped: return "Sending stopped."
+        case .failed(reason: MessengerStore.radioExpiry): return DeliveryReceipt(state).text
         default: return nil
         }
     }
@@ -737,7 +751,8 @@ public struct OutboundMessageInfo: Equatable, Sendable {
     /// The Trying until row, while the message is still trying; nil otherwise.
     public let tryingUntil: String?
     /// The Last attempt row, while the message is still trying: a time, "No attempts yet", or
-    /// "Unavailable" for messages stored by earlier versions.
+    /// "Unavailable" for messages stored by earlier versions. Also after the 24 hours of a text that only
+    /// our radio tried.
     public let lastAttempt: String?
     /// The Next attempt row, while the engine has one scheduled; nil otherwise.
     public let nextAttempt: String?
@@ -767,6 +782,9 @@ public struct OutboundMessageInfo: Equatable, Sendable {
 
     /// The explanation of a message that waits for the airtime of our radio.
     public static let airtimeHint = "Radio limit reached. MagHop will try again automatically when airtime is available and the app is open."
+
+    /// The explanation of a text that got no answer by radio while no server is saved.
+    public static let contactHint = "MagHop can try again if it hears your contact on the radio before the deadline. They don’t need to reply."
 
     /// Creates the information of an outbound message at `now`.
     ///
@@ -832,11 +850,14 @@ public struct OutboundMessageInfo: Equatable, Sendable {
                 lastAttempt = message.retryStartedAt != nil ? "No attempts yet" : "Unavailable"
             }
             hint = message.isAwaitingPreparation ? nil : radioDecision?.infoHint
-                ?? (needsNewServer ? Self.newServerHint : waitsForAirtime ? Self.airtimeHint : Self.retryHint)
+                ?? (needsNewServer ? Self.newServerHint : waitsForAirtime ? Self.airtimeHint
+                    : attempt == .waitingForContact ? Self.contactHint : Self.retryHint)
             windowEnded = nil
         } else {
             tryingUntil = nil
-            lastAttempt = nil
+            // Only for a text that the radio alone tried: the others never said it.
+            lastAttempt = state == .failed(reason: MessengerStore.radioExpiry)
+                ? message.lastAttemptAt.map { MessageInfo.describeRelative($0, now: now, calendar: calendar, locale: locale) } : nil
             hint = nil
             if case .failed = state, now >= message.retryDeadline {
                 windowEnded = MessageInfo.describeRelative(message.retryDeadline, now: now, calendar: calendar, locale: locale)
@@ -891,6 +912,8 @@ public enum OutboundRetryText {
             return "Next attempt \(day.lowercasedFirstLetter)."
         case .waitingForConnection?, .waitingForServer?:
             return "Waiting for a connection to the server."
+        case .waitingForContact?:
+            return "Waiting for a signal from your contact."
         case .waitingForLink?, .waitingForAirtime?, nil:
             return whileOpen
         }

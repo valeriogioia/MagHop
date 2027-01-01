@@ -130,6 +130,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         !servers.isEmpty && SettingsForm(settings: self).isValid
     }
 
+    /// Whether a TCP server is saved, connected or not: neither an empty list, nor the one without an
+    /// address that the first setup starts with. A Wi-Fi bridge to a radio is none.
+    var hasSavedServer: Bool {
+        SettingsForm(settings: self).hostError == nil
+    }
+
     /// Whether the display name is one that can be announced.
     public var hasName: Bool {
         SettingsForm(settings: self).displayNameError == nil

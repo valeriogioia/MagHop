@@ -62,6 +62,8 @@ struct ChatView: View {
     @ViewState private var revealed: Set<UUID> = []
     /// The delivery state of each outgoing message as last seen, to announce changes once.
     @ViewState private var knownDeliveries: [UUID: DeliveryState] = [:]
+    /// The messages that waited for a signal of the contact when they were last seen.
+    @ViewState private var knownUnanswered: Set<UUID> = []
     /// Whether the conversation is the screen on top, so delivery changes are announced.
     @ViewState private var isOnScreen = false
     /// Whether the conversation was closed because a sheet covers it, on iPhone Duo.
@@ -658,6 +660,7 @@ struct ChatView: View {
         .onAppear {
             if knownDeliveries.isEmpty {
                 knownDeliveries = Self.deliveries(in: messages)
+                knownUnanswered = unanswered(in: messages)
             }
             if isCovered {
                 isClosedBehindSheet = true
@@ -1086,14 +1089,22 @@ struct ChatView: View {
         return states
     }
 
+    /// The messages that only wait until our radio hears the contact.
+    private func unanswered(in messages: [StoredMessage]) -> Set<UUID> {
+        Set(messages.lazy.filter { $0.isUnansweredByRadio == true && model.attemptState(for: $0) == .waitingForContact }.map(\.id))
+    }
+
     /// Announces once to VoiceOver an outgoing message that was stored on a relay or
     /// delivered while the conversation is on screen ("Message stored for delivery.",
-    /// "Message delivered."). States seen earlier, or reached while another screen was on top,
-    /// stay quiet.
+    /// "Message delivered."), or that got no answer by radio. States seen earlier, or reached while another
+    /// screen was on top, stay quiet.
     private func announceDeliveryChanges(in messages: [StoredMessage]) {
         let current = Self.deliveries(in: messages)
-        defer { knownDeliveries = current }
+        let waiting = unanswered(in: messages)
+        let isNew = waiting.contains { knownDeliveries[$0] != nil && !knownUnanswered.contains($0) }
+        defer { (knownDeliveries, knownUnanswered) = (current, waiting) }
         guard isOnScreen else { return }
+        if isNew { AccessibilityNotification.Announcement(DeliveryReceipt.unansweredText).post() }
         for (id, state) in current {
             guard let previous = knownDeliveries[id], previous != state,
                   let text = DeliveryReceipt.transitionAnnouncement(for: state) else { continue }
@@ -1106,7 +1117,8 @@ struct ChatView: View {
     /// is the answer.
     private func retry(_ id: UUID, byRadio: Bool? = nil) {
         if byRadio == nil, let request = RadioFileRequest(
-            about: { model.radioFileQuestion(retrying: id) }, answer: { retry(id, byRadio: $0) }, closed: { _ in focus(.message(id)) }
+            about: { model.radioFileQuestion(retrying: id, isOpen: $0) }, answer: { retry(id, byRadio: $0) },
+            closed: { _ in focus(.message(id)) }
         ) {
             attach.radioQuestion = request
             return
@@ -1366,9 +1378,9 @@ struct ChatView: View {
                     },
                     pasteImage: { data in attach.paste(data) },
                     pasteVideo: pasteVideo,
-                    maximumLargeLines: target == nil ? 3 : 2
+                    maximumLargeLines: target == nil ? 3 : 2,
+                    accessibilityFocus: $accessibilityFocus
                 )
-                .chatAccessibilityFocus($accessibilityFocus, .composer)
             }
         }
     }
@@ -1432,8 +1444,8 @@ struct ChatView: View {
     /// Review: shows how a message that waits for the decision about our radio can go. Decide later
     /// leaves it as it is.
     private func reviewRadio(_ id: UUID) {
-        attach.radioQuestion = RadioFileRequest {
-            model.messages(with: destination).first { $0.id == id }.flatMap { model.radioDecision(for: $0) }
+        attach.radioQuestion = RadioFileRequest { isOpen in
+            model.messages(with: destination).first { $0.id == id }.flatMap { model.radioDecision(for: $0, isOpen: isOpen) }
         } answer: { byRadio in
             Task { await model.decideAboutRadio(messageID: id, byRadio: byRadio) }
         } closed: { end in
@@ -1441,11 +1453,16 @@ struct ChatView: View {
         }
     }
 
-    /// Moves the VoiceOver focus once a sheet is gone.
-    private func focus(_ target: ChatFocus) {
+    /// Moves the VoiceOver focus once a sheet is gone, and then says `text`.
+    private func focus(_ target: ChatFocus, saying text: String? = nil) {
         Task {
             try? await Task.sleep(for: .milliseconds(350))
             accessibilityFocus = target
+            guard let text else { return }
+            // The name of the element in focus must not cut it off.
+            var announcement = AttributedString(text)
+            announcement.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(announcement).post()
         }
     }
 
@@ -1482,9 +1499,8 @@ struct ChatView: View {
         // The sheet asks the model: inside it the state of this view reads as empty.
         let text = draft
         if byRadio == nil, let request = RadioFileRequest(
-            about: { model.radioFileQuestion(caption: text, draft: model.attachmentDraft(for: destination)) },
-            answer: { send(sendDirectly: sendDirectly, byRadio: $0) },
-            closed: { end in if end != .chosen { focus(.composer) } }
+            about: { model.radioFileQuestion(caption: text, draft: model.attachmentDraft(for: destination), isOpen: $0) },
+            answer: { send(sendDirectly: sendDirectly, byRadio: $0) }, closed: radioQuestionClosed
         ) {
             attach.radioQuestion = request
             return
@@ -1510,6 +1526,12 @@ struct ChatView: View {
                 break
             }
         }
+    }
+
+    /// Goes back to the draft after the question about our radio (`RadioFileRequest.End.focusInDraft`).
+    private func radioQuestionClosed(_ end: RadioFileRequest.End) {
+        guard let next = end.focusInDraft(isConnected: model.connectionPhase == .connected) else { return }
+        focus(next.target, saying: next.text)
     }
 
     /// Hands the draft to the model and clears the field.
@@ -2287,6 +2309,8 @@ struct ComposerBar: View {
     /// The most lines the field grows to at accessibility sizes: fewer under a reply strip, so
     /// the editor and Cancel reply stay reachable.
     var maximumLargeLines = 3
+    /// The VoiceOver focus of the conversation, bound to the field and Send.
+    var accessibilityFocus: AccessibilityFocusState<ChatFocus?>.Binding?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.conversationColors) private var colors
@@ -2336,6 +2360,7 @@ struct ComposerBar: View {
                 .padding(.vertical, expanded ? 6 : ComposerGeometry.fieldPadding)
                 .accessibilityLabel("Message")
                 .accessibilityHint(repair ?? "")
+                .chatAccessibilityFocus(accessibilityFocus, .composer)
             if isLarge, let repair {
                 repairText(repair)
                     .padding(.horizontal, 8)
@@ -2451,6 +2476,7 @@ struct ComposerBar: View {
         .anchorPreference(key: SendCenterKey.self, value: .center) { $0 }
         .padding((ComposerGeometry.field - ComposerGeometry.action) / 2)
         .accessibilityLabel("Send message")
+        .chatAccessibilityFocus(accessibilityFocus, .send)
         // A hardware keyboard on iPad: Return adds a line, Command-Return sends.
         .padKeyboardShortcut(.return)
     }
@@ -2615,6 +2641,8 @@ enum ChatFocus: Hashable {
     case review(UUID)
     /// The message field.
     case composer
+    /// Send beside it.
+    case send
     /// The chat header, when no message is left.
     case header
     /// The unread divider, where VoiceOver starts when the conversation opens.
@@ -3543,7 +3571,7 @@ struct MessageRow: View {
                         // own place at the trailing edge: a content transition would draw the old one
                         // from the leading edge of the new one, past the bubble or jumping away.
                         ZStack(alignment: .topTrailing) {
-                            receiptText(receipt)
+                            receiptLabel(receipt)
                                 .font(ConversationType.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .magHopSupportingText(otherwise: Color.secondary)
@@ -4058,12 +4086,27 @@ struct MessageRow: View {
         return stacked ? Text("\(base)\n\(marker)") : Text("\(base) · \(marker)")
     }
 
+    /// The receipt below our message. The two sentences about a radio without an answer share a line, or have
+    /// one each where the room is short.
+    @ViewBuilder
+    private func receiptLabel(_ receipt: DeliveryReceipt?) -> some View {
+        if receipt?.kind == .waitingForContact {
+            ViewThatFits(in: .horizontal) {
+                receiptText(receipt)
+                receiptText(receipt, splitsSentences: true)
+            }
+        } else {
+            receiptText(receipt)
+        }
+    }
+
     /// The time, the receipt symbol, and the receipt text as one paragraph, so a long reason
     /// wraps under the time at large text sizes. The state is blue when stored on a relay and
     /// red when it failed; the time stays secondary.
-    private func receiptText(_ receipt: DeliveryReceipt?) -> Text {
+    private func receiptText(_ receipt: DeliveryReceipt?, splitsSentences: Bool = false) -> Text {
         guard let receipt else { return Text(time) }
-        let state = Text("\(Image(systemName: Self.symbol(for: receipt.kind))) \(receipt.text)")
+        let words = splitsSentences ? receipt.text.replacingOccurrences(of: ". ", with: ".\n") : receipt.text
+        let state = Text("\(Image(systemName: Self.symbol(for: receipt.kind))) \(words)")
         let styled: Text
         switch receipt.kind {
         case .stored:
@@ -4359,7 +4402,7 @@ struct MessageRow: View {
     /// The symbol of a receipt.
     static func symbol(for kind: DeliveryReceipt.Kind) -> String {
         switch kind {
-        case .queued, .waitingForAirtime: "clock"
+        case .queued, .waitingForAirtime, .waitingForContact: "clock"
         case .reaching: "antenna.radiowaves.left.and.right"
         case .waitingForPath, .waitingForLink: "hourglass"
         case .sending: "arrow.up.circle"

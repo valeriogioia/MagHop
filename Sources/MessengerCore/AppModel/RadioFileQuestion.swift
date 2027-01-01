@@ -26,6 +26,9 @@ public struct RadioFileQuestion: Equatable, Sendable {
         case file
     }
 
+    /// What VoiceOver says when a server comes while the question about a draft is open.
+    public static let serverReturned = "Server available. Your draft is ready to send."
+
     /// The answer that keeps the message for a server.
     public static let waitTitle = "Wait for server"
     /// The answer that sends this message by radio.
@@ -120,8 +123,11 @@ extension MessengerModel {
     /// The question before these attachments are sent, or nil when nothing is asked: a server is
     /// connected or was a moment ago, or no radio is on that may send. In the first seconds the message
     /// just waits, and asks in its chat when no server comes (`radioDecision(for:)`).
-    public func radioFileQuestion(caption: String, draft: AttachmentDraft) -> RadioFileQuestion? {
-        guard !draft.isEmpty, hasOnlyRadio, let settings = settingsOfOnlyRadio else { return nil }
+    ///
+    /// - Parameter isOpen: Whether the question is on screen. Then only a server that is connected ends it,
+    ///   not one that was just saved, nor the first seconds after the app comes back.
+    public func radioFileQuestion(caption: String, draft: AttachmentDraft, isOpen: Bool = false) -> RadioFileQuestion? {
+        guard !draft.isEmpty, hasOnlyRadio || isOpen, let settings = settingsOfOnlyRadio else { return nil }
         return radioFileQuestion(
             about: draft.video != nil ? .video : draft.photo != nil ? .photo : .file,
             size: draft.isReady ? limitDecision(caption: caption, draft: draft).total : nil, settings: settings
@@ -129,9 +135,10 @@ extension MessengerModel {
     }
 
     /// The question before a message with attachments is tried again, or nil when nothing is asked.
-    public func radioFileQuestion(retrying messageID: UUID) -> RadioFileQuestion? {
+    /// `isOpen` is whether it is on screen already.
+    public func radioFileQuestion(retrying messageID: UUID, isOpen: Bool = false) -> RadioFileQuestion? {
         guard let message = store.outboundMessage(id: messageID), let records = message.attachments, !records.isEmpty,
-              hasOnlyRadio, let settings = settingsOfOnlyRadio else { return nil }
+              hasOnlyRadio || isOpen, let settings = settingsOfOnlyRadio else { return nil }
         var question = radioFileQuestion(
             about: Self.radioItem(of: message, records),
             size: message.preparation == nil ? message.encodedSize : nil, settings: settings
@@ -147,10 +154,10 @@ extension MessengerModel {
     /// A yes counts for radio settings that are not slower, and for a message that can go at all.
     ///
     /// It ends by itself when a server is there again. Until it is answered nothing is sent by radio,
-    /// and the 24 hours of the message go on.
-    public func radioDecision(for message: StoredMessage) -> RadioFileQuestion? {
+    /// and the 24 hours of the message go on. `isOpen` is whether the question is on screen already.
+    public func radioDecision(for message: StoredMessage, isOpen: Bool = false) -> RadioFileQuestion? {
         guard message.direction == .outbound, message.preparation == nil, let records = message.attachments, !records.isEmpty,
-              hasOnlyRadio, let state = message.delivery, !isBlocked(message.peer) else { return nil }
+              hasOnlyRadio || isOpen, let state = message.delivery, !isBlocked(message.peer) else { return nil }
         switch state {
         case .queued, .waitingForPath, .preparing, .retrying: break
         default: return nil
@@ -203,7 +210,7 @@ extension MessengerModel {
     /// its time. Returns false when nothing is asked any more, or when the answer is not possible now.
     @discardableResult
     public func decideAboutRadio(messageID: UUID, byRadio: Bool) async -> Bool {
-        guard let message = store.outboundMessage(id: messageID), let question = radioDecision(for: message),
+        guard let message = store.outboundMessage(id: messageID), let question = radioDecision(for: message, isOpen: true),
               byRadio ? !question.isTooLarge : question.hasServer, let choice = radioChoice(byRadio: byRadio) else { return false }
         _ = store.mutateOutbound(messageID) { message in
             message.radioChoice = choice

@@ -88,6 +88,7 @@ struct DirectAttemptTests {
                     case .waitingForLink?: word = "[waiting for link]"
                     case .waitingForAirtime?: word = "[waiting for airtime]"
                     case .waitingForServer?: word = "[waiting for a server]"
+                    case .waitingForContact?: word = "[waiting for the contact]"
                     case .trying?: word = "[trying]"
                     case .scheduled?: word = "[scheduled]"
                     case .waitingForConnection?: word = "[offline]"

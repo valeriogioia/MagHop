@@ -272,6 +272,9 @@ public enum OutboundAttemptState: Equatable, Sendable {
     case waitingForConnection
     /// The same while our radio is on: this message cannot go by radio.
     case waitingForServer
+    /// A text that our radio sent as often as it may, without an answer: it goes once more when its
+    /// contact is heard by radio, or through a server that comes.
+    case waitingForContact
     /// Our radio used up its airtime, and the message goes when it may send again. The time is
     /// given only when it is known for this message.
     case waitingForAirtime(until: Date?)

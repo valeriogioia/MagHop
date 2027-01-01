@@ -33,7 +33,7 @@ struct RadioFileSheetTests {
     /// Nothing larger than the limit goes by radio, whatever changed while the sheet was open.
     @Test func answersOnlyWhatIsPossibleNow() throws {
         let asked = Asked(Self.question())
-        let request = try #require(RadioFileRequest { asked.question } answer: { _ in })
+        let request = try #require(RadioFileRequest { _ in asked.question } answer: { _ in })
         #expect(request.allows(byRadio: true) && request.allows(byRadio: false))
         asked.question = Self.question(large: true)
         #expect(!request.allows(byRadio: true) && request.allows(byRadio: false))
@@ -43,7 +43,19 @@ struct RadioFileSheetTests {
         #expect(!request.allows(byRadio: true) && !request.allows(byRadio: false))
         asked.question = nil
         #expect(!request.allows(byRadio: true) && !request.allows(byRadio: false))
-        #expect(RadioFileRequest { asked.question } answer: { _ in } == nil)
+        #expect(RadioFileRequest { _ in asked.question } answer: { _ in } == nil)
+    }
+
+    /// A server that ends the question about a draft leads to Send and says so. A radio that is gone, and
+    /// Back to draft, lead to the field; an answer leads nowhere.
+    @Test func returnsToTheDraft() {
+        let server = RadioFileRequest.End.obsolete.focusInDraft(isConnected: true)
+        #expect(server?.target == .send && server?.text == "Server available. Your draft is ready to send.")
+        for (end, isConnected) in [(RadioFileRequest.End.obsolete, false), (.dismissed, true), (.dismissed, false)] {
+            let next = end.focusInDraft(isConnected: isConnected)
+            #expect(next?.target == .composer && next?.text == nil)
+        }
+        #expect(RadioFileRequest.End.chosen.focusInDraft(isConnected: true) == nil)
     }
 
     /// The filled answer has the colors of the design, dark on lime and on blue in the dark looks.
@@ -69,7 +81,7 @@ struct RadioFileSheetTests {
     func drawsAndCloses(large: Bool, server: Bool) async throws {
         for (theme, scheme) in [(MagHopTheme.pop, ColorScheme.light), (.pop, .dark), (.glass, .light), (.glass, .dark)] {
             let asked = Asked(Self.question(large: large, server: server))
-            let request = try #require(RadioFileRequest { asked.question } answer: { _ in })
+            let request = try #require(RadioFileRequest { _ in asked.question } answer: { _ in })
             var ends: [RadioFileRequest.End] = []
             let sheet = RadioFileSheet(request: request) { ends.append($0) }
                 .environment(\.radioFileSheetTime, Date(timeIntervalSince1970: 1_000_000))
@@ -123,7 +135,7 @@ struct RadioFileSheetTests {
             model.messages(with: RadioSendBoard.peer).first { $0.id == id }.flatMap { model.radioDecision(for: $0) }
         }
         for _ in 0 ..< 400 where question() == nil { try await Task.sleep(for: .milliseconds(50)) }
-        let request = try #require(RadioFileRequest { question() } answer: { _ in })
+        let request = try #require(RadioFileRequest { _ in question() } answer: { _ in })
         #expect(request.allows(byRadio: true) && request.allows(byRadio: false))
         let servers = ServersModel(model: model)
         for server in servers.servers { #expect(await servers.remove(server.id).isSaved) }

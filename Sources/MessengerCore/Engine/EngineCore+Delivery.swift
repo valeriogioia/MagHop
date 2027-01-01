@@ -625,7 +625,7 @@ extension EngineCore {
     /// available, accepted the message, or responded.
     func expiryReason(_ message: OutboundMessage) -> String {
         let span = Self.windowSpan(message.deadline.timeIntervalSince(message.windowStart))
-        if message.reportedAttempt == .waitingForServer { return "No server route \(span.within)" }
+        if [.waitingForServer, .waitingForContact].contains(message.reportedAttempt) { return "No server route \(span.within)" }
         if message.directOnly || (message.stage == .direct && relayExcluded(message) != nil && peers.entry(for: message.destination) != nil) {
             return "Transfer timed out \(span.after)"
         }

@@ -29,7 +29,7 @@ private final class Run {
     static let peer = Fixture.destination(0x42)
 
     /// Opens the app on a new store, or on a copy of the store folder `previous`.
-    init(clock: HandClock = HandClock(), previous: URL? = nil) throws {
+    init(clock: HandClock = HandClock(), previous: URL? = nil, hasServer: Bool = true) throws {
         directory = try TemporaryDirectory()
         self.clock = clock
         let folder = directory.url.appendingPathComponent("store", isDirectory: true)
@@ -37,7 +37,7 @@ private final class Run {
         store = try MessengerStore(directory: folder)
         var settings = store.settings
         settings.displayName = "Tester"
-        settings.endpoint = NodeEndpoint(host: "192.0.2.10", port: 4242)
+        if hasServer { settings.endpoint = NodeEndpoint(host: "192.0.2.10", port: 4242) }
         store.updateSettings(settings)
         engine = MockMessengerEngine(ownDestination: Fixture.destination(0x11), maximumContentLength: 16_000)
         model = MessengerModel(engine: engine, store: store, now: { clock.time })
@@ -57,8 +57,8 @@ private final class Run {
 
     /// The app was killed now, and is opened again: a copy of what is on the disk, with nothing that
     /// was only in memory.
-    func killedAndReopened() async throws -> Run {
-        let next = try Run(clock: clock, previous: folder)
+    func killedAndReopened(hasServer: Bool = true) async throws -> Run {
+        let next = try Run(clock: clock, previous: folder, hasServer: hasServer)
         await next.model.launch()
         return next
     }
@@ -496,6 +496,15 @@ extension VideoModelTests {
         /// A run whose radio is on, without any server for a while.
         private func runByRadio() async throws -> (run: Run, radio: RadioModel, line: FakeLine) {
             let run = try Run()
+            run.model.serverGraceTime = 0.05
+            await run.model.launch()
+            let (radio, line) = try await connectRadio(run)
+            try await run.wait("no server for a while") { run.model.isWithoutServer }
+            return (run, radio, line)
+        }
+
+        /// Gives a run a radio, and turns it on.
+        private func connectRadio(_ run: Run) async throws -> (radio: RadioModel, line: FakeLine) {
             let clock = ManualClock()
             let line = FakeLine(clock: clock)
             let engine = LXMFMessengerEngine(
@@ -503,14 +512,11 @@ extension VideoModelTests {
             )
             let radio = RadioModel(engine: engine, directory: run.directory.url.appendingPathComponent("radio"), store: RadioStore()) { _ in line }
             run.model.radio = radio
-            run.model.serverGraceTime = 0.05
-            await run.model.launch()
             radio.use(RadioConfiguration(way: .wifi(host: "radio.local", port: 7633), settings: Self.radioSettings))
             try await run.wait("the radio connects") { line.state.withLock { $0.continuation != nil } }
             line.say(.session(.ready(Self.radioSettings)))
             try await run.wait("the radio is on") { radio.canSend }
-            try await run.wait("no server for a while") { run.model.isWithoutServer }
-            return (run, radio, line)
+            return (radio, line)
         }
 
         /// SF8 at 125 kHz in a band of 1 %.
@@ -601,7 +607,11 @@ extension VideoModelTests {
             let id = try await sendThenLoseServer(run)
             try await run.wait("it is noted") { run.message(id)?.awaitsRadioChoice == true }
             let count = run.messages.count
+            let deadline = run.message(id)?.retryDeadline
+            run.clock.time += 3600
             run.model.handle(.connection(.connected))
+            // The engine has it since Send: the same message goes, with its time.
+            #expect(run.order == [id] && run.message(id)?.retryDeadline == deadline && run.message(id)?.delivery == .queued)
             #expect(run.question(id) == nil && run.message(id)?.awaitsRadioChoice == nil)
             // An answer that comes too late changes nothing.
             for byRadio in [true, false] {
@@ -675,6 +685,169 @@ extension VideoModelTests {
             #expect(run.order.filter { $0 == waiting }.count == 1 && run.order.count == 3)
             #expect(run.question(large) == nil && !run.model.needsNewServer(kept))
             #expect(run.messages.map(\.retryDeadline) == deadlines)
+        }
+
+        // MARK: A text without an answer by radio
+
+        /// Sends a text with no server saved, and lets the engine use up its attempts by radio.
+        private func sendUnanswered(_ run: Run) async throws -> UUID {
+            #expect(await ServersModel(model: run.model).remove(run.model.settings.servers.primary.id).isSaved)
+            #expect(await run.model.send("Yes, I saved it.", to: Self.peer))
+            let id = try #require(run.messages.last).id
+            run.model.handle(.outbound(id: id, status: .sent(at: run.clock.time)))
+            #expect(run.receipt(id)?.text == "Sent")
+            run.clock.time += 180
+            run.model.handle(.outboundAttempt(id: id, at: run.clock.time))
+            run.model.handle(.outboundSchedule(id: id, .waitingForContact))
+            return id
+        }
+
+        /// The receipt as the chat shows it.
+        private func receipt(_ run: Run, _ id: UUID) throws -> DeliveryReceipt {
+            let message = try #require(run.message(id))
+            return DeliveryReceipt(message: message, now: run.clock.time, attempt: run.model.attemptState(for: message))
+        }
+
+        @Test("No answer and no server: it waits for the contact, says so, and can be stopped, also after a restart", arguments: [false, true])
+        func waitsForTheContact(isReopened: Bool) async throws {
+            var (run, radio, _) = try await runByRadio()
+            let id = try await sendUnanswered(run)
+            let deadline = try #require(run.messages.last).date.addingTimeInterval(24 * 3600)
+            if isReopened {
+                run.model.saveNow()
+                run = try await run.killedAndReopened(hasServer: false)
+                // Without a radio nothing waits for one.
+                #expect(try receipt(run, id).kind != .waitingForContact)
+                radio = try await connectRadio(run).radio
+            }
+            let shown = try receipt(run, id)
+            #expect(shown.kind == .waitingForContact && shown.text == "No answer by radio. Waiting for a signal from your contact.")
+            #expect(shown.note == nil && !shown.canRetry && shown.deadlineText == nil)
+            let message = try #require(run.message(id))
+            #expect(message.retryDeadline == deadline)
+            #expect(MessageAction.actions(for: message) == [.copy, .stopSending, .info])
+            let info = run.model.outboundMessageInfo(message, now: run.clock.time)
+            #expect(info.route.hasPrefix("Radio") && info.tryingUntil != nil && info.nextAttempt == nil && info.windowEnded == nil)
+            let attemptAt = try #require(message.lastAttemptAt)
+            #expect(info.lastAttempt == MessageInfo.describeRelative(attemptAt, now: run.clock.time, calendar: .current, locale: .current))
+            #expect(info.hint == "MagHop can try again if it hears your contact on the radio before the deadline. They don’t need to reply.")
+            // After an hour it also says until when.
+            run.clock.time += 3600
+            #expect(try receipt(run, id).deadlineText?.hasPrefix("Trying until ") == true)
+
+            #expect(await run.model.stopSending(messageID: id))
+            #expect(run.message(id)?.delivery == .stopped && run.message(id)?.isUnansweredByRadio == nil)
+            #expect(try receipt(run, id).text == "Not delivered: Sending stopped.")
+            withExtendedLifetime(radio) {}
+        }
+
+        @Test("Another attempt is Sent, and without an answer it waits again, with the same id and time")
+        func triesOnceMore() async throws {
+            let (run, _, _) = try await runByRadio()
+            let id = try await sendUnanswered(run)
+            let deadline = run.message(id)?.retryDeadline
+            run.clock.time += 7200
+            run.model.handle(.outboundSchedule(id: id, nil))
+            run.model.handle(.outbound(id: id, status: .sent(at: run.clock.time)))
+            #expect(try receipt(run, id).kind == .sent)
+            run.model.handle(.outboundSchedule(id: id, .waitingForContact))
+            #expect(try receipt(run, id).kind == .waitingForContact)
+            #expect(run.messages.map(\.id) == [id] && run.message(id)?.retryDeadline == deadline && run.order == [id])
+            run.model.handle(.outbound(id: id, status: .delivered(at: run.clock.time)))
+            #expect(try receipt(run, id).kind == .delivered)
+        }
+
+        @Test("After 24 hours it says so once, with no prefix, and a new try starts afresh", arguments: [false, true])
+        func expiresByRadio(isClosed: Bool) async throws {
+            let (run, _, _) = try await runByRadio()
+            let id = try await sendUnanswered(run)
+            run.model.saveNow()
+            run.clock.time = try #require(run.message(id)).retryDeadline.addingTimeInterval(1)
+            let end = isClosed ? try await run.killedAndReopened(hasServer: false) : run
+            if !isClosed { run.model.handle(.outbound(id: id, status: .failed(reason: "No server route within 24 hours"))) }
+            try await end.wait("it failed") { end.message(id)?.delivery?.isInProgress == false }
+            let failed = try #require(end.message(id))
+            let shown = try receipt(end, id)
+            #expect(shown.kind == .failed && shown.text == "Not delivered by radio within 24 hours." && shown.note == nil && shown.canRetry)
+            #expect(failed.isLocallyDeletable)
+            #expect(DeliveryReceipt.transitionAnnouncement(for: try #require(failed.delivery)) == "Not delivered by radio within 24 hours.")
+            let info = end.model.outboundMessageInfo(failed, now: end.clock.time)
+            #expect(info.route.hasPrefix("Radio") && info.status == shown.text)
+            #expect(info.lastAttempt != nil && info.windowEnded != nil && info.tryingUntil == nil && info.hint == nil)
+
+            let radio = isClosed ? try await connectRadio(end).radio : nil
+            try await end.wait("the engine runs for the radio") { end.model.isEngineRunning }
+            let before = end.order.count
+            #expect(await end.model.retry(messageID: id))
+            let again = try #require(end.message(id))
+            #expect(end.messages.map(\.id) == [id] && end.order.count == before + 1)
+            #expect(again.retryDeadline == end.clock.time.addingTimeInterval(24 * 3600) && again.isUnansweredByRadio == nil)
+            #expect(try receipt(end, id).kind != .waitingForContact)
+            withExtendedLifetime(radio) {}
+        }
+
+        @Test("A server that is added takes over the wait, and without it the contact is waited for again")
+        func addsAndRemovesAServer() async throws {
+            let (run, _, _) = try await runByRadio()
+            let id = try await sendUnanswered(run)
+            let deadline = run.message(id)?.retryDeadline
+            let servers = ServersModel(model: run.model)
+            #expect(await servers.add(ServerDraft(name: "Cabin", host: "192.0.2.20")).isSaved)
+            #expect(try receipt(run, id).text == "Waiting for server")
+            #expect(await servers.remove(run.model.settings.servers.primary.id).isSaved)
+            #expect(try receipt(run, id).kind == .waitingForContact)
+            #expect(await servers.add(ServerDraft(name: "Cabin", host: "192.0.2.20")).isSaved)
+            #expect(run.message(id)?.retryDeadline == deadline && run.order == [id])
+            run.clock.time += 24 * 3600
+            run.model.handle(.outbound(id: id, status: .failed(reason: "No server route within 24 hours")))
+            #expect(run.receipt(id)?.text == "Not delivered: No server route within 24 hours.")
+        }
+
+        @Test("With a saved server, a file, or the airtime used up the texts stay as they were; the last server's removal counts at once")
+        func keepsTheOtherWaits() async throws {
+            let (run, _, _) = try await runByRadio()
+            #expect(await run.model.send("Hello", to: Self.peer))
+            let text = try #require(run.messages.last).id
+            run.model.handle(.outboundSchedule(id: text, .waitingForContact))
+            #expect(run.message(text)?.isUnansweredByRadio == nil)
+            #expect(try receipt(run, text).text == "Waiting for server")
+            let file = try await sendThenLoseServer(run)
+            run.model.handle(.outboundSchedule(id: file, .waitingForContact))
+            #expect(await ServersModel(model: run.model).remove(run.model.settings.servers.primary.id).isSaved)
+            #expect(run.message(file)?.isUnansweredByRadio == nil && run.message(text)?.isUnansweredByRadio == true)
+            #expect(try receipt(run, file).kind != .waitingForContact)
+            #expect(try receipt(run, text).kind == .waitingForContact)
+            run.model.handle(.outboundSchedule(id: text, .waitingForAirtime(until: nil)))
+            #expect(try receipt(run, text).kind == .waitingForAirtime)
+        }
+
+        // MARK: The open question about a draft
+
+        @Test("Only a connected server ends the open question about a draft, which then needs another tap on Send")
+        func serverEndsTheDraftQuestion() async throws {
+            let (run, _, _) = try await runByRadio()
+            var draft = AttachmentDraft()
+            draft.addFile(name: "a.bin", data: Data(count: 2000))
+            draft.addFile(name: "b.bin", data: Data(count: 500))
+            run.model.setAttachmentDraft(draft, for: Self.peer)
+            run.model.setDraft("The map", for: Self.peer)
+            /// What the open sheet asks.
+            func open() -> RadioFileQuestion? {
+                run.model.radioFileQuestion(caption: "The map", draft: run.model.attachmentDraft(for: Self.peer), isOpen: true)
+            }
+            #expect(run.model.radioFileQuestion(caption: "The map", draft: draft) != nil)
+            // A saved server that does not answer, and the first seconds after the app comes back.
+            run.model.serverGraceTime = 60
+            run.model.handle(.connection(.connected))
+            run.model.handle(.connection(.connecting))
+            #expect(run.model.radioFileQuestion(caption: "The map", draft: draft) == nil && open() != nil)
+
+            run.model.handle(.connection(.connected))
+            #expect(open() == nil)
+            #expect(run.model.attachmentDraft(for: Self.peer) == draft && run.model.draft(for: Self.peer) == "The map")
+            #expect(run.messages.isEmpty && run.order.isEmpty)
+            #expect(await run.model.send("The map", attachments: draft, sendDirectly: false, to: Self.peer) == .sent)
+            #expect(run.messages.count == 1 && run.order == run.messages.map(\.id) && run.messages.last?.radioChoice == nil)
         }
 
         @Test("Sent with a server that stays away: it asks on this message, and the server's return ends the question")

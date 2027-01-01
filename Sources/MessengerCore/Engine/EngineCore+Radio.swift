@@ -31,6 +31,9 @@ struct EngineRadio {
         var waiting: UUID?
         /// Whether the three copies are used up: the next one goes when the contact is heard.
         var isExhausted = false
+        /// Whether the contact was heard after the last of the three copies left. Without a confirmation
+        /// one more goes then, as if the contact were heard after the wait.
+        var isHeardAfterLast = false
         /// Whether the servers have the text now. The radio then only helps out
         /// (`EngineCore.sendBesideServers(at:)`).
         var isWithServers = false
@@ -157,6 +160,7 @@ struct EngineRadio {
         texts[id]?.linkRequests = EngineCore.radioLinkRequests - 1
         texts[id]?.firstLeftAt = nil
         texts[id]?.waitsUntil = nil
+        texts[id]?.isHeardAfterLast = false
         unconfirmedSince[id] = .distantPast
         return true
     }
@@ -430,6 +434,18 @@ extension EngineCore {
         return text.isTooLong || text.isExhausted || message.radioUse == .once && text.copies > 0
     }
 
+    /// Whether a text made all its attempts by radio without an answer, so that only its contact, heard by
+    /// radio, or a server brings it further. It holds while the radio is being connected again. A radio that
+    /// only listens sends nothing when it hears the contact, so nothing waits for that; neither does a file.
+    func waitsForContact(_ message: OutboundMessage) -> Bool {
+        guard message.radioUse == .text, !Self.carriesFile(message.message) else { return false }
+        guard let radio, radio.settings != nil else {
+            return (radio ?? earlierRadio)?.texts[message.id]?.isExhausted == true
+        }
+        let text = radioText(message.id)
+        return radio.maySend && fitsRadio(message) && text.isExhausted && !text.isTooLong
+    }
+
     /// Opens a new set of attempts by radio for a message that the user sends again. The airtime rules
     /// stay, and a path is asked for again only a minute after the last request. The app never calls this
     /// for a message that it sends again by itself.
@@ -513,11 +529,12 @@ extension EngineCore {
     }
 
     /// The state of a message on a link by radio, or of a text whose first copy waits for airtime; nil
-    /// for any other. A text that went out before stays Sent while a further copy waits.
+    /// for any other. A text that went out before stays Sent while a further copy waits, unless its attempts
+    /// were used up in between.
     func radioState(of id: UUID) -> OutboundAttemptState? {
         guard isOnRadio(id), let radio, let text = radio.texts[id] else { return nil }
         if let step = text.step, let message = outbound[id] { return radioLinkState(of: message, step: step) }
-        guard text.copies == 0, let copy = text.waiting,
+        guard text.copies == 0 || outbound[id]?.sentReported == false, let copy = text.waiting,
               case .later(let until) = radio.port.wait(of: copy) else { return nil }
         return .waitingForAirtime(until: until)
     }
@@ -644,6 +661,7 @@ extension EngineCore {
             radio?.departures[key]?.leavesAt = leavesAt
         }
         radio?.texts[id]?.copies += 1
+        radio?.texts[id]?.isHeardAfterLast = false
         if radio?.texts[id]?.firstLeftAt == nil { radio?.texts[id]?.firstLeftAt = leavesAt }
         radio?.port.store.countCopy(of: id, at: leavesAt)
         guard let text = radio?.texts[id], text.waiting == copy, let settings = radio?.settings,
@@ -762,6 +780,8 @@ extension EngineCore {
     func useUpRadioCopies(of id: UUID, to destination: Data) {
         log("MESSAGE \(id): no confirmation by radio after \(radio?.texts[id]?.copies ?? 0) copies")
         radio?.texts[id]?.isExhausted = true
+        // The next copy, by radio or through a server, is Sent again.
+        if radio?.texts[id]?.isWithServers == false { outbound[id]?.sentReported = false }
         let firstLeftAt = radio?.texts[id]?.firstLeftAt ?? .distantPast
         if let confirmedAt = radio?.confirmedAt[destination], confirmedAt >= firstLeftAt { return }
         radio?.router.removePath(to: destination)
@@ -815,7 +835,12 @@ extension EngineCore {
         case .awaitingProof(let deadline):
             guard time >= deadline else { return }
             if let text = radio?.texts[id], text.copies >= Self.radioCopies {
-                useUpRadioCopies(of: id, to: message.destination)
+                if text.isHeardAfterLast, takeAnnounceRetry(for: message.destination) {
+                    radio?.texts[id]?.isExhausted = true
+                    _ = radio?.renew(id)
+                } else {
+                    useUpRadioCopies(of: id, to: message.destination)
+                }
             }
         default:
             return
@@ -864,6 +889,7 @@ extension EngineCore {
             if proofIndex[packet.destinationHash] == nil, lateProofs[packet.destinationHash] == nil, let destination {
                 radio?.noteConfirmation(from: destination, at: time)
                 if let leavesAt = departure?.leavesAt { noteRadioAnswer(from: destination, after: time.timeIntervalSince(leavesAt)) }
+                contactHeardByRadio(destination, isThere: true)
             }
         case .data:
             if packet.destinationHash == PathRequest.controlDestinationHash {
@@ -920,6 +946,9 @@ extension EngineCore {
             }
         }
         report(result, route: .opportunistic, at: time)
+        if case .success(let delivery) = result, delivery.signature == .valid {
+            contactHeardByRadio(delivery.message.sourceHash, isThere: true)
+        }
     }
 
     /// See `LXMFMessengerEngine.setKnownContacts(_:)`.
@@ -1032,12 +1061,27 @@ extension EngineCore {
 
     /// Sends the texts that waited for a contact: the first copy of those that waited for its key or
     /// path, and when the contact is there now, one more of those whose copies are used up.
-    private func contactHeardByRadio(_ destination: Data, isThere: Bool) {
-        for id in outboundOrder where outbound[id]?.destination == destination {
+    ///
+    /// An announce, a message or a confirmation shows that the contact is there. None of them changes when
+    /// a text ends, and a contact that is heard again and again draws only as many copies as on a server
+    /// (`takeAnnounceRetry`).
+    func contactHeardByRadio(_ destination: Data, isThere: Bool) {
+        let time = now()
+        let waiting = outboundOrder.filter { id in
+            outbound[id].map { $0.destination == destination && !($0.hasRetryWindow && time >= $0.deadline) } == true
+        }
+        let stored = storedTexts.keys.filter { storedTexts[$0]?.destination == destination }
+        for id in waiting where outbound[id]?.radioUse == .text { recallUsedUpCopies(of: id) }
+        for id in stored { recallUsedUpCopies(of: id) }
+        let renews = isThere && radio?.maySend == true
+            && (waiting + stored).contains { radio?.texts[$0]?.isExhausted == true } && takeAnnounceRetry(for: destination)
+        for id in waiting {
             if isThere, outbound[id]?.radioUse == .onceHeard { outbound[id]?.radioUse = .once }
-            if outbound[id]?.radioUse == .text { recallUsedUpCopies(of: id) }
-            let wasUsedUp = isThere && radio?.renew(id) == true
+            let wasUsedUp = renews && radio?.renew(id) == true
             guard let message = outbound[id] else { continue }
+            if isThere, case .awaitingProof = message.phase, let text = radio?.texts[id], text.copies >= Self.radioCopies {
+                radio?.texts[id]?.isHeardAfterLast = true
+            }
             switch message.phase {
             case .waitingForPath where isOnRadio(id): break
             case .waitingForPath where goesByRadio(message), .retryWait where canWrite && goesByRadio(message): break
@@ -1051,11 +1095,10 @@ extension EngineCore {
             outbound[id]?.phase = .queued
             advance(id)
         }
-        for id in storedTexts.keys where storedTexts[id]?.destination == destination {
-            recallUsedUpCopies(of: id)
-            if isThere { _ = radio?.renew(id) }
+        if renews {
+            for id in stored { _ = radio?.renew(id) }
         }
-        sendBesideServers(at: now())
+        sendBesideServers(at: time)
     }
 
     // MARK: - Paths and announces

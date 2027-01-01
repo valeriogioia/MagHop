@@ -59,7 +59,7 @@ extension EngineCore {
     private static let attachmentKeys: [MsgPackValue] = [LXMFField.fileAttachments, LXMFField.image, LXMFField.audio].map(MsgPackValue.int)
 
     /// Whether a message has a photo, a video, a recording or a file.
-    private static func carriesFile(_ message: LXMFMessage) -> Bool {
+    static func carriesFile(_ message: LXMFMessage) -> Bool {
         message.fields.contains { attachmentKeys.contains($0.key) }
     }
 
@@ -262,9 +262,11 @@ extension EngineCore {
                 noteRadioAnswer(from: link.destination, after: rtt)
                 radio?.noteConfirmation(from: link.destination, at: now())
                 radio?.link?.lastUse = now()
-                guard let id = link.message else { continue }
-                radio?.link?.message = nil
-                if isOnRadio(id) { sendOnRadioLink(id) }
+                if let id = link.message {
+                    radio?.link?.message = nil
+                    if isOnRadio(id) { sendOnRadioLink(id) }
+                }
+                contactHeardByRadio(link.destination, isThere: true)
             case .transfer(let transfer):
                 radioLinkTransfer(transfer, linkID: linkID, from: link.destination)
             case .closed(let reason):

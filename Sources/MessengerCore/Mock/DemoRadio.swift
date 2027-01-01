@@ -40,6 +40,14 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
     case limitInfo = "radio-send-limit-info"
     /// No server within 24 hours.
     case expired = "radio-send-expired"
+    /// A text without an answer by radio, with no server saved.
+    case textWaiting = "radio-send-text-waiting"
+    /// Message info of that text.
+    case textWaitingInfo = "radio-send-text-waiting-info"
+    /// That text after its 24 hours.
+    case textExpired = "radio-send-text-expired"
+    /// Message info of that text.
+    case textExpiredInfo = "radio-send-text-expired-info"
     /// Connection with the radio.
     case connection = "radio-send-connection"
 
@@ -53,7 +61,15 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
     public static let peer = DemoReferences.maya
 
     /// Whether Message info is shown over the chat.
-    public var isInfo: Bool { [.info, .reviewInfo, .limitInfo].contains(self) }
+    public var isInfo: Bool { [.info, .reviewInfo, .limitInfo, .textWaitingInfo, .textExpiredInfo].contains(self) }
+
+    /// Whether the message is a text, in an app without a saved server.
+    private var isText: Bool { [.textWaiting, .textWaitingInfo, .textExpired, .textExpiredInfo].contains(self) }
+
+    /// When the chat of the board happened, at `now`: a day ago for a text whose 24 hours ended.
+    public func chatTime(now: Date) -> Date {
+        self == .textExpired || self == .textExpiredInfo ? now.addingTimeInterval(-StoredMessage.retryWindow - 360) : now
+    }
 
     /// Whether the chat presses Send by itself.
     public var pressesSend: Bool { self == .question || self == .large }
@@ -111,6 +127,10 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
     public func prepare(_ model: MessengerModel) async {
         ContactsModel.shared(for: model).save(Self.peer)
         guard self != .connection else { return }
+        guard !isText else {
+            await prepareText(model)
+            return
+        }
         let isLarge = [.largeDraft, .large, .reviewLarge, .sentLarge].contains(self)
         var draft = AttachmentDraft()
         _ = draft.addFile(name: "Trail map.pdf", data: Data((0 ..< (isLarge ? 680_000 : 24_000)).map { _ in UInt8.random(in: 0 ... 255) }))
@@ -135,6 +155,25 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
         case .expired: model.handle(.outbound(id: id, status: .failed(reason: "No server route within 24 hours")))
         default: break
         }
+    }
+
+    /// Brings a text into the chat that the radio sent three times, the last time three minutes after the
+    /// first, and ends its time where the board shows that.
+    @MainActor
+    private func prepareText(_ model: MessengerModel) async {
+        model.settings.servers = .none
+        for _ in 0 ..< 40 where model.radio?.isReady != true {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let id = UUID()
+        let now = Date()
+        let isExpired = chatTime(now: now) != now
+        let sentAt = chatTime(now: now).addingTimeInterval(isExpired ? 0 : -300)
+        _ = model.store.addOutbound(id: id, to: Self.peer, text: "Yes, I saved it.", at: sentAt)
+        model.handle(.outbound(id: id, status: .sent(at: sentAt)))
+        model.handle(.outboundAttempt(id: id, at: sentAt.addingTimeInterval(180)))
+        model.handle(.outboundSchedule(id: id, .waitingForContact))
+        if isExpired { model.handle(.outbound(id: id, status: .failed(reason: "No server route within 24 hours"))) }
     }
 }
 

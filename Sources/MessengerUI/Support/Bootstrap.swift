@@ -223,7 +223,7 @@ enum MessengerBootstrap {
         }
         if options.useMockEngine, let board = RadioSendBoard(screen: options.screen) {
             // Maya Chen's conversation of the boards about files and our radio.
-            RadioSendBoard.seed(store, now: Date())
+            RadioSendBoard.seed(store, now: board.chatTime(now: Date()))
             RadioSendScreenshot.requested = board
             try store.flush()
         }

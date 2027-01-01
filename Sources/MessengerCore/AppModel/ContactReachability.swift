@@ -255,7 +255,8 @@ public enum OutboundRouteText {
     /// "Direct link", "Direct", or "Offline delivery" once the message was sent, delivered, or
     /// stored on a relay; "Pending" while an attempt is in progress without a recorded route;
     /// "Not recorded" otherwise (messages of earlier versions, failed or stopped messages). A message
-    /// that is held for one way names it: "Waiting for server", or our radio.
+    /// that is held for one way names it: "Waiting for server", or our radio, also once only that tried it
+    /// for 24 hours.
     ///
     /// - Parameters:
     ///   - message: The outbound message.
@@ -263,11 +264,13 @@ public enum OutboundRouteText {
     ///   - radioName: The name of our radio.
     public static func text(for message: StoredMessage, attempt: OutboundAttemptState? = nil, radioName: String? = nil) -> String {
         let state = message.delivery ?? .queued
+        let radio = radioName.map { "Radio · \($0)" } ?? "Radio"
         switch attempt {
         case .waitingForServer? where state.isInProgress: return "Waiting for server"
-        case .waitingForAirtime? where state.isInProgress: return radioName.map { "Radio · \($0)" } ?? "Radio"
+        case .waitingForAirtime? where state.isInProgress, .waitingForContact? where state.isInProgress: return radio
         default: break
         }
+        if state == .failed(reason: MessengerStore.radioExpiry) { return radio }
         switch state {
         case .storedForDelivery:
             return MessageInfo.routeText(.propagated)
