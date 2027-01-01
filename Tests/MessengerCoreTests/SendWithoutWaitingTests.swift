@@ -776,7 +776,7 @@ extension VideoModelTests {
             #expect(DeliveryReceipt.transitionAnnouncement(for: try #require(failed.delivery)) == "Not delivered by radio within 24 hours.")
             let info = end.model.outboundMessageInfo(failed, now: end.clock.time)
             #expect(info.route.hasPrefix("Radio") && info.status == shown.text)
-            #expect(info.lastAttempt != nil && info.windowEnded != nil && info.tryingUntil == nil && info.hint == nil)
+            #expect(info.lastAttempt == nil && info.windowEnded != nil && info.tryingUntil == nil && info.hint == nil)
 
             let radio = isClosed ? try await connectRadio(end).radio : nil
             try await end.wait("the engine runs for the radio") { end.model.isEngineRunning }
@@ -858,7 +858,7 @@ extension VideoModelTests {
             }
             let deadline = try #require(run.message(id)).date.addingTimeInterval(24 * 3600)
             let (away, none, silent) = (
-                "MagHop can continue once your radio is connected again before the deadline. You can also add a server in Connection.",
+                "Reconnect your radio or add a server in Connection before the deadline.",
                 "Add a radio or a server in Connection before the deadline to send this message.",
                 "Your radio can’t send on this frequency. Change it in Connection, or add a server there, before the deadline."
             )
@@ -948,7 +948,7 @@ extension VideoModelTests {
             run.model.handle(.outbound(id: id, status: .sent(at: run.clock.time)))
             #expect(try receipt(run, id).text == "Sent")
             run.model.handle(.outboundSchedule(id: id, .waitingForContact))
-            let both = "MagHop can try again if a server connects, or if it hears your contact on the radio, before the deadline."
+            let both = "MagHop can retry before the deadline if a server connects or your radio hears from your contact."
             let server = "MagHop can try again if a server connects before the deadline."
             try expectWait(run, id, "Waiting for a connection.", route: "Pending", hint: both, until: deadline)
             radio.disconnect()
