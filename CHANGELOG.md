@@ -20,6 +20,8 @@
   connect, and Chats says **Disconnected** until it works. On iPad and Mac the problem has a small panel of
   its own; on the Mac, closing the window does the same as **Open chats**. With very large text the
   buttons scroll with the page.
+- Mac: **Offline delivery** at the end of the first setup opens its screen over your chats. Before, a click
+  on it did nothing.
 - iPad and Mac: tap **Disconnected** in Chats to see why your server can’t be reached, and what you can do.
   The panel closes by itself once MagHop is connected.
 - **Edit server** opens with the values of the server that failed, and **Back** returns to the problem.

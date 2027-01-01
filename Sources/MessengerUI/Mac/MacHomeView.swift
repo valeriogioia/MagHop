@@ -38,6 +38,8 @@ struct MacHomeView: View {
     @ViewState private var sheet: MacSheet?
     /// The saved contact of a card, at whose details the Contacts sheet opens.
     @ViewState private var shownContact: Data?
+    /// The screen at which the Connection sheet opens after the first setup.
+    @ViewState private var connectionRoute: MainRoute?
     @ViewState private var chatsQuery = ""
     /// The window of the first setup, whose close button ends it.
     @ViewState private var setupWindow = MacSheetWindow()
@@ -78,6 +80,11 @@ struct MacHomeView: View {
                     OnboardingFlow(model: model, screen: options.screen, start: onboardingStart) { peer in
                         isOnboarding = false
                         selection = peer
+                    } openRoute: { route in
+                        // As on iPhone: over Connection, which the Mac shows as a sheet over the chats.
+                        isOnboarding = false
+                        connectionRoute = route
+                        sheet = .connection
                     }
                 }
                 .readsMacSheetWindow(setupWindow)
@@ -142,8 +149,10 @@ struct MacHomeView: View {
                 AccessibilityNotification.Announcement(announcement.text).post()
             }
         }
-        .sheet(item: $sheet, onDismiss: { shownContact = nil }) { sheet in
-            MacSheetView(sheet: sheet, model: model, contact: shownContact, identityStore: identityStore) { destination in
+        .sheet(item: $sheet, onDismiss: { shownContact = nil; connectionRoute = nil }) { sheet in
+            MacSheetView(
+                sheet: sheet, model: model, contact: shownContact, connectionRoute: connectionRoute, identityStore: identityStore
+            ) { destination in
                 self.sheet = nil
                 select(destination)
             } replace: { next in

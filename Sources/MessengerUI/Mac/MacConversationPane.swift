@@ -322,6 +322,8 @@ struct MacSheetView: View {
     @Bindable var model: MessengerModel
     /// The saved contact at whose details Contacts opens; nil for its list.
     var contact: Data?
+    /// The screen over Connection at which its sheet opens; nil for Connection itself.
+    var connectionRoute: MainRoute?
     let identityStore: IdentityStore?
     /// Opens a conversation and closes the sheet.
     let openConversation: (Data) -> Void
@@ -397,6 +399,9 @@ struct MacSheetView: View {
         .modifier(MacSettingsSwitches(isOn: sheet.usesSettingsGrid))
         .environment(\.macNewChatReturn, newChatReturn)
         .onChange(of: path) { _, path in newChatReturn.follow(path) }
+        .onAppear {
+            if sheet == .connection, path.isEmpty, let connectionRoute { path = [connectionRoute] }
+        }
         .environment(\.reportMacSheetContent) { resize(to: $0) }
         .frame(width: Self.fittingWidth(sheet.width), height: stackHeight)
         .readsMacSheetWindow(sheetWindow)
