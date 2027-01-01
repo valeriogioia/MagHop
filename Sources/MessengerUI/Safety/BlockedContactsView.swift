@@ -118,9 +118,9 @@ struct BlockedContactsView: View {
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("\(name), blocked, address ending \(Text(verbatim: String(row.destination.hex.suffix(4))).speechSpellsOutCharacters())"))
             .accessibilityHint(row.hasHistory ? "Opens the read-only chat history" : "Opens contact details")
             Button("Unblock…") {
@@ -217,9 +217,9 @@ private struct BlockedContactRowView: View {
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("\(name), blocked, address ending \(Text(verbatim: String(row.destination.hex.suffix(4))).speechSpellsOutCharacters())"))
             .accessibilityHint(row.hasHistory ? "Opens the read-only chat history" : "Opens contact details")
             Button(action: unblock) {

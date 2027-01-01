@@ -283,10 +283,10 @@ struct MyProfileView: View {
                     .foregroundStyle(MagHopThemedStyle.accent)
             }
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
         .disabled(isPreparing)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(hasPhoto ? "Edit Photo" : "Add Photo")
         .accessibilityHint(hasPhoto ? "Choose a new photo, adjust the crop, or remove the photo" : "Opens your photo library")
         .accessibilityFocused($focusesPhotoAction)

@@ -147,9 +147,9 @@ struct SharedInChatEntry: View {
                         .accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel("Shared in chat with \(model.titleName(destination)), \(SharedText.count(count))")
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Opens the media, files, voice notes and links of this chat")

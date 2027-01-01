@@ -204,9 +204,9 @@ struct NotificationSettingsView: View {
             }
             .magHopGroupRowInsets(minHeight: MagHopStyle.settingsRowHeight)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(action.title)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(opensSystemSettings ? "Opens System Settings" : "Asks macOS to allow notifications")

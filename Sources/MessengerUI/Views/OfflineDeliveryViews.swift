@@ -1006,9 +1006,9 @@ struct RelayAddressBlock: View {
             .padding(.vertical, settingsPane ? 9 : 13)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Relay address, \(RelayPresentation.spokenAddress(destination))")
         .accessibilityValue(copied ? "Copied" : "")
         .accessibilityHint("Copies the address")

@@ -366,10 +366,10 @@ struct MacAddressCopyButton: View {
             }
             .foregroundStyle(copied ? AnyShapeStyle(MagHopStyle.connected) : AnyShapeStyle(MagHopThemedStyle.accent))
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
         .help("Copy address")
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Copy address \(Text(verbatim: address).speechSpellsOutCharacters())"))
         .accessibilityValue(copied ? "Copied" : "")
         .accessibilityAddTraits(.isButton)

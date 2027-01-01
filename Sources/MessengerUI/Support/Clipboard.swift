@@ -10,6 +10,11 @@ import AppKit
 
 /// Access to the system clipboard on iOS and macOS.
 enum Clipboard {
+    #if os(macOS)
+    /// The pasteboard to write to: the system's, or one of its own in tests.
+    @MainActor static var pasteboard = NSPasteboard.general
+    #endif
+
     /// Replaces the clipboard content with a text.
     ///
     /// - Returns: Whether the clipboard changed, so success is reported only after writing.
@@ -22,7 +27,6 @@ enum Clipboard {
         UIPasteboard.general.string = text
         return UIPasteboard.general.changeCount != before
         #elseif os(macOS)
-        let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         return pasteboard.setString(text, forType: .string)
         #else

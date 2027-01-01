@@ -218,9 +218,9 @@ struct FileAttachmentRow: View {
             .padding(kind?.fileInsets ?? EdgeInsets(top: 10, leading: 10, bottom: 0, trailing: 10))
             .frame(minHeight: MagHopStyle.minimumTarget)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("File \(FileNameText.isolated(attachment.name))"
             + (attachment.size > 0 ? ", \(AttachmentSizeText.item(attachment.size))" : "") + (note.map { ". \($0)" } ?? ""))
         .accessibilityHint(note == nil ? "Opens the file details" : AttachmentSaveText.savesCopyHint)

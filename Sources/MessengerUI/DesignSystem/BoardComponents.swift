@@ -430,9 +430,9 @@ struct AddressCard: View {
             .padding(.vertical, 12)
             .frame(minHeight: 62)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Copy full LXMF address, \(full)")
         .accessibilityValue(copied ? "Copied" : "")
         .accessibilityAddTraits(.isButton)

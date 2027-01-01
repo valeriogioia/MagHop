@@ -4169,9 +4169,9 @@ struct MessageRow: View {
         if opensInfo, !voiceFooter, !Self.lateTimeOpensInfo, message.sharedContact == nil, let showInfo {
             Button(action: showInfo) {
                 card.contentShape(Rectangle())
+                    .accessibilityElement(children: .ignore)
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel([senderName, spokenQuote, spokenBody, spokenTime, spokenReactions, "Message info"].compactMap { $0 }.joined(separator: ". "))
             .accessibilityAddTraits(.isButton)
             .accessibilityActions { accessibilityActionButtons }
@@ -4577,11 +4577,11 @@ private struct ChatHeader: View {
                 .duoTextColors()
             }
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
         .disabled(openContact == nil)
         .padKeyboardShortcut("i")
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityHint("Opens contact details")
         .accessibilityAddTraits(.isButton)
