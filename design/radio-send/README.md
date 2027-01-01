@@ -2,7 +2,7 @@
 
 [Try the draft on iPhone](index.html?device=iphone&screen=draft) · [iPad](index.html?device=ipad&screen=draft) · [Mac](index.html?device=mac&screen=draft) · [iPhone Duo](index.html?device=duo&screen=draft)
 
-[Text with no saved server](#text-with-no-saved-server) · [Waiting for a signal](index.html?screen=text-waiting) · [After 24 hours](index.html?screen=text-expired)
+[Text with no saved server](#text-with-no-saved-server) · [Saved server unavailable](index.html?screen=text-server) · [After 24 hours](#when-the-text-window-ends)
 
 The [file too large for radio](#file-too-large-for-radio) decision is for the update after 1.1.0. The gallery simulates local routes. The sizes, durations and outcomes illustrate the interface. No hardware measurements, server lookups or transmissions take place.
 
@@ -75,13 +75,36 @@ Use a neutral radio glyph beside the time, the reason and a **Review** button on
 
 ## Text with no saved server
 
-Use these receipts for plain text after all current radio attempts are exhausted and no TCP server is saved. A temporary [radio send limit](#radio-send-limit) and an explicit [Wait for server](index.html?screen=waiting) have their own receipts.
+For a pending plain text, explain what is preventing the next transmission. Keep the message, its original send time and its 24-hour deadline through route changes and restarts. A temporary [radio send limit](#radio-send-limit) and an explicit [Wait for server](index.html?screen=waiting) have their own receipts.
 
-- **[Pending](index.html?screen=text-waiting)** — **No answer by radio. Waiting for a signal from your contact.** Use a neutral clock and let the text wrap. If MagHop hears the contact over radio again, another attempt can become eligible within the original window. A radio announcement can suffice. The contact does not need to reply in chat. Keep the same message and deadline.
-- **Message info** shows the radio route, **Last attempt** and **Trying until**. Explain that hearing the contact can allow another attempt. Keep **Stop sending** available here, in the message menu and through VoiceOver. Omit **Try again** while pending.
-- **[Window ended](index.html?screen=text-expired)** — **Not delivered by radio within 24 hours.** Show this complete receipt once, without an extra failure prefix. Keep **Try again** and **Delete message** beside it. Retry starts a fresh 24-hour window for the same outgoing item. A manual stop retains the usual stopped receipt. Apply the [retry rules](#retry-window) for late acknowledgments.
+Use the first matching row when no TCP server is saved. A known receive-only frequency still matters if the radio disconnects. Use a neutral clock and wrap a second sentence onto its own line when needed.
 
-Read each status change once with VoiceOver. Keep the icon decorative and expose the receipt as **Message info**.
+| Radio | Chat receipt and Message info status | Route | Message info explanation |
+| --- | --- | --- | --- |
+| [No radio saved](index.html?screen=text-removed) | Waiting to send. Add a radio or server. | Pending | Add a radio or a server in Connection before the deadline to send this message. |
+| [Listen only](index.html?screen=text-listening) | Waiting to send. This radio can only receive. | Pending | Your radio can’t send on this frequency. Change it in Connection, or add a server there, before the deadline. |
+| [Off or out of reach](index.html?screen=text-away) | Waiting for the radio to reconnect. | Radio · RNode Alba | Reconnect your radio or add a server in Connection before the deadline. |
+| [Ready, all attempts unanswered](index.html?screen=text-waiting) | No answer by radio. Waiting for a signal from your contact. | Radio · RNode Alba | MagHop can try again if it hears your contact on the radio before the deadline. They don’t need to reply. |
+
+Use the actual radio name in place of RNode Alba. After unanswered attempts a radio announcement from the contact can allow another attempt. Reconnecting the radio alone does not reset those attempts.
+
+**[Saved server unavailable](index.html?screen=text-server)**. After all radio attempts go unanswered and no saved server is connected, use **Waiting for a connection.** The route is **Pending**. If the radio can still send and hear the contact, explain **MagHop can retry before the deadline if a server connects or your radio hears from your contact.** Otherwise use **MagHop can try again if a server connects before the deadline.** When a server carries the text, follow the server delivery state.
+
+**Message info** opens from the bubble or receipt. Keep **Original send time** under **Timing**. Under **Delivery**, show **Status**, **Route**, **Trying until** and **Last attempt**. Use **No attempts yet** only if no attempt occurred. The disconnected radio example keeps its earlier attempt at 09:39. Keep **Copy** and **Stop sending** available. Omit **Try again** while pending.
+
+The iPhone Message info comparisons show Listen only, radio disconnected, no radio or server, saved server unavailable and never sent from left to right. Open [Pop Light](../mockups/radio-text-info-light.png), [Pop Dark](../mockups/radio-text-info-dark.png), [Glass Light](../mockups/glass/radio-text-info-light.png) or [Glass Dark](../mockups/glass/radio-text-info-dark.png).
+
+### When the text window ends
+
+Choose the reason from the transmission history even when the radio has since disconnected or been removed.
+
+- [No transmission](index.html?screen=text-unsent) with no saved TCP server and no way to send shows **Not delivered: No radio or server could send it within 24 hours.** The route is **Not recorded**.
+- [Radio sent without confirmation](index.html?screen=text-expired) with no saved TCP server shows **Not delivered by radio within 24 hours.** Use the complete sentence once. Keep the recorded radio route.
+- With a saved TCP server, retain the engine’s failure reason. Use **Not delivered: No server route within 24 hours.** when the server route stayed unavailable.
+
+Replace the pending timing rows with **Retry window ended** and the exact date and time. Keep **Try again** and **Delete message** beside the receipt and below **Copy** in Message info. Stopping manually keeps the existing stopped wording. Only **Try again** opens a fresh 24-hour window for this same item. If the device still has no route, return to the applicable waiting receipt.
+
+VoiceOver reads each change of status once. Expose **Message info** and the usual message actions, keeping the clock decorative. After a retry, ignore stale failure announcements from the previous window. A [late acknowledgment](#retry-window) updates the original message and announces **Delivered** once, even if another attempt reports the same result.
 
 ## Radio send limit
 
@@ -113,11 +136,13 @@ With VoiceOver, describe Send with the size and estimated range in full units, o
 
 ## Boards
 
-The gallery contains 288 PNGs across eighteen scenes, four devices, two themes and two appearances. Select a screen below to open its interactive example. **View PNG** opens the corresponding board. **Sample PNG** shows a representative board when the interactive state differs.
+The gallery contains 368 PNGs across 23 scenes, four devices, two themes and two appearances. The four iPhone Message info comparisons are separate. Select a screen below to open its interactive example. **View PNG** opens the corresponding board. **Sample PNG** shows a representative board when the interactive state differs.
 
 Open [Send by radio?](index.html?screen=warning) and choose **Server available**. Verify that the sheet closes, the file and caption remain in the composer and only a new Send creates a message.
 
 Open [Text · No answer by radio](index.html?screen=text-waiting). Inspect the receipt, then choose **Contact heard** to see a new eligible attempt. Reopen the example and choose **Deadline reached** to check the terminal receipt and retry.
+
+Compare **Deadline reached** on [Radio disconnected](index.html?screen=text-away) and [No radio or server](index.html?screen=text-removed). Only the first has an earlier attempt. On the second, **Try again** keeps the message waiting until a route exists. Choose **Server added** to simulate a working connection.
 
 Test **Review** in both states. Close the sheet with **Decide later**, reopen it and simulate **Server available** or **Deadline reached** while it is open. Verify the decision disappears and exactly one message remains. Choose **Wait for server**, then **Server available** and **Server unavailable**. The message should resume waiting without a radio question.
 
@@ -148,7 +173,12 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [Sending by radio](index.html?device=iphone&screen=sending) | [Light](boards/pop-light/iphone-sending.png) | [Dark](boards/pop-dark/iphone-sending.png) | [Light](boards/glass-light/iphone-sending.png) | [Dark](boards/glass-dark/iphone-sending.png) |
 | [Window expired](index.html?device=iphone&screen=expired) | [Light](boards/pop-light/iphone-expired.png) | [Dark](boards/pop-dark/iphone-expired.png) | [Light](boards/glass-light/iphone-expired.png) | [Dark](boards/glass-dark/iphone-expired.png) |
 | [Text · No answer by radio](index.html?device=iphone&screen=text-waiting) | [Light](boards/pop-light/iphone-text-waiting.png) | [Dark](boards/pop-dark/iphone-text-waiting.png) | [Light](boards/glass-light/iphone-text-waiting.png) | [Dark](boards/glass-dark/iphone-text-waiting.png) |
+| [Text · Listen only](index.html?device=iphone&screen=text-listening) | [Light](boards/pop-light/iphone-text-listening.png) | [Dark](boards/pop-dark/iphone-text-listening.png) | [Light](boards/glass-light/iphone-text-listening.png) | [Dark](boards/glass-dark/iphone-text-listening.png) |
+| [Text · Radio disconnected](index.html?device=iphone&screen=text-away) | [Light](boards/pop-light/iphone-text-away.png) | [Dark](boards/pop-dark/iphone-text-away.png) | [Light](boards/glass-light/iphone-text-away.png) | [Dark](boards/glass-dark/iphone-text-away.png) |
+| [Text · No radio or server](index.html?device=iphone&screen=text-removed) | [Light](boards/pop-light/iphone-text-removed.png) | [Dark](boards/pop-dark/iphone-text-removed.png) | [Light](boards/glass-light/iphone-text-removed.png) | [Dark](boards/glass-dark/iphone-text-removed.png) |
+| [Text · Server unavailable](index.html?device=iphone&screen=text-server) | [Light](boards/pop-light/iphone-text-server.png) | [Dark](boards/pop-dark/iphone-text-server.png) | [Light](boards/glass-light/iphone-text-server.png) | [Dark](boards/glass-dark/iphone-text-server.png) |
 | [Text · Radio window ended](index.html?device=iphone&screen=text-expired) | [Light](boards/pop-light/iphone-text-expired.png) | [Dark](boards/pop-dark/iphone-text-expired.png) | [Light](boards/glass-light/iphone-text-expired.png) | [Dark](boards/glass-dark/iphone-text-expired.png) |
+| [Text · Never sent](index.html?device=iphone&screen=text-unsent) | [Light](boards/pop-light/iphone-text-unsent.png) | [Dark](boards/pop-dark/iphone-text-unsent.png) | [Light](boards/glass-light/iphone-text-unsent.png) | [Dark](boards/glass-dark/iphone-text-unsent.png) |
 
 ### iPad
 
@@ -171,7 +201,12 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [Sending by radio](index.html?device=ipad&screen=sending) | [Light](boards/pop-light/ipad-sending.png) | [Dark](boards/pop-dark/ipad-sending.png) | [Light](boards/glass-light/ipad-sending.png) | [Dark](boards/glass-dark/ipad-sending.png) |
 | [Window expired](index.html?device=ipad&screen=expired) | [Light](boards/pop-light/ipad-expired.png) | [Dark](boards/pop-dark/ipad-expired.png) | [Light](boards/glass-light/ipad-expired.png) | [Dark](boards/glass-dark/ipad-expired.png) |
 | [Text · No answer by radio](index.html?device=ipad&screen=text-waiting) | [Light](boards/pop-light/ipad-text-waiting.png) | [Dark](boards/pop-dark/ipad-text-waiting.png) | [Light](boards/glass-light/ipad-text-waiting.png) | [Dark](boards/glass-dark/ipad-text-waiting.png) |
+| [Text · Listen only](index.html?device=ipad&screen=text-listening) | [Light](boards/pop-light/ipad-text-listening.png) | [Dark](boards/pop-dark/ipad-text-listening.png) | [Light](boards/glass-light/ipad-text-listening.png) | [Dark](boards/glass-dark/ipad-text-listening.png) |
+| [Text · Radio disconnected](index.html?device=ipad&screen=text-away) | [Light](boards/pop-light/ipad-text-away.png) | [Dark](boards/pop-dark/ipad-text-away.png) | [Light](boards/glass-light/ipad-text-away.png) | [Dark](boards/glass-dark/ipad-text-away.png) |
+| [Text · No radio or server](index.html?device=ipad&screen=text-removed) | [Light](boards/pop-light/ipad-text-removed.png) | [Dark](boards/pop-dark/ipad-text-removed.png) | [Light](boards/glass-light/ipad-text-removed.png) | [Dark](boards/glass-dark/ipad-text-removed.png) |
+| [Text · Server unavailable](index.html?device=ipad&screen=text-server) | [Light](boards/pop-light/ipad-text-server.png) | [Dark](boards/pop-dark/ipad-text-server.png) | [Light](boards/glass-light/ipad-text-server.png) | [Dark](boards/glass-dark/ipad-text-server.png) |
 | [Text · Radio window ended](index.html?device=ipad&screen=text-expired) | [Light](boards/pop-light/ipad-text-expired.png) | [Dark](boards/pop-dark/ipad-text-expired.png) | [Light](boards/glass-light/ipad-text-expired.png) | [Dark](boards/glass-dark/ipad-text-expired.png) |
+| [Text · Never sent](index.html?device=ipad&screen=text-unsent) | [Light](boards/pop-light/ipad-text-unsent.png) | [Dark](boards/pop-dark/ipad-text-unsent.png) | [Light](boards/glass-light/ipad-text-unsent.png) | [Dark](boards/glass-dark/ipad-text-unsent.png) |
 
 ### Mac
 
@@ -194,7 +229,12 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [Sending by radio](index.html?device=mac&screen=sending) | [Light](boards/pop-light/mac-sending.png) | [Dark](boards/pop-dark/mac-sending.png) | [Light](boards/glass-light/mac-sending.png) | [Dark](boards/glass-dark/mac-sending.png) |
 | [Window expired](index.html?device=mac&screen=expired) | [Light](boards/pop-light/mac-expired.png) | [Dark](boards/pop-dark/mac-expired.png) | [Light](boards/glass-light/mac-expired.png) | [Dark](boards/glass-dark/mac-expired.png) |
 | [Text · No answer by radio](index.html?device=mac&screen=text-waiting) | [Light](boards/pop-light/mac-text-waiting.png) | [Dark](boards/pop-dark/mac-text-waiting.png) | [Light](boards/glass-light/mac-text-waiting.png) | [Dark](boards/glass-dark/mac-text-waiting.png) |
+| [Text · Listen only](index.html?device=mac&screen=text-listening) | [Light](boards/pop-light/mac-text-listening.png) | [Dark](boards/pop-dark/mac-text-listening.png) | [Light](boards/glass-light/mac-text-listening.png) | [Dark](boards/glass-dark/mac-text-listening.png) |
+| [Text · Radio disconnected](index.html?device=mac&screen=text-away) | [Light](boards/pop-light/mac-text-away.png) | [Dark](boards/pop-dark/mac-text-away.png) | [Light](boards/glass-light/mac-text-away.png) | [Dark](boards/glass-dark/mac-text-away.png) |
+| [Text · No radio or server](index.html?device=mac&screen=text-removed) | [Light](boards/pop-light/mac-text-removed.png) | [Dark](boards/pop-dark/mac-text-removed.png) | [Light](boards/glass-light/mac-text-removed.png) | [Dark](boards/glass-dark/mac-text-removed.png) |
+| [Text · Server unavailable](index.html?device=mac&screen=text-server) | [Light](boards/pop-light/mac-text-server.png) | [Dark](boards/pop-dark/mac-text-server.png) | [Light](boards/glass-light/mac-text-server.png) | [Dark](boards/glass-dark/mac-text-server.png) |
 | [Text · Radio window ended](index.html?device=mac&screen=text-expired) | [Light](boards/pop-light/mac-text-expired.png) | [Dark](boards/pop-dark/mac-text-expired.png) | [Light](boards/glass-light/mac-text-expired.png) | [Dark](boards/glass-dark/mac-text-expired.png) |
+| [Text · Never sent](index.html?device=mac&screen=text-unsent) | [Light](boards/pop-light/mac-text-unsent.png) | [Dark](boards/pop-dark/mac-text-unsent.png) | [Light](boards/glass-light/mac-text-unsent.png) | [Dark](boards/glass-dark/mac-text-unsent.png) |
 
 ### iPhone Duo
 
@@ -217,4 +257,9 @@ To check the boundary, select **File · Up to 15 sec**, **File · Up to 30 sec**
 | [Sending by radio](index.html?device=duo&screen=sending) | [Light](boards/pop-light/duo-sending.png) | [Dark](boards/pop-dark/duo-sending.png) | [Light](boards/glass-light/duo-sending.png) | [Dark](boards/glass-dark/duo-sending.png) |
 | [Window expired](index.html?device=duo&screen=expired) | [Light](boards/pop-light/duo-expired.png) | [Dark](boards/pop-dark/duo-expired.png) | [Light](boards/glass-light/duo-expired.png) | [Dark](boards/glass-dark/duo-expired.png) |
 | [Text · No answer by radio](index.html?device=duo&screen=text-waiting) | [Light](boards/pop-light/duo-text-waiting.png) | [Dark](boards/pop-dark/duo-text-waiting.png) | [Light](boards/glass-light/duo-text-waiting.png) | [Dark](boards/glass-dark/duo-text-waiting.png) |
+| [Text · Listen only](index.html?device=duo&screen=text-listening) | [Light](boards/pop-light/duo-text-listening.png) | [Dark](boards/pop-dark/duo-text-listening.png) | [Light](boards/glass-light/duo-text-listening.png) | [Dark](boards/glass-dark/duo-text-listening.png) |
+| [Text · Radio disconnected](index.html?device=duo&screen=text-away) | [Light](boards/pop-light/duo-text-away.png) | [Dark](boards/pop-dark/duo-text-away.png) | [Light](boards/glass-light/duo-text-away.png) | [Dark](boards/glass-dark/duo-text-away.png) |
+| [Text · No radio or server](index.html?device=duo&screen=text-removed) | [Light](boards/pop-light/duo-text-removed.png) | [Dark](boards/pop-dark/duo-text-removed.png) | [Light](boards/glass-light/duo-text-removed.png) | [Dark](boards/glass-dark/duo-text-removed.png) |
+| [Text · Server unavailable](index.html?device=duo&screen=text-server) | [Light](boards/pop-light/duo-text-server.png) | [Dark](boards/pop-dark/duo-text-server.png) | [Light](boards/glass-light/duo-text-server.png) | [Dark](boards/glass-dark/duo-text-server.png) |
 | [Text · Radio window ended](index.html?device=duo&screen=text-expired) | [Light](boards/pop-light/duo-text-expired.png) | [Dark](boards/pop-dark/duo-text-expired.png) | [Light](boards/glass-light/duo-text-expired.png) | [Dark](boards/glass-dark/duo-text-expired.png) |
+| [Text · Never sent](index.html?device=duo&screen=text-unsent) | [Light](boards/pop-light/duo-text-unsent.png) | [Dark](boards/pop-dark/duo-text-unsent.png) | [Light](boards/glass-light/duo-text-unsent.png) | [Dark](boards/glass-dark/duo-text-unsent.png) |
