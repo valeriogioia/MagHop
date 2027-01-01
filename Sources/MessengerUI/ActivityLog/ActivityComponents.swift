@@ -184,9 +184,9 @@ struct ActivityEventRow: View {
                 .padding(.bottom, event.hint == nil ? (settingsPane ? 9 : 11) : 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(ActivityPresentation.accessibilityLabel(of: event, context: context))
             .accessibilityAddTraits(.isButton)
             .accessibilityFocused(spoken, equals: event.id)

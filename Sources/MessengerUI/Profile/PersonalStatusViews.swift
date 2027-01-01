@@ -208,6 +208,8 @@ struct PersonalStatusEditor: View {
     /// Who can read the draft, which opens Status privacy unless its choices stand beside it.
     private var audienceRow: some View {
         Button {
+            // VoiceOver presses it although it takes no touches.
+            guard !showsChoicesBeside else { return }
             isTyping = false
             choosesAudience = true
         } label: {
@@ -228,10 +230,10 @@ struct PersonalStatusEditor: View {
                 )
             }
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!showsChoicesBeside)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Status privacy, \(draft.audience.title). \(draft.audience.summary)")
         .accessibilityAddTraits(showsChoicesBeside ? [] : .isButton)
         .accessibilityRemoveTraits(showsChoicesBeside ? .isButton : [])
@@ -495,9 +497,9 @@ struct PersonalStatusPanel: View {
             .foregroundStyle(MagHopThemedStyle.accent)
             .frame(maxWidth: .infinity, minHeight: MagHopDevice.isMac ? 28 : MagHopStyle.minimumTarget, alignment: .leading)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Who can see it")
         .accessibilityValue("\(draft.audience.title). \(draft.audience.wideSummary)")
         .accessibilityAddTraits(.isButton)
@@ -695,9 +697,9 @@ struct StatusAudienceRow: View {
             .padding(.vertical, isMacPanel ? 9 : isPanel ? 14 : 12)
             .frame(maxWidth: .infinity, minHeight: isMacPanel ? 0 : MagHopStyle.minimumTarget, alignment: .leading)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(audience.title)
         .accessibilityHint(audience.explanation)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

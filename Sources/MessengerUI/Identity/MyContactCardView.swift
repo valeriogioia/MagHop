@@ -233,9 +233,9 @@ struct MyContactCardView: View {
             .padding(.bottom, 14)
             .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("LXMF address, \(Text(card.spokenAddress).speechSpellsOutCharacters())"))
         .accessibilityValue(copied ? "Copied" : "")
         .accessibilityHint("Copies the address")

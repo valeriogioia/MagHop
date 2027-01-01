@@ -97,9 +97,9 @@ struct MagHopAppearancePicker: View {
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(selected ? colors.accent : Color.secondary.opacity(0.45), lineWidth: selected ? 2 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(candidate.title))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -368,9 +368,9 @@ struct MacAppearancePicker: View {
             .frame(maxWidth: .infinity)
             .padding(4.5)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(candidate.title))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }

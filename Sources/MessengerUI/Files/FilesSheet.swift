@@ -84,7 +84,7 @@ final class FilesListModel {
 
 /// The iPhone sheet: File details with Back, or the Files list with File details pushed on it, so
 /// Back returns to the same row.
-private struct FilesPhoneSheet: View {
+struct FilesPhoneSheet: View {
     let model: MessengerModel
     let presentation: FilesPresentation
     let close: () -> Void
@@ -136,9 +136,9 @@ private struct FilesPhoneSheet: View {
                             systemImage: FileAttachmentRow.symbol(for: file.name), title: FileNameText.isolated(file.name),
                             subtitle: list.isAvailable(file) ? AttachmentSizeText.item(file.size) : FileDetailsText.missing, showsChevron: true
                         )
+                        .accessibilityElement(children: .ignore)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(list.spokenRow(file))
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Opens the file details")
@@ -456,10 +456,10 @@ private struct FilesPanel: View {
             .padding(.vertical, 10)
             .padding(.horizontal, 6)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
         .focused($focusedRow, equals: file.id)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(list.spokenRow(file))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the file details")

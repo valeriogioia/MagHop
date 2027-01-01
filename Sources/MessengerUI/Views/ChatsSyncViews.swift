@@ -82,13 +82,13 @@ struct ChatsConnectionButton: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
                 .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
             }
             .buttonStyle(.plain)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .contextMenu {
                 AnnounceNowButton(model: model)
             }
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(status.spokenLabel)
             .accessibilityHint("Opens Connection")
             .accessibilityAddTraits(.isButton)

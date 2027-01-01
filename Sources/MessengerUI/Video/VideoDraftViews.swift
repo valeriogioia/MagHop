@@ -156,10 +156,10 @@ struct VideoDraftRow: View {
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
         .disabled(draft.source == nil)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
         .accessibilityAddTraits(.isButton)
     }

@@ -150,16 +150,20 @@ final class NotificationAuthorization {
     private(set) var status: Status = .unknown
     /// Whether the state is fixed, never read from the system: for previews and renders.
     private let isFixed: Bool
+    /// Stands in for the Settings app in tests.
+    private let settingsOpener: (() -> Void)?
 
     /// Creates the model; call `refresh()` to read the state.
     init() {
         isFixed = false
+        settingsOpener = nil
     }
 
     /// Creates a model that keeps `status` and never asks the system, for previews and renders
-    /// in a process without notification access.
-    init(fixed status: Status) {
+    /// in a process without notification access. `settingsOpener` stands in for the Settings app.
+    init(fixed status: Status, settingsOpener: (() -> Void)? = nil) {
         self.status = status
+        self.settingsOpener = settingsOpener
         isFixed = true
     }
 
@@ -203,6 +207,7 @@ final class NotificationAuthorization {
 
     /// Opens the app's notification settings in the Settings app (System Settings on the Mac).
     func openSystemSettings() {
+        if let settingsOpener { return settingsOpener() }
         #if os(iOS)
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
             UIApplication.shared.open(url)

@@ -80,9 +80,9 @@ struct ProfilePhotoPrivacyView: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: MagHopStyle.minimumTarget, alignment: .leading)
             .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(audience.title)
         .accessibilityHint(audience.explanation)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -98,9 +98,9 @@ struct ProfilePhotoAudienceRow: View {
     var body: some View {
         NavigationLink(value: MainRoute.profilePhotoPrivacy) {
             CardRow(systemImage: "photo", title: "Profile Photo", showsChevron: true, value: model.profilePhotoAudience.title)
+                .accessibilityElement(children: .ignore)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Profile Photo")
         .accessibilityValue(model.profilePhotoAudience.title)
         .accessibilityAddTraits(.isButton)
