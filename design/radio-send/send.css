@@ -44,6 +44,10 @@
 #preview .receipt{min-height:30px;margin:0;text-align:right}
 #preview .receipt.limit{min-height:var(--size);max-width:100%;padding-bottom:calc(var(--size) - 25px);line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
 .receipt.limit svg{width:1em;height:1em;vertical-align:-.12em}
+#preview .receipt.text-radio{min-height:var(--size);max-width:100%;padding-block:4px 0;line-height:1.35;overflow-wrap:anywhere}
+.receipt.text-radio span{display:inline-block;max-width:100%}
+.receipt.text-radio svg{width:1em;height:1em;vertical-align:-.12em}
+#draft-update{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .receipt.failure,.danger{color:var(--danger)}
 .decision{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:0 10px;max-width:100%}
 #preview .decision .receipt{min-height:var(--size);padding:0;line-height:1.35;overflow-wrap:anywhere}

@@ -209,3 +209,23 @@
 [data-device=mac] .route-choice .route-option i{width:20px}
 [data-device=mac] .route-choice .route-option{border-radius:14px}
 [data-device=mac] .route-choice .route-footer .secondary{font-size:13px;min-height:32px}
+
+/* The Connection sheet keeps its exit in reach while the peer list scrolls. */
+.setup:has(footer) .screen-body{flex:1}
+.setup footer{flex:none;padding:10px var(--inset) 0}
+#preview .setup footer .primary{margin-top:0}
+:is([data-device=ipad],[data-device=mac]) .setup footer{padding-bottom:var(--inset)}
+[data-device=ipad] #preview .setup.connection-sheet{height:710px}
+[data-device=ipad] .connection-sheet header:empty{display:none}
+[data-device=ipad] .connection-sheet header:empty+.screen-body{padding-top:27px}
+[data-device=ipad] #preview .connection-sheet .screen-body>h1{margin-bottom:14px}
+[data-device=ipad] .connection-sheet .empty-state{margin-top:60px}
+[data-device=duo] .setup:has(footer) .screen-body{padding-block:14px 0}
+.connection-sheet .sheet-actions{position:absolute;inset:22px 24px auto auto;z-index:2}
+.connection-sheet .sheet-actions summary{margin-left:auto;display:grid;place-items:center;cursor:pointer;width:44px;height:44px;color:var(--accent);border-radius:50%;border:1px solid var(--divider);background:var(--surface)}
+.connection-sheet .sheet-actions summary::-webkit-details-marker{display:none}
+.connection-sheet .sheet-actions .line{margin-top:5px;width:280px;background:var(--surface);border:1px solid var(--divider);border-radius:18px;box-shadow:var(--shadow)}
+.connection-sheet .sheet-actions .line:disabled{opacity:.6}
+.connection-sheet:has(.sheet-actions) .screen-body{padding-top:27px;padding-bottom:8px}
+.connection-sheet:has(.sheet-actions) .screen-body>h1{padding-right:54px}
+.connection-sheet .announce{top:73px;right:var(--inset);bottom:auto;background:none;color:var(--accent)}
