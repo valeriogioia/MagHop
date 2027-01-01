@@ -434,7 +434,7 @@ extension MessengerModel {
             message: message, now: now, relayName: relayName, receiptSupport: receiptSupport(of: message.peer),
             receiptsAvailableSince: store.receiptsAvailableSince, attempt: attemptState(for: message),
             recipientName: reactionSenderName(message.peer), transfer: visibleOutboundTransfer(for: message),
-            radioDecision: radioDecision(for: message),
+            radioDecision: radioDecision(for: message), needsNewServer: needsNewServer(message),
             radioName: radio.flatMap { radio in radio.configuration.map { RadioPresentation($0, state: radio.state).name } }
         )
     }

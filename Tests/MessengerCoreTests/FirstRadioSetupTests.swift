@@ -89,6 +89,12 @@ struct FirstRadioSetupTests {
         #expect(await until { model.firstRadioResult?.presentation.ending == .connected })
         #expect(model.firstRadioResult?.actions == [.openChats] && model.overallPhase == .connected && bench.radio.isConfirmed)
         #expect(bench.starts == 1 && model.settings.servers.isEmpty)
+        // A file asks at once, and there is no server to wait for.
+        var draft = AttachmentDraft()
+        draft.addFile(name: "a.bin", data: Data(count: 50))
+        let question = try #require(model.radioFileQuestion(caption: "", draft: draft))
+        #expect(!model.isWithoutServer && !model.hasSavedServer && !question.hasServer)
+        #expect(question.title == "Send by radio?" && question.advice(now: Date()) == "Your radio may be busy during the transfer.")
     }
 
     /// A failed first attempt keeps the radio and goes on trying. A server that is chosen then is added

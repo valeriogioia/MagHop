@@ -20,11 +20,13 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
     case largeDraft = "radio-send-large-draft"
     /// File too large for radio over the draft.
     case large = "radio-send-large"
-    /// Send by radio? about a message sent before the server was lost.
-    case sent = "radio-send-sent"
-    /// The same after the question was closed: Review under the message.
+    /// Review under a message sent before the server was lost.
     case review = "radio-send-review"
-    /// File too large for radio about a message sent before.
+    /// Send by radio? about that message.
+    case sent = "radio-send-sent"
+    /// Review under a message whose file is too large for the radio.
+    case reviewLarge = "radio-send-review-large"
+    /// File too large for radio about that message.
     case sentLarge = "radio-send-sent-large"
     /// Waiting for server.
     case waiting = "radio-send-waiting"
@@ -56,8 +58,8 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
     /// Whether the chat presses Send by itself.
     public var pressesSend: Bool { self == .question || self == .large }
 
-    /// Whether the question about the sent message stays closed.
-    public var keepsQuestionClosed: Bool { self == .review || self == .reviewInfo }
+    /// Whether the chat presses Review by itself.
+    public var pressesReview: Bool { self == .sent || self == .sentLarge }
 
     /// Whether the file is in the draft.
     private var isDraft: Bool { [.draft, .question, .largeDraft, .large].contains(self) }
@@ -109,7 +111,7 @@ public enum RadioSendBoard: String, CaseIterable, Sendable {
     public func prepare(_ model: MessengerModel) async {
         ContactsModel.shared(for: model).save(Self.peer)
         guard self != .connection else { return }
-        let isLarge = [.largeDraft, .large, .sentLarge].contains(self)
+        let isLarge = [.largeDraft, .large, .reviewLarge, .sentLarge].contains(self)
         var draft = AttachmentDraft()
         _ = draft.addFile(name: "Trail map.pdf", data: Data((0 ..< (isLarge ? 680_000 : 24_000)).map { _ in UInt8.random(in: 0 ... 255) }))
         guard !isDraft else {

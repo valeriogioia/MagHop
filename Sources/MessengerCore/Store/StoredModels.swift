@@ -264,6 +264,9 @@ public struct StoredMessage: Codable, Equatable, Identifiable, Sendable {
     /// What the user chose for this outbound message with attachments while our radio was the only way;
     /// nil before anything was asked. Without the choice of the radio it waits for a server.
     public var radioChoice: RadioChoice?
+    /// Whether this outbound message waits for that choice, so that the end of its 24 hours can say why it
+    /// was not sent. Nil otherwise.
+    public var awaitsRadioChoice: Bool?
     /// The original this message answers, when it is a reply: the reference we sent, or the one
     /// received (resolved within this conversation when shown). Nil for other messages and for
     /// messages of earlier versions.

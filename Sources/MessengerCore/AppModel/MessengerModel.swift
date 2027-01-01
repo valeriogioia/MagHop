@@ -279,6 +279,7 @@ public final class MessengerModel {
         didSet {
             radio?.onChoice = { [weak self] in Task { await self?.radioChoiceChanged() } }
             radioSetup = radio.map(RadioSetupModel.init)
+            noteRadioDecisions()
         }
     }
     /// The setup of another radio, or of the first one.
@@ -938,7 +939,7 @@ public final class MessengerModel {
     /// Saves that there is no server, for a first setup that ends with a radio. Nothing else changes, and
     /// a server with an address stays.
     func leaveFirstServerOut() {
-        guard !settings.servers.isEmpty, SettingsForm(settings: settings).hostError != nil else { return }
+        guard !settings.servers.isEmpty, !hasSavedServer else { return }
         settings.servers = .none
         settings.connectionEnabled = true
         store.updateSettings(settings)
@@ -1630,6 +1631,7 @@ public final class MessengerModel {
             }
             switch status {
             case .connected:
+                endRadioDecisions()
                 hasConnectedToServer = true
                 lastConnectionFailure = nil
                 shareContactPathNeeds()
@@ -1699,7 +1701,7 @@ public final class MessengerModel {
                 transcribeIfAutomatic(message)
             }
         case .outbound(let id, let reported):
-            let status = withoutRelayFailure(reported)
+            let status = namingMissedRadioChoice(withoutRelayFailure(reported), of: id)
             settleOutboundAttempt(id: id, status: status)
             if let message = store.updateOutbound(id: id, status: status) {
                 settleOutboundTransfer(id: id, status: status)
@@ -1926,6 +1928,10 @@ public final class MessengerModel {
         guard canRunInBackground else { return }
         await startEngine()
     }
+
+    /// Whether a TCP server is saved, connected or not: neither an empty list, nor the one without an
+    /// address that the first setup starts with. A Wi-Fi bridge to a radio is none.
+    var hasSavedServer: Bool { SettingsForm(settings: settings).hostError == nil }
 
     /// Whether the app connects to servers: some are saved, and the user did not disconnect them.
     var usesServers: Bool {

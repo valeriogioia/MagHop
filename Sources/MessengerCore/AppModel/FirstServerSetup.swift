@@ -82,7 +82,7 @@ public final class FirstServerSetup {
     /// - Parameter name: The public name typed before the identity existed, used when none is saved.
     public init(model: MessengerModel, name: String = "") {
         self.model = model
-        hasSavedServer = SettingsForm(settings: model.settings).hostError == nil
+        hasSavedServer = model.hasSavedServer
         hasSavedRoute = hasSavedServer || model.hasSavedRadio
         nameForm = SettingsForm(settings: model.settings)
         if nameForm.trimmedDisplayName.isEmpty {

@@ -409,6 +409,66 @@ struct EngineRadioTests {
         await harness.finish()
     }
 
+    /// A file that nobody decided about stays off the radio although its recipient is in reach, and takes
+    /// the server that finds the recipient.
+    @Test func keepsAnUndecidedFileForTheServer() async throws {
+        let harness = try await Harness.start(server: true)
+        let node = try #require(harness.node)
+        let announce = try PeerFactory.announce(emitted: harness.clock.now())
+        harness.hear(announce)
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        let id = UUID()
+        let time = harness.clock.now()
+        await harness.engine.core.send(
+            id: id, to: PeerFactory.destination, content: "", sentAt: time, retryUntil: time.addingTimeInterval(7200),
+            attachments: LXMFAttachmentFields(files: [.init(name: "a.txt", data: Data("Trail".utf8))])
+        )
+        await harness.pass(20)
+        #expect(harness.texts == 0 && harness.events.outbound(id).allSatisfy { if case .sent = $0 { false } else { true } })
+        node.send(PeerFactory.relayed(announce))
+        await harness.pass(5)
+        // A file takes a link, also a small one.
+        #expect(await eventually {
+            node.packets.compactMap { try? Packet(raw: $0.raw) }.contains { $0.packetType == .linkRequest && $0.destinationHash == PeerFactory.destination }
+        })
+        #expect(harness.texts == 0 && harness.sent(.linkRequest, to: PeerFactory.destination).isEmpty)
+        await harness.finish()
+    }
+
+    /// With the radio alone a file that waits for a server stays off the air, also when its recipient is
+    /// heard; the first server that is added later delivers it, once.
+    @Test func sendsAWaitingFileThroughANewServer() async throws {
+        let harness = try await Harness.start { $0.linkEstablishmentTimeout = 30 }
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        #expect(await eventually { !harness.events.peers.isEmpty })
+        let id = UUID()
+        let time = harness.clock.now()
+        await harness.engine.core.send(
+            id: id, to: PeerFactory.destination, content: "", sentAt: time, retryUntil: time.addingTimeInterval(7200),
+            attachments: LXMFAttachmentFields(files: [.init(name: "a.txt", data: Data("Trail".utf8))])
+        )
+        await harness.engine.setRadioChoice(nil, for: id)
+        await harness.pass(20)
+        #expect(harness.texts == 0 && harness.sent(.linkRequest).isEmpty)
+
+        let node = try FakeNode()
+        let port = try await node.start()
+        let peer = LinkAgent(node: node, identity: TestKeys.peer, fullName: KnownAspect.lxmfDelivery.rawValue)
+        await harness.engine.updateServers([ServerEndpoint(id: UUID(), endpoint: NodeEndpoint(host: "127.0.0.1", port: port))])
+        #expect(await eventually { harness.events.connectedCount >= 1 && node.connections >= 1 })
+        node.send(PeerFactory.relayed(try PeerFactory.announce(emitted: harness.clock.now())))
+        await harness.pass(5)
+        #expect(await eventually(timeout: 60) { harness.events.outbound(id).contains { if case .delivered = $0 { true } else { false } } })
+        harness.hear(try PeerFactory.announce(emitted: harness.clock.now()))
+        await harness.pass(40)
+        #expect(peer.linkRequests == 1)
+        #expect(harness.events.outbound(id).filter { if case .delivered = $0 { true } else { false } }.count == 1)
+        #expect(harness.texts == 0 && harness.sent(.linkRequest).isEmpty)
+        peer.stop()
+        node.stop()
+        await harness.finish()
+    }
+
     /// A text handed back after a restart waits as it would on a server, or until its recipient is
     /// heard: starting the app again and again must not fill the air.
     @Test func keepsTheWaitAfterARestart() async throws {

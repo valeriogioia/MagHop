@@ -540,6 +540,7 @@ public final class MessengerStore {
             guard message.delivery?.isRetryable == true else { return false }
             message.delivery = .queued
             message.radioChoice = radioChoice
+            message.awaitsRadioChoice = nil
             message.preparation?.problem = nil
             message.preparation?.problemItem = nil
             message.retryStartedAt = now
@@ -555,6 +556,7 @@ public final class MessengerStore {
         mutateOutbound(id) { message in
             guard message.delivery?.isStoppable == true else { return false }
             message.delivery = .stopped
+            message.awaitsRadioChoice = nil
             // Asked again, with the size and the relay of then, if the person tries again.
             message.preparation?.directChoice = nil
             return true
@@ -753,6 +755,11 @@ public final class MessengerStore {
         return changed
     }
 
+    /// Our messages that are still being sent.
+    var outboundInProgress: [StoredMessage] {
+        conversations.values.flatMap { $0.filter { $0.direction == .outbound && $0.delivery?.isInProgress == true } }
+    }
+
     /// The outbound message with this id, if it is stored.
     public func outboundMessage(id: UUID) -> StoredMessage? {
         guard let destination = outboundIndex[id] else { return nil }
@@ -774,7 +781,8 @@ public final class MessengerStore {
                 }
                 guard now < message.retryDeadline else {
                     var expired = message
-                    expired.delivery = .failed(reason: message.preparation?.expiryReason ?? Self.expiryReason(for: delivery, radioChoice: message.radioChoice))
+                    expired.delivery = .failed(reason: message.preparation?.expiryReason
+                        ?? (message.awaitsRadioChoice == true ? Self.missedRadioChoice : Self.expiryReason(for: delivery, radioChoice: message.radioChoice)))
                     expired.preparation?.directChoice = nil
                     changed = true
                     return expired
@@ -789,6 +797,9 @@ public final class MessengerStore {
         }
         return pending.sorted { $0.date < $1.date }
     }
+
+    /// The reason of a message whose 24 hours ended while it waited for the decision about our radio.
+    static let missedRadioChoice = "No delivery option chosen within 24 hours"
 
     /// The reason of a message whose 24-hour window ended in `state`. One that the user kept for a
     /// server never found a way to one.

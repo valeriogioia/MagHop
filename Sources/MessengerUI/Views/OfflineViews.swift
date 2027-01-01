@@ -342,7 +342,7 @@ struct MessageInfoView: View {
                     confirmsDeletion = false
                 }
             }
-            .radioFileAlert($radioQuestion)
+            .radioFileSheet($radioQuestion)
             .alert(LocalMessageDeletion.title, isPresented: $confirmsDeletion) {
                 Button("Cancel", role: .cancel) {}
                 Button(LocalMessageDeletion.confirm, role: .destructive) {
@@ -372,8 +372,10 @@ struct MessageInfoView: View {
 
     /// Try again. A file that would go by our radio asks first; `byRadio` is the answer.
     private func retry(_ id: UUID, byRadio: Bool? = nil) {
-        if byRadio == nil, let question = model.radioFileQuestion(retrying: id) {
-            radioQuestion = RadioFileRequest(question: question) { retry(id, byRadio: $0) }
+        if byRadio == nil, let request = RadioFileRequest(
+            about: { model.radioFileQuestion(retrying: id) }, answer: { retry(id, byRadio: $0) }
+        ) {
+            radioQuestion = request
             return
         }
         Task {

@@ -757,13 +757,8 @@ extension MessengerModel {
     /// was (Edit draft): text, reply, files, and the photo or video as it was chosen, with its
     /// quality and its part. The message goes once the draft can take its place, so there is never
     /// more than one of them to send. Remove metadata applies as it is now, as in every draft.
-    ///
-    /// A message that waits for the decision about our radio is ready already: its photo or video
-    /// comes back as it was prepared.
     public func editDraft(messageID: UUID) async -> EditDraftResult {
-        guard let message = store.outboundMessage(id: messageID),
-              let preparation = message.preparation ?? (radioDecision(for: message) == nil ? nil : PendingPreparation(kind: .photo, items: [])),
-              !preparation.isRunning || message.preparation == nil,
+        guard let message = store.outboundMessage(id: messageID), let preparation = message.preparation, !preparation.isRunning,
               let records = message.attachments, !isBlocked(message.peer), !videoWork.restoring.contains(messageID) else { return .unavailable }
         let destination = message.peer
         guard isComposerFree(for: destination) else { return .occupied }
@@ -804,8 +799,7 @@ extension MessengerModel {
         }
         // Everything is read before anything changes, and checked again: the wait above was one.
         guard let others = restoredDraft(of: message, records: records, preparation: preparation),
-              let current = store.outboundMessage(id: messageID), current.preparation == message.preparation,
-              message.preparation != nil || radioDecision(for: current) != nil else {
+              let current = store.outboundMessage(id: messageID), current.preparation == preparation else {
             discardVideo(video)
             return .unavailable
         }
@@ -839,8 +833,6 @@ extension MessengerModel {
         reloadPeers()
         reloadConversation(destination)
         schedulePreparationExpiry()
-        // The engine has only one that was ready.
-        if message.preparation == nil { await stopEngineSending(id: messageID) }
         return .restored
     }
 
