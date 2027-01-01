@@ -77,7 +77,7 @@ public final class InstantNotifications {
     /// The addresses whose last request failed. They show as waiting until a request succeeds.
     private var troubled: Set<Data> = []
     /// How Apple reaches this device; nil until iOS said so.
-    @ObservationIgnored private var device: NotificationDevice?
+    private var device: NotificationDevice?
     /// Asks iOS for the token (`useDevice` or `deviceUnavailable` answers).
     @ObservationIgnored private var askForDevice: (@MainActor () -> Void)?
     /// Whether iOS was asked in this run and did not fail since.
@@ -100,6 +100,8 @@ public final class InstantNotifications {
     /// Whether the file was read. Until then nothing is sent, and the file is not replaced
     /// without another attempt to read it.
     @ObservationIgnored private var isLoaded = false
+    /// Whether the identity went before the file was read, so that the notice in it counts no more.
+    @ObservationIgnored private var endsNotice = false
     /// The addresses to leave alone until the next reason to try again.
     @ObservationIgnored private var skipped: Set<Data> = []
     /// Until when the server wants no more links (false) or removals (true).
@@ -152,10 +154,12 @@ public final class InstantNotifications {
     /// feature it may ask as always.
     public var mayAskForPermission: Bool { !isNoticeDue }
 
-    /// Where the link of the current address stands.
+    /// Where the link of the current address stands. A confirmation for another token counts no more:
+    /// its alerts do not come here.
     public var registration: Registration {
         guard let address = wantedAddress else { return .inactive }
-        return entry(of: address)?.isConfirmed == true ? .active : .waiting
+        guard let entry = entry(of: address), entry.isConfirmed else { return .waiting }
+        return device == nil || entry.device == device?.fingerprint ? .active : .waiting
     }
 
     /// Whether the server may know the current address, so that deleting or replacing the
@@ -174,11 +178,11 @@ public final class InstantNotifications {
     public func note(hasMagHopServer: Bool, hasServer: Bool = true) -> InstantNotificationNote {
         if permission == .denied, record.isNoticeCompleted { return .denied }
         guard case .address(let address) = owner else { return record.isEnabled ? .summary : .off }
-        let isTroubled = troubled.contains(address)
+        let isTroubled = troubled.contains(address) || !isServerConnected
         if !record.isEnabled {
             return isTroubled && entry(of: address) != nil ? .removing : .off
         }
-        if hasServer, registration == .waiting, isTroubled || !isServerConnected { return .pending }
+        if hasServer, registration == .waiting, isTroubled { return .pending }
         return hasMagHopServer ? .summary : .otherServers
     }
 
@@ -289,10 +293,19 @@ public final class InstantNotifications {
         guard isAvailable, owner != .none else { return }
         owner = .none
         engine = nil
-        if record.isNoticeCompleted {
-            change { $0.isNoticeCompleted = false }
-        }
+        endsNotice = true
+        loadIfNeeded()
+        endNotice()
         reconcile()
+    }
+
+    /// Forgets that the notice was left with Continue, once the file can be read: that was for an
+    /// identity that is gone.
+    private func endNotice() {
+        guard endsNotice, isLoaded else { return }
+        endsNotice = false
+        guard record.isNoticeCompleted else { return }
+        change { $0.isNoticeCompleted = false }
     }
 
     // MARK: - Links
@@ -330,20 +343,28 @@ public final class InstantNotifications {
     /// The next request, removals first; nil when the server knows all it should, or wants to be
     /// left alone now.
     private func nextStep() -> Step? {
-        let step = missingStep()
-        guard let step, let until = pauses[step.isRemoval] else { return step }
-        return now() < until ? nil : step
+        missingSteps().first { step in pauses[step.isRemoval].map { now() >= $0 } ?? true }
     }
 
-    /// What the server should hear, whether it wants to or not.
-    private func missingStep() -> Step? {
-        guard isAvailable, isLoaded else { return nil }
+    /// What the server should hear, whether it wants to or not: a removal and the link, as far as they
+    /// are missing. `withSkipped` names those that just failed, too.
+    private func missingSteps(withSkipped: Bool = false) -> [Step] {
+        guard isAvailable, isLoaded else { return [] }
+        let skipped = withSkipped ? [] : skipped
+        var steps: [Step] = []
         if let entry = record.entries.first(where: { !skipped.contains($0.link.address) && isObsolete($0.link) }) {
-            return .remove(entry.link)
+            steps.append(.remove(entry.link))
         }
-        guard isServerConnected, let device, let address = wantedAddress, !skipped.contains(address),
-              needsConfirmation(entry(of: address), for: device) else { return nil }
-        return .link(address, device)
+        if isServerConnected, let device, let address = wantedAddress, !skipped.contains(address),
+           needsConfirmation(entry(of: address), for: device) {
+            steps.append(.link(address, device))
+        }
+        return steps
+    }
+
+    /// Whether iOS refused a token that a link needs, and was not asked again yet.
+    private var lacksDevice: Bool {
+        wantedAddress != nil && device == nil && askForDevice != nil && !hasAskedForDevice
     }
 
     /// Starts what is missing now, also what failed before, and ends a request that is not
@@ -363,7 +384,7 @@ public final class InstantNotifications {
         }
         guard worker == nil else { return }
         guard nextStep() != nil else {
-            if missingStep() != nil { planRetry() }
+            if !missingSteps().isEmpty { planRetry() }
             return
         }
         worker = Task { [weak self] in await self?.work() }
@@ -421,7 +442,7 @@ public final class InstantNotifications {
             }
         }
         worker = nil
-        if !skipped.isEmpty || missingStep() != nil { planRetry() }
+        if !skipped.isEmpty || !missingSteps().isEmpty || lacksDevice { planRetry() }
     }
 
     /// Sends a request and saves what the server knows then. What it may know is saved before.
@@ -472,9 +493,9 @@ public final class InstantNotifications {
     }
 
     /// Tries the failed requests again after a while, quietly, and not before the server wants to
-    /// hear from us.
+    /// hear one of them.
     private func planRetry() {
-        let pause = pauses.values.map { $0.timeIntervalSince(now()) }.max() ?? 0
+        let pause = missingSteps(withSkipped: true).map { pauses[$0.isRemoval]?.timeIntervalSince(now()) ?? 0 }.min() ?? 0
         let delay = max(retryDelay, pause)
         retryDelay = min(retryDelay * 2, Self.longestRetryDelay)
         retry = Task { [weak self, sleep] in
@@ -498,6 +519,7 @@ public final class InstantNotifications {
         guard isAvailable, !isLoaded, let saved = try? storage.load() else { return }
         record = saved
         isLoaded = true
+        endNotice()
     }
 
     /// Changes the record and saves it. The change holds in this run also when the file cannot

@@ -622,6 +622,19 @@ struct InstantNotificationsTests {
         #expect(await device.service.requests == [.remove(second), .link(first)])
     }
 
+    @Test("The identity is gone while the file cannot be read yet: the next one still gets the notice first")
+    func unreadableFileWithoutIdentity() async throws {
+        let device = try Device(permission: .allowed, record: completed(linked: [second]))
+        let file = device.storage.file.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file)
+        device.restart()
+        device.state.useNoIdentity()
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+        await device.open(first)
+        #expect(device.state.isNoticeDue)
+        #expect(await device.service.requests == [.remove(second)])
+    }
+
     @Test("The removal code is saved before the server hears about the link, and never described")
     func removalCode() async throws {
         let device = try Device(permission: .allowed, record: completed())
