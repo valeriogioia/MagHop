@@ -92,12 +92,10 @@ struct RadioSettingsView: View {
                 Divider()
                 RadioProblemNote(problem: problem, isTrying: form.radio.state == .connecting) { act(on: problem) }
             }
-            if !isFirstSetup, case .wifi(let host, let port) = form.radio.configuration?.way {
+            // Edit address above leads to the same form.
+            if !isFirstSetup, presentation.problem?.action != .editAddress, case .wifi(let host, let port) = form.radio.configuration?.way {
                 Divider().magHopGroupDividerInsets(leading: 16)
-                Button {
-                    setup.beginWithAddress()
-                    pushRoute?(.radioSetup(.wifi))
-                } label: {
+                Button(action: editAddress) {
                     RadioFieldRow(title: "Wi-Fi address") {
                         HStack(spacing: 8) {
                             Text("\(host) · Port \(String(port))")
@@ -200,8 +198,15 @@ struct RadioSettingsView: View {
         case .tryAgain, .reconnect: form.radio.reconnect()
         case .addRadio: open(.method)
         case .chooseRadio: open(setup.hasBluetooth ? .bluetooth : .method)
+        case .editAddress: editAddress()
         case .reviewSettings, nil: break
         }
+    }
+
+    /// Opens the address of the radio, filled in.
+    private func editAddress() {
+        setup.beginWithAddress()
+        pushRoute?(.radioSetup(.wifi))
     }
 
     /// Opens the setup; the present radio stays until another one is on.

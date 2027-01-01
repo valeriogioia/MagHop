@@ -157,6 +157,9 @@ struct RadioRows: View {
         case .addRadio: add(.method)
         case .chooseRadio: add(setup.hasBluetooth ? .bluetooth : .method)
         case .reviewSettings: pushRoute?(.radio)
+        case .editAddress:
+            setup.beginWithAddress()
+            pushRoute?(.radioSetup(.wifi))
         case nil: break
         }
     }
@@ -369,6 +372,7 @@ extension RadioProblem.Action {
         case .addRadio: "Add radio"
         case .chooseRadio: "Choose radio"
         case .reviewSettings: "Review settings"
+        case .editAddress: "Edit address"
         }
     }
 }

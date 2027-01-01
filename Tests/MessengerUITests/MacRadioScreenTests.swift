@@ -31,18 +31,20 @@ struct MacRadioScreenTests {
         var settings = store.settings
         settings.displayName = "Maya"
         // The first setup with nothing chosen yet has no server to connect to.
-        if !board.isFirstSetup || board.isWithoutServers {
+        if !board.isFirstSetup || board.isWithoutServers || board == .firstBoth {
             settings.servers = try #require(ServerList(servers: [ServerEntry(name: "Prometheus One", host: "one.example", port: 4242)]))
         }
         store.updateSettings(settings)
         let model = MessengerModel(engine: engine, store: store)
-        for server in model.engineServers { model.handle(.serverStatus(id: server.id, .connected)) }
-        model.handle(.connection(.connected))
+        let status = board == .firstBoth
+            ? ConnectionStatus.waitingToReconnect(retryAt: Date().addingTimeInterval(600), reason: "timed out") : .connected
+        for server in model.engineServers { model.handle(.serverStatus(id: server.id, status)) }
+        model.handle(.connection(status))
         model.radio = board.radio()
         let setup = try #require(model.radioSetup)
         board.prepare(setup)
         let first = model.settings.servers.primary
-        if board.isWithoutServers { await board.prepare(model) }
+        if board.isWithoutServers || board == .firstBoth { await board.prepare(model) }
         #expect(model.settings.servers.isEmpty == board.isWithoutServers)
         RadioBoard.confirmsRemoval = false
 

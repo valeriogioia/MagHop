@@ -44,7 +44,7 @@ enum MacConnectionLine: Hashable {
 
     /// The line of Connected with a radio beside the servers.
     init(besideRadioConnected connected: Int, total: Int) {
-        let count = "\(connected) of \(total) TCP servers connected"
+        let count = "\(connected) of \(total) TCP \(total == 1 ? "server" : "servers") connected"
         self = .count(connected == 0 ? "Radio only · \(count)" : count)
     }
 

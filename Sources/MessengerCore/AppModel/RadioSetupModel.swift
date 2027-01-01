@@ -140,8 +140,12 @@ public final class RadioSetupModel {
 
     // MARK: - The connection
 
-    /// Whether the settings are known, so that the review can come at once: those of the present radio.
+    /// Whether the settings are complete.
     public var hasSettings: Bool { form.settings != nil }
+
+    /// Whether the review can come at once, over the settings: with those that the present radio confirmed.
+    /// A radio that was never on goes through Radio settings each time.
+    public var skipsSettings: Bool { hasSettings && radio.isConfirmed }
 
     /// What the radio will be asked for, or was and refused; nil while something is missing.
     public var configuration: RadioConfiguration? {

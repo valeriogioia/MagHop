@@ -22,6 +22,9 @@ public struct RadioProblem: Equatable, Sendable {
         case chooseRadio
         /// Opens Radio settings with the settings that were refused.
         case reviewSettings
+        /// Opens the address of a saved radio behind Wi-Fi that never answered there. Continuing with the
+        /// same address tries it again.
+        case editAddress
 
         /// Whether the action connects the radio, so that it waits while an attempt runs.
         public var connects: Bool {
@@ -49,10 +52,15 @@ public struct RadioProblem: Equatable, Sendable {
     /// - Parameters:
     ///   - isNewAddress: Whether the radio is reached over Wi-Fi and never was before, so its address may
     ///     be wrong.
+    ///   - isSaved: Whether that radio is the saved one, and not one that is being set up: the form with the
+    ///     address is not on the screen then, and is where the user goes.
     ///   - isFirst: Whether no radio was on yet: while one is searched, and after the first attempt. There
     ///     is nothing to connect again then.
     ///   - systemSettings: What the settings of the system are called on this device.
-    init(_ failure: RadioFailure, isNewAddress: Bool = false, isFirst: Bool = false, systemSettings: String = RadioProblem.systemSettings) {
+    init(
+        _ failure: RadioFailure, isNewAddress: Bool = false, isSaved: Bool = false, isFirst: Bool = false,
+        systemSettings: String = RadioProblem.systemSettings
+    ) {
         var progress = "Connecting…"
         switch failure {
         case .transport(.bluetoothOff) where isFirst:
@@ -72,7 +80,7 @@ public struct RadioProblem: Equatable, Sendable {
         case .transport(.unreachable(let reason?)) where ConnectionPhase.isLocalNetworkDenial(reason):
             (text, action) = ("Allow MagHop to use the local network to connect to this radio.", .openLocalNetwork)
         case .transport(.unreachable) where isNewAddress:
-            (text, action) = ("Can’t reach the radio. Check its address and port.", .tryAgain)
+            (text, action) = ("Can’t reach the radio. Check its address and port.", isSaved ? .editAddress : .tryAgain)
         case .transport(.unreachable) where isFirst, .transport(.lost) where isFirst, .transport(.overflow) where isFirst,
              .session(.silent) where isFirst, .session(.restarted) where isFirst, .session(.radioOff) where isFirst:
             (text, action) = ("Couldn’t connect to the radio. Check that it’s on and within range.", .tryAgain)
@@ -102,7 +110,7 @@ public struct RadioProblem: Equatable, Sendable {
 extension RadioModel {
     /// Why the radio is away, with what the user can do; nil while nothing is wrong.
     public var problem: RadioProblem? {
-        failure.map { RadioProblem($0, isNewAddress: isNewAddress, isFirst: !isConfirmed) }
+        failure.map { RadioProblem($0, isNewAddress: isNewAddress, isSaved: true, isFirst: !isConfirmed) }
     }
 
     /// Why the radio did not take new settings over, while it goes on with the earlier ones.

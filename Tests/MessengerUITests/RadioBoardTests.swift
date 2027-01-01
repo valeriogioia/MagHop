@@ -13,11 +13,12 @@ import Testing
 @Suite("Radio boards")
 @MainActor
 struct RadioBoardTests {
-    /// Every board opens on the three servers, and only with the mock engine.
+    /// Every board opens on the three servers, or on the one that failed, and only with the mock engine.
     @Test(arguments: RadioBoard.allCases)
     func opens(_ board: RadioBoard) {
         let options = MessengerLaunchOptions(arguments: ["MagHop", "--mock-engine", "--screen", board.rawValue])
-        #expect(options.mockScenario == .servers)
+        #expect(options.mockScenario == (board == .firstBoth ? .unreachable : .servers))
+        #expect(board.servers?.count == (board == .firstBoth ? 1 : 3))
         #expect(MessengerLaunchOptions(arguments: ["MagHop", "--screen", board.rawValue]).mockScenario == .normal)
         #expect(options.opensSetup == board.rawValue.hasPrefix("radio-first"))
     }
@@ -29,7 +30,7 @@ struct RadioBoardTests {
         #expect(await until { radio.problem != nil })
         let presentation = try #require(radio.presentation)
         #expect(presentation.status == "Disconnected" && !presentation.detail.contains("SF"))
-        #expect(presentation.symbol == ([.unreachable, .firstAddress].contains(board) ? "wifi" : "antenna.radiowaves.left.and.right"))
+        #expect(presentation.symbol == ([.unreachable, .firstWiFiFailed].contains(board) ? "wifi" : "antenna.radiowaves.left.and.right"))
         radio.reconnect()
         #expect(radio.problem != nil)
         #expect(await until { radio.isReady && radio.problem == nil })

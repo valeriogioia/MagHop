@@ -244,9 +244,10 @@ enum MessengerBootstrap {
         }
         #endif
         #if DEBUG
-        if options.useMockEngine, RadioBoard(screen: options.screen) != nil, let servers = DemoNetwork.boardServers,
+        let radioBoard = options.useMockEngine ? RadioBoard(screen: options.screen) : nil
+        if let servers = radioBoard?.servers,
            store.settings.servers.count != servers.count, store.settings.hasName {
-            // A board of the last connection, shown before, removed them.
+            // A board of the last connection, shown before, had others.
             var settings = store.settings
             settings.servers = servers
             store.updateSettings(settings)
@@ -257,7 +258,9 @@ enum MessengerBootstrap {
             // while a real run keeps the name and opens the setup at Choose a server.
             var base = store.settings
             #if DEBUG
-            if options.useMockEngine, options.mockScenario.hasBoardServers, let servers = DemoNetwork.boardServers {
+            if let servers = radioBoard?.servers {
+                base.servers = servers
+            } else if options.useMockEngine, options.mockScenario.hasBoardServers, let servers = DemoNetwork.boardServers {
                 base.servers = servers
             } else if options.useMockEngine, base.endpoint.host.isEmpty {
                 base.endpoint = DemoNetwork.serverEndpoint
@@ -303,7 +306,7 @@ enum MessengerBootstrap {
             model.radio?.connectSaved()
         }
         // The radio boards (`--screen radio-…`), with a radio that exists only on the screen.
-        if options.useMockEngine, let board = RadioBoard(screen: options.screen) { model.radio = board.radio() }
+        if let radioBoard { model.radio = radioBoard.radio() }
         #endif
         // Reports go to the report service, signed with the identity; the mock never sends.
         #if DEBUG

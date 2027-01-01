@@ -11,8 +11,6 @@ public struct FirstRadioResult: Equatable, Sendable {
     public enum Action: Hashable, Sendable {
         /// The one thing that helps against the problem of the radio.
         case recover(RadioProblem.Action)
-        /// Opens the address of a radio behind Wi-Fi that never answered there.
-        case editAddress
         /// Opens the settings of a radio that may only receive.
         case editSettings
         /// Opens the choice of the connection again.
@@ -36,17 +34,15 @@ public struct FirstRadioResult: Equatable, Sendable {
     /// The sentence about a radio that may only receive.
     public static let listeningNote = "You can receive messages, but you can’t send on this frequency."
 
-    /// Describes a radio. `failure` is why it is away, which tells an address that may be wrong.
-    init(_ presentation: RadioPresentation, failure: RadioFailure? = nil) {
+    /// Describes a radio.
+    init(_ presentation: RadioPresentation) {
         self.presentation = presentation
         var isTrying = false
         if case .connecting = presentation.ending { isTrying = true }
         self.isTrying = isTrying
         if let problem = presentation.problem {
             note = problem.text
-            var recovery = problem.action.map(Action.recover)
-            if presentation.isWiFi, case .transport(.unreachable) = failure, problem.action == .tryAgain { recovery = .editAddress }
-            actions = [recovery, .chooseServer, .openChats].compactMap(\.self)
+            actions = [problem.action.map(Action.recover), .chooseServer, .openChats].compactMap(\.self)
             return
         }
         switch presentation.ending {
@@ -62,7 +58,14 @@ extension MessengerModel {
     /// The end of the setup while the radio is the only way into the network; nil with a server, when
     /// Connection shows both, and without a radio.
     public var firstRadioResult: FirstRadioResult? {
-        guard settings.servers.isEmpty, let radio, let presentation = radio.presentation else { return nil }
-        return FirstRadioResult(presentation, failure: radio.failure)
+        guard settings.servers.isEmpty, let presentation = radio?.presentation else { return nil }
+        return FirstRadioResult(presentation)
+    }
+
+    /// Whether a server and a radio are saved, whatever their states. The first setup then ends on the
+    /// regular Connection with both (`first-both`), and only Open chats leaves it: a server that connects
+    /// does not.
+    public var hasBothRoutes: Bool {
+        hasSavedRadio && !settings.servers.isEmpty
     }
 }

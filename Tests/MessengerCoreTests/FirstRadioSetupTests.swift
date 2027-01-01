@@ -118,17 +118,32 @@ struct FirstRadioSetupTests {
         setup.choice = .defaultServer
         #expect(await setup.connect())
         #expect(model.settings.servers.servers.map(\.address) == [DefaultServer.address] && bench.radio.configuration != nil)
-        #expect(model.firstRadioResult == nil, "Connection shows both")
+        #expect(model.firstRadioResult == nil && model.hasBothRoutes, "Connection shows both")
     }
 
     /// A server whose first Connect failed stays when a radio is chosen after it.
     @Test func keepsAServerThatFailed() async throws {
         let (bench, setup) = try await firstRun()
+        let model = bench.model
         #expect(await setup.connect())
-        _ = try choose(setup)
+        #expect(!model.hasBothRoutes)
+        let failed = ConnectionStatus.waitingToReconnect(retryAt: Date().addingTimeInterval(600), reason: "timed out")
+        model.handle(.serverStatus(id: model.settings.servers.primary.id, failed))
+        model.handle(.connection(failed))
+        let radio = try choose(setup)
         #expect(await setup.connectRadio())
-        #expect(bench.model.settings.servers.servers.map(\.address) == [DefaultServer.address])
-        #expect(bench.radio.configuration != nil && bench.model.firstRadioResult == nil)
+        #expect(model.settings.servers.servers.map(\.address) == [DefaultServer.address])
+        #expect(bench.radio.configuration != nil && model.firstRadioResult == nil && model.hasBothRoutes)
+        // Each has its own state, and the one that works counts for both.
+        await bench.say(.on(try #require(radio.configuration?.settings)))
+        #expect(await until { model.overallPhase == .connected })
+        #expect(model.connectedServerCount.connected == 0 && bench.radio.presentation?.status == "Connected")
+        await bench.say(.off(.session(.silent)))
+        #expect(await until { bench.radio.presentation?.status != "Connected" })
+        model.handle(.serverStatus(id: model.settings.servers.primary.id, .connected))
+        model.handle(.connection(.connected))
+        #expect(model.overallPhase == .connected && model.connectedServerCount.connected == 1 && model.hasBothRoutes)
+        #expect(model.settings.servers.count == 1)
     }
 
     /// A radio that may only receive ends the setup too, and says what it can’t do.
@@ -149,7 +164,7 @@ struct FirstRadioSetupTests {
         (.transport(.bluetoothOff), false, "Bluetooth is off. Turn it on to find nearby radios.", nil),
         (.transport(.notAllowed), false, "Allow MagHop to use Bluetooth to connect to this radio.", .recover(.openSettings)),
         (.transport(.notARadio), false, "This device isn’t an RNode. Choose a different radio.", .recover(.chooseRadio)),
-        (.transport(.unreachable(nil)), true, "Can’t reach the radio. Check its address and port.", .editAddress),
+        (.transport(.unreachable(nil)), true, "Can’t reach the radio. Check its address and port.", .recover(.editAddress)),
         (
             .transport(.unreachable("-65570: PolicyDenied")), true,
             "Allow MagHop to use the local network to connect to this radio.", .recover(.openLocalNetwork)
@@ -208,6 +223,12 @@ struct FirstRadioSetupTests {
         radio.host = "other.local"
         setup.beginRadioAddress()
         #expect(radio.host == "other.local")
+        // The settings are kept too, and come before the review again. The same address is no error.
+        #expect(!radio.skipsSettings)
+        #expect(radio.form.settings != nil && radio.form.settings == bench.radio.configuration?.settings)
+        radio.host = "alba.local"
+        #expect(radio.submitAddress())
+        #expect(radio.configuration?.way == .wifi(host: "alba.local", port: 7634))
     }
 }
 

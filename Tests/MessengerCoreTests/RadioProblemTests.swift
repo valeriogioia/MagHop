@@ -83,5 +83,11 @@ struct RadioProblemTests {
         let problem = RadioProblem(.transport(.unreachable(nil)), isNewAddress: true)
         #expect(problem.text == "Can’t reach the radio. Check its address and port." && problem.action == .tryAgain)
         #expect(RadioProblem(.transport(.lost(nil)), isNewAddress: true).text == Self.gone)
+        // The form is not on the screen once the radio is saved.
+        let saved = RadioProblem(.transport(.unreachable(nil)), isNewAddress: true, isSaved: true)
+        #expect(saved.text == problem.text && saved.action == .editAddress && saved.action?.connects == false)
+        #expect(RadioProblem(.transport(.unreachable(nil)), isSaved: true).action == .reconnect)
+        let denied = RadioProblem(.transport(.unreachable("-65570: PolicyDenied")), isNewAddress: true, isSaved: true)
+        #expect(denied.action == .openLocalNetwork)
     }
 }

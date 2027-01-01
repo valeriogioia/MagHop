@@ -116,7 +116,6 @@ struct FirstRadioView: View {
     static func title(of action: FirstRadioResult.Action) -> LocalizedStringKey {
         switch action {
         case .recover(let recovery): recovery.title
-        case .editAddress: "Edit address"
         case .editSettings: "Edit radio settings"
         case .chooseServer: "Choose a server"
         case .openChats: "Open chats"

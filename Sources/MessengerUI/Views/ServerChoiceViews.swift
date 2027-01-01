@@ -11,6 +11,8 @@ import SwiftUI
 /// Connect saves and connects, Continue opens the next step.
 struct ServerChoiceStep: View {
     @Bindable var setup: FirstServerSetup
+    /// Whether LoRa radio says here what a radio can’t do; the guided setup says it on Add radio.
+    var showsLimits = true
     /// Goes back to the name step, for the panel's own Back.
     let back: () -> Void
     /// The primary action for the current selection.
@@ -27,7 +29,7 @@ struct ServerChoiceStep: View {
             back: back,
             action: proceed
         ) {
-            ServerChoiceGroup(selection: $setup.choice, choices: setup.choices)
+            ServerChoiceGroup(selection: $setup.choice, choices: setup.choices, showsLimits: showsLimits)
         }
     }
 }
@@ -83,6 +85,8 @@ struct ServerChoiceGroup: View {
     @Binding var selection: FirstServerChoice
     /// The options, in their order.
     var choices = FirstServerChoice.servers
+    /// See `ServerChoiceStep.showsLimits`.
+    var showsLimits = true
 
     @FocusState private var focused: Bool
     @Environment(\.setupPanel) private var panel
@@ -91,7 +95,7 @@ struct ServerChoiceGroup: View {
     var body: some View {
         VStack(spacing: panel ? SetupPanelMetrics.optionGap : 14) {
             ForEach(choices, id: \.self) { option($0) }
-            if selection == .radio {
+            if selection == .radio, showsLimits {
                 Text(RelayPresentation.radioNote)
                     .font(panel ? SetupPanelMetrics.optionDetailFont : .subheadline)
                     .foregroundStyle(.secondary)
@@ -112,7 +116,7 @@ struct ServerChoiceGroup: View {
             if next != selection {
                 selection = next
                 // The keyboard moves the selection without the focus of VoiceOver.
-                let words = [Self.title(of: next), Self.detail(of: next)] + (next == .radio ? [RelayPresentation.radioNote] : [])
+                let words = [Self.title(of: next), Self.detail(of: next)] + (next == .radio && showsLimits ? [RelayPresentation.radioNote] : [])
                 AccessibilityNotification.Announcement(words.joined(separator: ", ")).post()
             }
             return .handled

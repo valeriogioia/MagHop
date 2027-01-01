@@ -351,7 +351,7 @@ struct RadioModelTests {
         model.use(RadioConfiguration(way: Self.way, settings: Self.settings))
         await bench.say(.closed(.unreachable(nil)), on: 1)
         #expect(await until { model.failure == .transport(.unreachable(nil)) })
-        #expect(model.problem?.text == "Can’t reach the radio. Check its address and port.")
+        #expect(model.problem?.text == "Can’t reach the radio. Check its address and port." && model.problem?.action == .editAddress)
         #expect(await until { bench.lines.count == 2 && model.state == .connecting })
         #expect(model.problem != nil && model.presentation?.status == "Connecting…")
         // An attempt that runs is not cut short.
