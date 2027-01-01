@@ -14,8 +14,9 @@ import Testing
 @Suite("Rows at the end of the Mac setup", .serialized)
 @MainActor
 struct MacSetupRouteTests {
-    /// A window that may stay outside every display: a sheet opens only over a window that is on screen,
-    /// and this one is never seen.
+    /// A window that may stay outside every display: a sheet opens only over a window that is ordered in,
+    /// and this one is never seen. macOS places the sheet on a display all the same, so the test makes it
+    /// transparent as soon as it is there.
     private final class FarWindow: NSWindow {
         /// Keeps the place the test chose.
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -35,12 +36,15 @@ struct MacSetupRouteTests {
         var options = MessengerLaunchOptions()
         options.screen = "setup"
         let window = FarWindow(
-            contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: MacLayout.initialWindow), styleMask: [.titled, .resizable, .fullSizeContentView],
+            contentRect: CGRect(origin: .zero, size: MacLayout.initialWindow), styleMask: [.titled, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: MacHomeView(model: model, options: options))
+        window.alphaValue = 0
         window.orderFrontRegardless()
+        // Only now: a new window is placed on a display.
+        window.setFrameOrigin(CGPoint(x: -20_000, y: -20_000))
         defer {
             if let sheet = window.attachedSheet { window.endSheet(sheet) }
             window.contentView = nil
@@ -50,14 +54,13 @@ struct MacSetupRouteTests {
 
         let button = try #require(try await element(row, in: { window }), "the row shows at the end of the setup")
         #expect(window.attachedSheet == nil)
-        #expect(!NSScreen.screens.contains { $0.frame.intersects(window.frame) })
+        #expect(!NSScreen.screens.contains { $0.frame.intersects(window.frame) }, "\(window.frame)")
         _ = button.accessibilityPerformPress?()
         // Only the pushed screens have a Back button.
         #expect(try await element("Back", in: { window.attachedSheet }) != nil, "the sheet opens at the screen of the row")
         #expect(try await element(row, in: { window.attachedSheet }) != nil)
         #expect(try await element("Open chats", in: { window }, tries: 1) == nil, "the setup is over")
         #expect(!MacAppState.shared.isOnboarding)
-        #expect(!NSScreen.screens.contains { $0.frame.intersects(window.attachedSheet?.frame ?? .zero) }, "nothing is seen")
     }
 
     /// The first element in a window whose spoken label starts with `label`; nil while there is none.
@@ -74,6 +77,7 @@ struct MacSetupRouteTests {
         }
         for _ in 0..<tries {
             NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+            window()?.alphaValue = 0
             if let content = window()?.contentView {
                 content.layoutSubtreeIfNeeded()
                 if let found = find(in: content) { return found }
