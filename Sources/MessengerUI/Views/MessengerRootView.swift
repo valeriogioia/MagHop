@@ -445,6 +445,8 @@ struct HomeView: View {
     @ViewState private var nameEditing = DisplayNameEditing()
     /// Whether the setup is on screen; it stays until the user opens the chats.
     @ViewState private var isOnboarding: Bool
+    /// Whether Connection is open as the end of the first setup, with a server and a radio saved.
+    @ViewState private var endsSetup = false
     /// The connection phase last announced to VoiceOver.
     @ViewState private var announcedPhase: ConnectionPhase = .off
     /// The conversation on screen when the app was last left, restored at the next launch.
@@ -546,7 +548,8 @@ struct HomeView: View {
                 path = peer.map { [.chat($0)] } ?? []
             } openRoute: { route in
                 isOnboarding = false
-                path = [.connection, route]
+                endsSetup = route == .connection
+                path = endsSetup ? [.connection] : [.connection, route]
             }
             .standsAboveMeasuredFold()
         } else {
@@ -555,6 +558,9 @@ struct HomeView: View {
                 instant: model.instantNotifications, style: isOnDuo ? nil : Self.isPad ? .pad : .phone, draft: $noticeDraft
             ))
             .environment(\.pushRoute, PushRoute(leavingIn: $path, push: push))
+            .onChange(of: path.first) { _, first in
+                if first != .connection { endsSetup = false }
+            }
             .environment(\.savedContactReturn, path.contains(.contacts) ? SavedContactReturn(show: showSavedContact) : nil)
             .onAppear {
                 guard path.isEmpty else { return }
@@ -1035,7 +1041,7 @@ struct HomeView: View {
                             .accessibilityLabel("Close")
                             .keyboardShortcut(.cancelAction)
                         }
-                    } else if !root.hasOwnClose {
+                    } else if !root.hasOwnClose, !(root == .connection && connectionEndsWithChats) {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") {
                                 closeSheet()
@@ -1816,11 +1822,20 @@ struct HomeView: View {
                         }
                     },
                     editServer: { path.append(.server) },
-                    chooseServer: { path.append(.chooseServer) }
+                    chooseServer: { path.append(.chooseServer) },
+                    isFirstSetup: endsSetup && model.hasBothRoutes,
+                    endsSheet: windowLayout?.isSplit == true && connectionEndsWithChats
                 )
                 .magHopNavigationTitle()
             }
         }
+    }
+
+    /// Whether the sheet of Connection has only Open chats, without Done: at the end of the first setup, and
+    /// while no server is saved (`first-both`, `no-servers` and `no-routes` in design/radio), where Open
+    /// chats is there in every state.
+    private var connectionEndsWithChats: Bool {
+        endsSetup && model.hasBothRoutes || model.radioSetup != nil && model.settings.servers.isEmpty
     }
 
     /// Whether the sheet of Connection shows the problem of the only server instead: on iPad, when

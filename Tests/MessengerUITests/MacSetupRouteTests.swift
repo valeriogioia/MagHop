@@ -22,8 +22,9 @@ struct MacSetupRouteTests {
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     }
 
-    /// A pressed row opens its screen with Back to Connection; TCP servers is there only with a radio.
-    @Test(arguments: [(row: "Offline delivery", hasRadio: false), (row: "Offline delivery", hasRadio: true), (row: "TCP servers", hasRadio: true)])
+    /// A pressed row opens its screen with Back to Connection; the activity log is there only with a radio,
+    /// where the setup has the regular Connection of the Mac.
+    @Test(arguments: [(row: "Offline delivery", hasRadio: false), (row: "Offline delivery", hasRadio: true), (row: "Activity log", hasRadio: true)])
     func opensTheScreen(row: String, hasRadio: Bool) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-setup-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }

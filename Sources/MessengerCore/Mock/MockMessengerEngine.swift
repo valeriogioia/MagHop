@@ -858,15 +858,7 @@ public final class MockMessengerEngine: DisplayNameUpdating, ContactReachability
         let now = Date()
         for peer in scenario.people {
             let age = quiet ? peer.heardSecondsAgo + 47 * 60 - 30 : peer.heardSecondsAgo
-            emit(.peer(PeerAnnouncement(
-                destination: peer.destination,
-                displayName: peer.name,
-                identityHash: Data(repeating: peer.destination[0], count: 16),
-                heardAt: now.addingTimeInterval(-age),
-                hops: peer.hops,
-                rawPacket: Data("mock-announce".utf8) + peer.destination,
-                publicStatus: DemoNetwork.publicStatus(of: peer)
-            )))
+            emit(.peer(DemoNetwork.announcement(of: peer, heardAt: now.addingTimeInterval(-age))))
             emitHeard(peer.destination, at: now.addingTimeInterval(-age))
         }
         emit(.relay(lock.withLock { currentRelay }))
@@ -1309,6 +1301,19 @@ public enum DemoNetwork {
         "The key is in the lockbox.": .storedForDelivery(at: Date(timeIntervalSince1970: 0), node: northRidge.destination),
         "Trying the ridge again.": .failed(reason: "The recipient was not found: no announce within 60 s"),
     ]
+
+    /// The announce of a demo peer, heard at a given time.
+    public static func announcement(of peer: Peer, heardAt: Date) -> PeerAnnouncement {
+        PeerAnnouncement(
+            destination: peer.destination,
+            displayName: peer.name,
+            identityHash: Data(repeating: peer.destination[0], count: 16),
+            heardAt: heardAt,
+            hops: peer.hops,
+            rawPacket: Data("mock-announce".utf8) + peer.destination,
+            publicStatus: publicStatus(of: peer)
+        )
+    }
 
     /// The people of the active peer boards: new, saved, blocked, and without a name.
     public static let boardPeers: [Peer] = [

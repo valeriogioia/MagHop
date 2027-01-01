@@ -149,8 +149,9 @@ private struct RadioMethodStep: View {
                     }
                     row("wifi", "Wi-Fi", "Enter the radio’s address and port.", .wifi)
                 }
-                RadioSetupNote(text: "Both options use LoRa to send and receive messages.")
-                if showsLimits { RadioSetupNote(text: RelayPresentation.radioNote) }
+                RadioSetupNote(
+                    text: showsLimits ? RelayPresentation.radioNote : "Both options use LoRa to send and receive messages."
+                )
             }
         }
     }
@@ -304,7 +305,7 @@ private struct RadioAddressStep: View {
             return
         }
         focus = nil
-        pushRoute?.pushSettings(of: setup)
+        pushRoute?.pushSettings(of: setup, isRetry: isRetry)
         if isRetry { setup.connect() }
     }
 
@@ -475,15 +476,17 @@ private struct RadioReviewStep: View {
         case .addRadio, .chooseRadio:
             pushRoute?.leave { [.radioSetup(.review), .radioSetup(.settings), .radioSetup(.wifi)].contains($0) }
         case .reviewSettings: dismiss()
-        case nil: break
+        // Only for a saved radio, never for the one under review.
+        case .editAddress, nil: break
         }
     }
 }
 
 extension PushRoute {
-    /// Goes on from the chosen radio: to its settings, and over them to the review when they are known.
-    @MainActor func pushSettings(of setup: RadioSetupModel) {
+    /// Goes on from the chosen radio: to its settings, and over them to the review when the present radio
+    /// confirmed them, or when the same attempt is made again.
+    @MainActor func pushSettings(of setup: RadioSetupModel, isRetry: Bool = false) {
         push(.radioSetup(.settings))
-        if setup.hasSettings { push(.radioSetup(.review)) }
+        if isRetry || setup.skipsSettings { push(.radioSetup(.review)) }
     }
 }

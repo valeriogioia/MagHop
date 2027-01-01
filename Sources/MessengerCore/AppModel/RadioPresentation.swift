@@ -124,7 +124,7 @@ public struct RadioPresentation: Equatable, Sendable {
 extension RadioModel {
     /// The route under which peers heard by radio are kept beside those of the servers
     /// (`MessengerModel.heardOn`). It is no server and is never in the server list.
-    nonisolated static let route = UUID(uuidString: "4D487230-5244-4F01-8000-000000000001")!
+    public nonisolated static let route = UUID(uuidString: "4D487230-5244-4F01-8000-000000000001")!
 
     /// Whether the radio is on and carries messages.
     public var isReady: Bool {

@@ -202,12 +202,16 @@ struct GuidedSetupFlowTests {
         }
 
         /// The setup.
-        func setup(start: OnboardingStart?, isGuided: Bool = true) -> OnboardingFlow {
-            OnboardingFlow(model: model, start: start, isGuided: isGuided) { [weak self] in self?.ends.append($0) }
+        func setup(start: OnboardingStart?, screen: String? = nil, isGuided: Bool = true) -> OnboardingFlow {
+            OnboardingFlow(model: model, screen: screen, start: start, isGuided: isGuided) { [weak self] in self?.ends.append($0) }
         }
     }
 
     private let created = OnboardingStart(name: "Alex", startsAtServer: true)
+    /// What a radio can’t do.
+    private static let limits = "Large files may not send. Offline delivery needs a server."
+    /// A failure of the first attempt.
+    private static let failed = ConnectionStatus.waitingToReconnect(retryAt: Date(), reason: "Connection timed out after 10 seconds")
 
     // MARK: - Before the identity
 
@@ -258,6 +262,92 @@ struct GuidedSetupFlowTests {
         #expect(try await next.lacks("Connect to MagHop"))
     }
 
+    // MARK: - The radio
+
+    /// iPad, Mac and iPhone Duo say what a radio can’t do in the choice, with LoRa radio selected, and not
+    /// again on Add radio.
+    @Test func tellsTheLimitsInTheChoice() async throws {
+        let app = try App(hasRadio: true)
+        let other = Stage(app.setup(start: created, isGuided: false))
+        defer { other.close() }
+        #expect(try await other.shows("Choose a connection"))
+        #expect(try await other.lacks(Self.limits), "Prometheus One is selected")
+        let stage = Stage(app.setup(start: created, screen: RadioBoard.firstRadio.rawValue, isGuided: false))
+        defer { stage.close() }
+        #expect(try await stage.shows("Choose a connection"))
+        #expect(try await stage.shows(Self.limits))
+        try await stage.press("Continue")
+        #expect(try await stage.shows("Both options use LoRa"))
+        #expect(try await stage.lacks(Self.limits))
+    }
+
+    /// The guided setup says it on Add radio only, also when the choice is open over the connection.
+    @Test func tellsTheLimitsOnce() async throws {
+        let app = try App(AppSettings(servers: .none, displayName: "Alex"))
+        app.model.radio = RadioBoard.firstFailed.radio()
+        let stage = Stage(app.setup(start: nil, screen: RadioBoard.firstFailed.rawValue))
+        defer { stage.close() }
+        try await stage.press("Choose a server")
+        #expect(try await stage.shows("LoRa radio"))
+        #expect(try await stage.shows("Continue"), "LoRa radio is selected")
+        #expect(try await stage.lacks(Self.limits))
+    }
+
+    /// An address that never answered is the one thing to change. The same values are accepted, and go
+    /// through the settings and the review to Connect.
+    @Test func editsTheAddress() async throws {
+        let app = try App(AppSettings(servers: .none, displayName: "Alex"))
+        app.model.radio = RadioBoard.firstWiFiFailed.radio()
+        let saved = app.model.radio?.configuration
+        let stage = Stage(app.setup(start: nil))
+        defer { stage.close() }
+        #expect(try await stage.shows("Can’t reach the radio. Check its address and port."))
+        #expect(try await stage.shows("Choose a server"))
+        #expect(try await stage.shows("Open chats"))
+        #expect(try await stage.lacks("Try again"))
+        try await stage.press("Edit address")
+        #expect(try await stage.shows("Port"))
+        #expect(app.model.radioSetup?.host == "192.168.1.50" && app.model.radioSetup?.port == "7633")
+        try await stage.press("Continue")
+        #expect(try await stage.shows("Radio settings"))
+        #expect(try await stage.lacks("Review your radio"))
+        #expect(app.model.radio?.problem != nil, "nothing is tried before Connect")
+        try await stage.press("Continue")
+        #expect(try await stage.shows("Review your radio"))
+        try await stage.press("Connect")
+        #expect(try await stage.shows("Open chats"))
+        for _ in 0..<100 where app.model.radio?.isReady != true { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(app.model.radio?.isReady == true && app.model.radio?.configuration == saved && app.ends.isEmpty)
+    }
+
+    /// A server that failed and a radio end on the regular Connection: in the guided setup, and in that of
+    /// the other devices, also once the server connects.
+    @Test(arguments: [true, false]) func endsWithBothRoutes(isGuided: Bool) async throws {
+        let app = try App(hasRadio: true)
+        let stage = Stage(app.setup(start: created, isGuided: isGuided))
+        defer { stage.close() }
+        await app.model.launch()
+        try await stage.press("Connect")
+        for _ in 0..<60 where !app.hasStarted { try await Task.sleep(for: .milliseconds(50)) }
+        app.model.handle(.connection(Self.failed))
+        #expect(try await stage.shows("Edit server"))
+        app.model.radio?.use(RadioConfiguration(way: .bluetooth(id: UUID(), name: "RNode Alba"), settings: RadioBoard.settings))
+        #expect(try await stage.shows("TCP servers"))
+        #expect(try await stage.shows("RNode Alba"))
+        #expect(try await stage.shows("Offline delivery"))
+        for _ in 0..<100 where app.model.overallPhase != .connected { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(app.model.overallPhase == .connected && app.model.connectionPhase != .connected)
+        #expect(try await stage.lacks("Back"))
+        app.model.handle(.connection(.connected))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try await stage.shows("TCP servers"))
+        #expect(try await stage.lacks("You’re connected"))
+        #expect(try await stage.lacks("Disconnect servers"))
+        #expect(app.ends.isEmpty && app.model.settings.servers.count == 1)
+        try await stage.press("Open chats")
+        #expect(app.ends == [nil])
+    }
+
     // MARK: - The server
 
     /// Looking at the other ways saves and connects nothing, and there is no radio where none can be used.
@@ -276,7 +366,10 @@ struct GuidedSetupFlowTests {
         try await stage.press(hasRadio ? "LoRa radio" : "Custom server")
         #expect(try await stage.sheetGoes())
         #expect(try await stage.shows(hasRadio ? "Add radio" : "Connect to a server"))
-        if hasRadio { #expect(try await stage.shows("Large files may not send. Offline delivery needs a server.")) }
+        if hasRadio {
+            #expect(try await stage.shows(Self.limits))
+            #expect(try await stage.lacks("Both options use LoRa"), "one line under the methods")
+        }
         #expect(app.model.settings == saved && !app.hasStarted && app.ends.isEmpty)
     }
 

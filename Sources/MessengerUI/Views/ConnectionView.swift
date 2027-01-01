@@ -37,6 +37,8 @@ struct ConnectionOverviewView: View {
     /// Whether this is the end of the first setup: it has no chats to go back to, and a radio only when one
     /// is saved beside the server (see `FirstRadioView` for a radio alone).
     private let isFirstSetup: Bool
+    /// Whether Open chats closes the sheet, which has no Done then.
+    private let endsSheet: Bool
 
     @ViewState private var servers: ServersModel
     /// What a row of the active peers opens.
@@ -66,13 +68,15 @@ struct ConnectionOverviewView: View {
     ///   - chooseServer: Opens the choice of another server.
     ///   - offersOpenChats: Whether the Mac layout ends with Disconnect and Open chats.
     ///   - isFirstSetup: Whether this is the end of the first setup.
+    ///   - endsSheet: Whether Open chats takes the place of Done in a sheet, with Escape.
     init(
         model: MessengerModel,
         openChats: @escaping () -> Void,
         editServer: @escaping () -> Void,
         chooseServer: @escaping () -> Void,
         offersOpenChats: Bool = true,
-        isFirstSetup: Bool = false
+        isFirstSetup: Bool = false,
+        endsSheet: Bool = false
     ) {
         _model = Bindable(model)
         self.openChats = openChats
@@ -80,6 +84,7 @@ struct ConnectionOverviewView: View {
         self.chooseServer = chooseServer
         self.offersOpenChats = offersOpenChats
         self.isFirstSetup = isFirstSetup
+        self.endsSheet = endsSheet
         _servers = ViewState(initialValue: ServersModel(model: model))
         _peers = ViewState(initialValue: ActivePeerActionsModel(contacts: .shared(for: model)))
         _search = ViewState(initialValue: ActivePeerSearchModel(contacts: .shared(for: model)))
@@ -436,11 +441,14 @@ struct ConnectionOverviewView: View {
         let actions = Self.endActions(for: phase, isFirstSetup: isFirstSetup, hasServers: isFirstSetup || hasServers)
         return VStack(spacing: 4) {
             ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
-                if index == 0 {
-                    MagHopPrimaryButton(title: Self.title(of: action)) { perform(action) }
-                } else {
-                    MagHopSecondaryButton(title: Self.title(of: action)) { perform(action) }
+                Group {
+                    if index == 0 {
+                        MagHopPrimaryButton(title: Self.title(of: action)) { perform(action) }
+                    } else {
+                        MagHopSecondaryButton(title: Self.title(of: action)) { perform(action) }
+                    }
                 }
+                .keyboardShortcut(endsSheet && action == .openChats ? .cancelAction : nil)
             }
         }
     }
@@ -542,7 +550,10 @@ struct ConnectionOverviewView: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Delivery and diagnostics")
             RowGroup {
-                NavigationLink(value: MainRoute.offlineDelivery) {
+                // Not links: the path of the setup, which shows this screen too, has no routes.
+                Button {
+                    pushRoute?(.offlineDelivery)
+                } label: {
                     CardRow(
                         systemImage: "tray", title: "Offline delivery",
                         subtitle: model.offlineDeliverySummary(now: now), showsChevron: true
@@ -551,7 +562,9 @@ struct ConnectionOverviewView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Shows and changes the relay for offline messages")
                 Divider().magHopGroupDividerInsets(leading: 56)
-                NavigationLink(value: MainRoute.activityLog) {
+                Button {
+                    pushRoute?(.activityLog)
+                } label: {
                     CardRow(systemImage: "waveform.path.ecg", title: "Activity log", showsChevron: true)
                 }
                 .buttonStyle(.plain)
@@ -583,11 +596,13 @@ struct ConnectionOverviewView: View {
     }
 
     /// Disconnect while the connection is on, and Open chats, which is the primary action unless
-    /// the line under the status has one.
+    /// the line under the status has one. The first setup has only Open chats.
     private func paneEndActions(for phase: ConnectionPhase) -> some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
-            if model.connectionPhase != .off {
+            if isFirstSetup {
+                EmptyView()
+            } else if model.connectionPhase != .off {
                 paneDisconnectButton
                     .buttonStyle(.macPanel(.plain))
             } else if phase == .connected, hasServers {

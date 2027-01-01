@@ -79,7 +79,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
     case removeOnlyRadio = "radio-remove-only-radio"
     case noRoutes = "radio-no-routes"
     /// The first setup: Choose a connection with Prometheus One and with LoRa radio selected, the methods,
-    /// and the three ways it ends.
+    /// and the three ways a radio alone ends it.
     case firstChoice = "radio-first-choice"
     case firstRadio = "radio-first-radio"
     case firstMethod = "radio-first-method"
@@ -89,7 +89,9 @@ enum RadioBoard: String, CaseIterable, Sendable {
     /// The same failure with a known cause: Bluetooth off, access denied, and an address without an answer.
     case firstBluetoothOff = "radio-first-bt-off"
     case firstNotAllowed = "radio-first-bt-denied"
-    case firstAddress = "radio-first-address"
+    case firstWiFiFailed = "radio-first-wifi-failed"
+    /// The end with a server that failed and a radio that is on.
+    case firstBoth = "radio-first-both"
 
     /// What Radio settings opens with.
     @MainActor static var edit: (@MainActor (RadioSettingsModel) -> Void)?
@@ -132,8 +134,17 @@ enum RadioBoard: String, CaseIterable, Sendable {
 
     /// Whether the board has no server saved.
     var isWithoutServers: Bool {
-        [.noServers, .emptyServers, .removeOnlyRadio, .noRoutes].contains(self) || isFirstSetup && !isWithoutRadio
+        [.noServers, .emptyServers, .removeOnlyRadio, .noRoutes].contains(self) || isFirstSetup && !isWithoutRadio && self != .firstBoth
     }
+
+    /// The servers that the board starts with: three, or the one that the first setup saved.
+    var servers: ServerList? {
+        let servers = DemoNetwork.boardServers
+        return self == .firstBoth ? servers.flatMap { ServerList(servers: [$0.primary]) } : servers
+    }
+
+    /// The story of those servers.
+    var scenario: DemoScenario { self == .firstBoth ? .unreachable : .servers }
 
     /// Whether the board is a step of the first setup.
     var isFirstSetup: Bool { rawValue.hasPrefix("radio-first-") }
@@ -190,6 +201,15 @@ enum RadioBoard: String, CaseIterable, Sendable {
     @MainActor
     func prepare(_ model: MessengerModel) async {
         if let setup = model.radioSetup { prepare(setup) }
+        if self == .firstBoth {
+            // Heard by the radio; a new start of the servers would reach them.
+            if let peer = DemoNetwork.boardPeers.first {
+                let heardAt = Date().addingTimeInterval(-peer.heardSecondsAgo)
+                model.handle(.peer(DemoNetwork.announcement(of: peer, heardAt: heardAt)))
+                model.handle(.heard(destination: peer.destination, server: RadioModel.route, at: heardAt))
+            }
+            return
+        }
         let servers = ServersModel(model: model)
         if isWithoutServers {
             for server in servers.servers { _ = await servers.remove(server.id) }
@@ -222,7 +242,7 @@ enum RadioBoard: String, CaseIterable, Sendable {
         case .unconfirmed: .session(.settingsNotConfirmed)
         case .hardware: .session(.hardware(0x01))
         case .unresponsive: .session(.silent)
-        case .unreachable, .noAnswer, .firstAddress: .transport(.unreachable(nil))
+        case .unreachable, .noAnswer, .firstWiFiFailed: .transport(.unreachable(nil))
         case .reviewProblem: .transport(.pairingFailed)
         case .reviewDenied: .transport(.unreachable("-65570: PolicyDenied"))
         case .awaySettings, .removeLastAway, .firstFailed: .session(.silent)
@@ -234,13 +254,13 @@ enum RadioBoard: String, CaseIterable, Sendable {
     @MainActor
     func radio() -> RadioModel {
         var settings = Self.settings
-        let isWiFi = [.unreachable, .wifi, .wifiSettings, .firstAddress].contains(self)
+        let isWiFi = [.unreachable, .wifi, .wifiSettings, .firstWiFiFailed].contains(self)
         if [.listening, .listeningAlone, .removeLastListening, .firstListening].contains(self) { settings.frequency = 868_650_000 }
         // Where 17 dBm has no warning, which would come before the note about the lower power.
         if self == .power { settings.frequency = 869_525_000 }
         Self.edit = switch self {
         case .listenOnly: { $0.frequency = "868.650" }
-        case .bandEdge: { $0.frequency = "434.790" }
+        case .bandEdge: { ($0.frequency, $0.bandwidth) = ("434.790", 250_000) }
         case .invalidFrequency: { $0.frequency = "867..2" }
         case .unsupportedFrequency: { form in
             form.frequency = "915.000"

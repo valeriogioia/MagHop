@@ -265,8 +265,8 @@ public struct MessengerLaunchOptions: Equatable, Sendable {
             if screen?.hasPrefix("server-order") == true, mockScenario == .normal {
                 mockScenario = .servers
             }
-            if RadioBoard(screen: screen) != nil {
-                mockScenario = .servers
+            if let board = RadioBoard(screen: screen) {
+                mockScenario = board.scenario
             }
             if ActivePeerScreenshot(screen: screen) != nil {
                 mockScenario = .activePeers

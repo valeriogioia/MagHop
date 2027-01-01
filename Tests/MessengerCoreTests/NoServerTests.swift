@@ -308,6 +308,26 @@ struct NoServerTests {
         #expect(bench.model.overallLabel(now: Date()) == "Listen only" && !bench.model.canAnnounce)
     }
 
+    /// The radio alone can announce us. That is not an announce that was received.
+    @Test func announcesByRadioAlone() async throws {
+        let bench = try Bench(Self.settings(.none))
+        let model = bench.model
+        await model.launch()
+        #expect(!model.canAnnounce)
+        await bench.turnOn()
+        #expect(await until { model.canAnnounce })
+        await model.announceNow()
+        #expect(bench.engine.calls.contains(.announce) && model.lastAnnounceAt == nil)
+        let heard = Date(timeIntervalSince1970: 1_800_000_000)
+        model.handle(.peer(PeerAnnouncement(
+            destination: Fixture.destination(0x21), displayName: "Nina", identityHash: Data(repeating: 0x21, count: 16),
+            heardAt: heard, hops: 1, rawPacket: Data("announce".utf8)
+        )))
+        #expect(model.lastAnnounceAt == heard)
+        await model.announceNow()
+        #expect(model.lastAnnounceAt == heard)
+    }
+
     /// Without the only radio nothing is left: the engine stops, the app says Disconnected and does not
     /// start the setup again, also after a relaunch. The first server then connects at once.
     @Test func hasNoRouteAtAll() async throws {

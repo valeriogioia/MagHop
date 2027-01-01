@@ -45,6 +45,16 @@ struct RadioBandTests {
         #expect(share(869_524_939, 250_000) == 0)
     }
 
+    /// The example of the design for a channel over the edge of its band: 434.790 MHz only listens at both
+    /// widths, while 867.200 MHz sends.
+    @Test(arguments: [125_000, 250_000] as [UInt32])
+    func listensOverTheEdge(bandwidth: UInt32) {
+        #expect(share(434_790_000, bandwidth) == 0)
+        let settings = RNodeSettings(frequency: 434_790_000, bandwidth: bandwidth, txPower: 10, spreadingFactor: 8, codingRate: 5)
+        #expect(RadioAdvice(settings) == .listenOnly)
+        #expect(share(867_200_000, 125_000) == 0.01)
+    }
+
     /// Nothing is sent inside the parts for alarms.
     @Test(arguments: [868_650_000, 869_300_000, 869_675_000, 868_600_000, 869_400_000] as [UInt32])
     func leavesAlarmsAlone(center: UInt32) {

@@ -274,7 +274,7 @@ struct RadioSetupModelTests {
         #expect(await until { bench.radio.isReady })
         let setup = RadioSetupModel(radio: bench.radio)
         setup.beginWithAddress()
-        #expect(setup.host == "alba.local" && setup.port == "4000" && setup.hasSettings)
+        #expect(setup.host == "alba.local" && setup.port == "4000" && setup.hasSettings && setup.skipsSettings)
         setup.begin()
         #expect(setup.host.isEmpty && setup.port == "7633" && setup.way == nil)
         bench.finish()

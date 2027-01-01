@@ -98,6 +98,8 @@ struct OnboardingFlow: View {
     /// Whether the connection the setup starts by itself already ran; the task may run again when
     /// the window comes back.
     @ViewState private var hasStarted = false
+    /// Whether the connection to what was saved before the setup is under way, if there was anything.
+    @ViewState private var hasJoined = false
     /// Whether the panel of a problem was on screen: it stays while the app connects to the changed server.
     @ViewState private var hasShownIssue = false
     /// Whether Connect was pressed on Connect to MagHop and has no result yet.
@@ -233,7 +235,7 @@ struct OnboardingFlow: View {
                 case .serverChoice where isGuided && !path.contains(.connection):
                     guidedConnect
                 case .serverChoice:
-                    ServerChoiceStep(setup: setup, back: goBack) { proceed(with: setup.choice) }
+                    ServerChoiceStep(setup: setup, showsLimits: !isGuided, back: goBack) { proceed(with: setup.choice) }
                         .magHopNavigationTitle()
                 case .server:
                     ServerSetupStep(draft: $setup.draft, back: goBack, connect: connectToCustomServer)
@@ -293,10 +295,14 @@ struct OnboardingFlow: View {
             // The boards take the servers of the demo away only after they connected.
             if RadioBoard(screen: screen) != nil { return }
             #endif
-            // Not while a server is being changed: the setup ends on its last step.
-            if isConnected, !isGuided, Self.opensChatsWhenConnected {
+            // Not while a server is being changed: the setup ends on its last step. With a radio as well
+            // the user sees both first.
+            if isConnected, !isGuided, !model.hasBothRoutes, Self.opensChatsWhenConnected {
                 finish(nil)
             }
+        }
+        .onChange(of: endsInSheet, initial: true) { _, ends in
+            if ends { openRoute?(.connection) }
         }
         .onChange(of: model.radioSetup?.finished) {
             // Another radio took the place of one that was on already.
@@ -308,10 +314,11 @@ struct OnboardingFlow: View {
         .task {
             guard !hasStarted else { return }
             hasStarted = true
-            if path == [.connection] {
+            if path == [.connection], !keepsDemoServer {
                 // The identity was replaced and its servers or its radio were kept: only the name was missing.
                 _ = await setup.connectToSavedRoutes()
             }
+            hasJoined = true
             #if DEBUG
             if screen == "setup-connect" {
                 try? await Task.sleep(for: .seconds(1))
@@ -330,7 +337,7 @@ struct OnboardingFlow: View {
     private var connection: some View {
         if let result = model.firstRadioResult, let radio = model.radioSetup {
             FirstRadioView(setup: radio, result: result) { act($0, radio: radio) }
-        } else if showsPanel, ConnectionIssuePanel.isShown(
+        } else if showsPanel, !model.hasBothRoutes, ConnectionIssuePanel.isShown(
             issue: model.connectionIssue, phase: model.connectionPhase, wasShown: hasShownIssue
         ) {
             ConnectionIssuePanel(
@@ -347,8 +354,36 @@ struct OnboardingFlow: View {
                 isFirstSetup: true
             )
             .magHopNavigationTitle()
-            .navigationBarBackButtonHidden(needsRecovery)
+            .navigationBarBackButtonHidden(needsRecovery || model.hasBothRoutes)
+            #if os(macOS)
+            // Both routes have the regular Connection of the Mac.
+            .environment(\.magHopSettingsPane, model.hasBothRoutes)
+            #endif
         }
+    }
+
+    /// Whether the setup ends now in the Connection sheet over the chats: on a wide iPad with a server and a
+    /// radio saved (`first-both` in design/radio).
+    private var endsInSheet: Bool {
+        #if os(iOS)
+        #if DEBUG
+        // The other boards take the servers of the demo away later.
+        if let board = RadioBoard(screen: screen), board != .firstBoth { return false }
+        #endif
+        return Self.opensChatsWhenConnected && horizontalSizeClass == .regular && hasJoined && !setup.isSaving
+            && path.last == .connection && model.hasBothRoutes
+        #else
+        return false
+        #endif
+    }
+
+    /// Whether the board on screen needs the server of the demo as it is: a new start would reach it.
+    private var keepsDemoServer: Bool {
+        #if DEBUG
+        RadioBoard(screen: screen) == .firstBoth
+        #else
+        false
+        #endif
     }
 
     // MARK: - Guided setup
@@ -379,7 +414,7 @@ struct OnboardingFlow: View {
         case .ready: place = .ready
         default: return nil
         }
-        let isFirstServer = !setup.hasSavedRoute && !model.settings.servers.isEmpty
+        let isFirstServer = !setup.hasSavedRoute && !model.settings.servers.isEmpty && !model.hasSavedRadio
         let next = place.following(model.connectionPhase, isFirstServer: isFirstServer)
         return next == place ? nil : next
     }
@@ -473,7 +508,7 @@ struct OnboardingFlow: View {
         case .openChats: finish(nil)
         case .chooseServer: chooseServer()
         case .editSettings, .recover(.reviewSettings): open(.radio)
-        case .editAddress:
+        case .recover(.editAddress):
             setup.beginRadioAddress()
             open(.radioSetup(.wifi))
         case .recover(.addRadio), .recover(.chooseRadio):
