@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.0 - 2027-01-01
+
 - iPhone and iPad: **Instant notifications** tell you about a new message while MagHop is closed. MagHop’s
   server links your address to your device and asks Apple to show "New message". It sees when a message
   arrives for you and how large it is, and can’t read it. MagHop first shows **Get messages sooner**, which
