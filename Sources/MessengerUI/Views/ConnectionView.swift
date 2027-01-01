@@ -417,6 +417,13 @@ struct ConnectionOverviewView: View {
         case openChats, connect, retryNow, tryAgain, editServer, openSystemSettings, chooseAnotherServer
     }
 
+    /// Whether the sheet of Connection has only Open chats, without Done: at the end of the first setup with a
+    /// server and a radio, and while no server is saved (`first-both`, `no-servers` and `no-routes` in
+    /// design/radio). Open chats is there in every state then.
+    static func endsSheet(of model: MessengerModel, afterSetup: Bool) -> Bool {
+        afterSetup && model.hasBothRoutes || model.radioSetup != nil && model.settings.servers.isEmpty
+    }
+
     /// The actions of a state: the primary one, then the quiet ones.
     ///
     /// The boards of a server never reached and of blocked local network access have no way to the

@@ -42,6 +42,31 @@ struct ConnectionEndActionsTests {
             == [.openSystemSettings, .chooseAnotherServer])
     }
 
+    #if DEBUG
+    /// The iPad sheet has Open chats and no Done without a saved server, and after a setup with both routes.
+    /// Without support for radios it always has Done.
+    @Test func endsTheSheetWithOpenChats() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("maghop-sheet-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try MessengerStore(directory: directory)
+        store.updateSettings(AppSettings(servers: .none, displayName: "Maya"))
+        let model = MessengerModel(engine: MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16)), store: store)
+        #expect(!ConnectionOverviewView.endsSheet(of: model, afterSetup: false))
+        model.radio = RadioBoard.noRoutes.radio()
+        #expect(ConnectionOverviewView.endsSheet(of: model, afterSetup: false), "a radio alone")
+        model.radio?.remove()
+        #expect(ConnectionOverviewView.endsSheet(of: model, afterSetup: false), "no route")
+        let server = try #require(ServerList(servers: [ServerEntry(name: "Home", host: "192.0.2.10")]))
+        store.updateSettings(AppSettings(servers: server, displayName: "Maya"))
+        let both = MessengerModel(engine: MockMessengerEngine(ownDestination: Data(repeating: 99, count: 16)), store: store)
+        both.radio = RadioBoard.firstBoth.radio()
+        #expect(both.hasBothRoutes && ConnectionOverviewView.endsSheet(of: both, afterSetup: true))
+        #expect(!ConnectionOverviewView.endsSheet(of: both, afterSetup: false))
+        both.radio?.remove()
+        #expect(!both.hasBothRoutes && !ConnectionOverviewView.endsSheet(of: both, afterSetup: true))
+    }
+    #endif
+
     /// The other states have the same buttons in both places.
     @Test(arguments: phases)
     func otherStatesAreTheSame(_ phase: ConnectionPhase) {

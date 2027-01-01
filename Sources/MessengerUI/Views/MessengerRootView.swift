@@ -1831,11 +1831,9 @@ struct HomeView: View {
         }
     }
 
-    /// Whether the sheet of Connection has only Open chats, without Done: at the end of the first setup, and
-    /// while no server is saved (`first-both`, `no-servers` and `no-routes` in design/radio), where Open
-    /// chats is there in every state.
+    /// See `ConnectionOverviewView.endsSheet(of:afterSetup:)`.
     private var connectionEndsWithChats: Bool {
-        endsSetup && model.hasBothRoutes || model.radioSetup != nil && model.settings.servers.isEmpty
+        ConnectionOverviewView.endsSheet(of: model, afterSetup: endsSetup)
     }
 
     /// Whether the sheet of Connection shows the problem of the only server instead: on iPad, when

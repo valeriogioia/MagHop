@@ -225,7 +225,7 @@ struct FirstRadioSetupTests {
         #expect(radio.host == "other.local")
         // The settings are kept too, and come before the review again. The same address is no error.
         #expect(!radio.skipsSettings)
-        #expect(radio.form.settings == NoServerTests.radioSettings)
+        #expect(radio.form.settings != nil && radio.form.settings == bench.radio.configuration?.settings)
         radio.host = "alba.local"
         #expect(radio.submitAddress())
         #expect(radio.configuration?.way == .wifi(host: "alba.local", port: 7634))
