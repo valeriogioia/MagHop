@@ -1,0 +1,37 @@
+# Guided setup for iPhone
+
+[Try the flow](index.html?theme=pop&mode=light&step=1) · [All four steps](index.html?board=1) · [Screen library](../MagHop-iOS.html?screen=mvp-obWelcome#library)
+
+Use this flow after [Launch](../README.md#launch-motion) on iPhone. It replaces the name-first entry, the always-visible list of connections and the technical Connection screen after a successful first server setup. Explain the decision where it happens. Someone who just wants to chat only needs to type a name and accept the suggested server. iPad, Mac and iPhone Duo keep their existing layouts and navigation.
+
+| Boards | Pop Light | Pop Dark | Glass Light | Glass Dark |
+| --- | --- | --- | --- | --- |
+| Welcome, name, server, first chat | [Light](boards/pop-light-setup.png) | [Dark](boards/pop-dark-setup.png) | [Light](boards/glass-light-setup.png) | [Dark](boards/glass-dark-setup.png) |
+| Identity, connection, friend, code | [Light](boards/pop-light-options.png) | [Dark](boards/pop-dark-options.png) | [Light](boards/glass-light-options.png) | [Dark](boards/glass-dark-options.png) |
+
+## What to build
+
+1. **[Welcome to MagHop](index.html?step=1)** explains the address created on this device and who can read a conversation. **Get started** opens the name field. No key creation, server contact or permission prompt here. **[I already have an identity](index.html?sheet=identity)** works immediately.
+2. **[Choose your name](index.html?step=2)** accepts a nickname. Update initials by whole characters. Keep **Your name and status are public.** and **Your status starts as “Hello! I’m using MagHop”. You can change both in Settings.** below the field and before the button. Disable **Create my identity** until the trimmed name passes native validation (1–64 UTF-8 bytes). Back retains the draft. Only this button creates a local identity, once, with the [starter status](../README.md#personal-status-rm-063) set to Everyone. If creation fails, keep the name editable and allow retry.
+3. **[Connect to MagHop](index.html?step=3)** shows **Prometheus One** checked and **Recommended**. Keep the guidance **Not sure which server to use?** and **Just tap Connect to use Prometheus One. You can change it later in Settings.** Only **Connect** saves `1.maghop.app:4242` and starts that connection. Show **Connecting…** in place, prevent double submission and use the actual result.
+4. **[You’re connected](index.html?step=4)** appears after server success even with zero peers. It says nothing about a particular friend’s availability. Offer **Add a friend**, **Show my code** and **Open chats**. Skip the technical summary. Connection remains available from Chats.
+
+## Reuse the native paths
+
+- **Existing identity.** [MessengerRootView](../../Sources/MessengerUI/Views/MessengerRootView.swift) keeps its normal launch, lock and resume decisions. After deletion, wait for **Set up MagHop** before Welcome. Once a key exists, resume the missing setup step. Never offer creation over that key, including after Back or a relaunch.
+- **Keep your identity.** Route to [Restore from backup](../README.md#restore-an-identity-rm-044) for an encrypted file and password, or [Import identity](../README.md#import-identity--rm-029) for a raw private key. Preserve review, confirmation, errors and secret handling. Cancel returns without installing anything. After confirmation show the existing result and name form with **Continue** and the public-name notice alone. Never seed a new status or recreate the identity.
+- **Saved routes.** Check [FirstServerSetup.hasSavedRoute](../../Sources/MessengerCore/AppModel/FirstServerSetup.swift) after the name. Even a disconnected server or unavailable radio skips step 3. Resume **Connection** with the saved configuration and actual result. Preserve server order and any deliberate radio-only setup.
+- **[Other ways to connect](index.html?sheet=connection).** Prometheus One returns to step 3. **Custom server** opens the [existing form](../README.md#server-setup) with an empty address and port 4242. **LoRa radio** opens [radio setup](../radio/README.md#first-setup-with-a-radio), including its limitations, review and result. Keep **Listen only** distinct. [Omit radio](index.html?sheet=connection&radio=0) when unavailable. Preserve drafts on Back. No implicit server, connection or permission request from browsing the choices.
+- **Connection problems.** Use [Server unreachable](../MagHop-iOS.html?screen=mvp-unreachable#library) for a timeout or [Local access off](../MagHop-iOS.html?screen=mvp-denied#library) for confirmed denial. Let iOS request access when needed. Preserve both recovery actions, quiet **Open chats** and existing retry rules. A successful first server retry leads to step 4. Never show success while disconnected.
+- **[Add a friend](index.html?sheet=friend).** **Scan QR code** requests camera access only on entry. **Enter an address** opens manual LXMF entry. Reuse [address validation and review](../README.md#contact-and-message-behavior). Reject self and invalid addresses. After saving, open the conversation directly. Reuse a matching contact and thread by normalized address, preserve drafts and avoid empty duplicate chats. Never send automatically.
+- **[Show my code](index.html?sheet=code)** opens the existing [contact card](../README.md#public-identity-card) with the actual address. Return to step 4 on dismissal or cancelled contact entry. Opening Chats or a conversation finishes setup once. Keep the intended destination through the existing [notification notice](../README.md#notifications) when due. Keep the [identity backup](../README.md#back-up-an-identity) reminder secondary. A backup preserves the address, excludes chat history and is never required to start chatting.
+
+## Presentation and acceptance
+
+Use the [SwiftUI kit](../kit/MagHopDesignSystem.swift) and native controls. At 390 × 844 pt use 25 pt side insets, centered 36 pt welcome and 34 pt step headings, 18 pt lead text, leading-aligned rows and a bottom primary action. Use the resting [Pop](../kit/MagHop-Launch-Mark.svg) or [Glass](../kit/LaunchMark.imageset) mark for Welcome. Fit [identity](art/identity.svg), [connection](art/connect.svg) and [ready](art/ready.svg) artwork in a 220 × 150 pt area. Keep the launch animation separate.
+
+Copy only [OnboardingIdentity](Onboarding.xcassets/OnboardingIdentity.imageset), [OnboardingConnect](Onboarding.xcassets/OnboardingConnect.imageset) and [OnboardingReady](Onboarding.xcassets/OnboardingReady.imageset) into the app’s asset catalog. Each transparent imageset includes 1×, 2× and 3× versions for use across both themes and appearances. Keep the sample QR out of the app.
+
+Check all four appearances, narrow widths, keyboard and accessibility sizes. Let artwork yield space before text. Scroll to every action and keep targets at least 44 × 44 pt. VoiceOver reads the heading, field, public disclosure and action in order. Group server name, recommendation and selection. Hide decorative art. Return focus to the sheet opener. Use native transitions and respect Reduce Motion.
+
+**Preview only.** The HTML uses sample names, [sample QR](art/sample.svg), a timed connection, explanatory sheets and an in-memory chat. The real app uses its existing forms, scanner, permissions, live connection state, Chats list and composer. Omit example copy, prefilled messages, fake addresses, timers and replay controls.

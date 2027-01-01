@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="150" viewBox="0 0 220 150" fill="none">
+  <defs>
+    <linearGradient id="readyBlue" x1="124" y1="15" x2="153" y2="94" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4B79FF"/><stop offset=".62" stop-color="#0B30EC"/><stop offset="1" stop-color="#0821C4"/>
+    </linearGradient>
+    <linearGradient id="readyLime" x1="70" y1="44" x2="87" y2="118" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F2FF92"/><stop offset=".56" stop-color="#DFFF24"/><stop offset="1" stop-color="#C7F409"/>
+    </linearGradient>
+    <filter id="readyShadow" x="-60%" y="-400%" width="220%" height="900%">
+      <feGaussianBlur stdDeviation="3.8"/>
+    </filter>
+    <path id="readyFront" d="M40 104C30 93 29 77 37 64 45 51 60 46 81 44 107 42 127 54 129 77 132 98 115 115 90 117 79 118 72 117 64 115L42 124Q36 126 37 120Z"/>
+    <path id="readyBack" d="M177 78C187 67 188 51 180 38 172 25 157 20 136 18 110 16 90 28 88 51 85 72 102 89 127 91 138 92 145 91 153 89L175 98Q181 100 180 94Z"/>
+  </defs>
+  <ellipse cx="106" cy="133" rx="64" ry="4" fill="#162781" opacity=".14" filter="url(#readyShadow)"/>
+  <g stroke-linejoin="round">
+    <use href="#readyBack" transform="translate(0 4)" fill="#091DA6" stroke="#091DA6" stroke-width="2"/>
+    <use href="#readyBack" fill="url(#readyBlue)" stroke="#0B30EC" stroke-width="2"/>
+    <path d="M95 39C102 25 117 19 135 21 155 23 167 26 175 36" stroke="#FFF" stroke-width="2.4" stroke-opacity=".31" stroke-linecap="round"/>
+    <g transform="rotate(8 146 50)" stroke="white" stroke-linecap="round">
+      <path d="M133 41V46M156 41V46" stroke-width="7"/>
+      <path d="M135.5 58Q145.5 68 156 57.5" stroke-width="5"/>
+    </g>
+    <use href="#readyFront" transform="translate(1 4.4)" fill="#0A239F" stroke="#0A239F" stroke-width="2.5"/>
+    <use href="#readyFront" fill="url(#readyLime)" stroke="#0B30EC" stroke-width="2.5"/>
+    <path d="M37 78C41 58 56 50 82 48 94 47 103 49 111 54" stroke="white" stroke-width="2.7" stroke-opacity=".69" stroke-linecap="round"/>
+  </g>
+  <g fill="#0B30EC" transform="rotate(-6 81 81)">
+    <circle cx="60" cy="81" r="6.7"/><circle cx="81" cy="81" r="6.7"/><circle cx="102" cy="81" r="6.7"/>
+  </g>
+  <g fill="#0B30EC">
+    <path d="M55 38 44 24Q42.5 22 45 20.5L49.5 18Q52 17 53 19.6L59.5 36Q60.5 41 55 38Z"/>
+    <path d="M44.7 47 30 43.5Q27.5 43 28 40.3L29.5 36.5Q30.5 34 33 35L46.5 42.5Q50 46.5 44.7 47Z"/>
+  </g>
+</svg>

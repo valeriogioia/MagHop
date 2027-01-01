@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#faf9f5">
+<title>MagHop · Getting started</title>
+<script>
+const setupParams=new URLSearchParams(location.search);
+const root=document.documentElement;
+const systemDark=matchMedia("(prefers-color-scheme:dark)");
+const initialMode=setupParams.get("mode")||setupParams.get("scheme");
+if(setupParams.get("board")==="1") root.setAttribute("data-overview","");
+else if(setupParams.get("embed")==="1") root.setAttribute("data-embed","");
+root.dataset.theme=setupParams.get("theme")==="glass"?"glass":"pop";
+root.dataset.mode=["light","dark"].includes(initialMode)?initialMode:systemDark.matches?"dark":"light";
+</script>
+<style>
+:root {
+  color-scheme:light;
+  --paper:#faf9f5; --mh-ink:#101114; --mh-quiet:#525562;
+  --mh-blue:#0a32e5; --mh-lime:#ddff29; --mat:#eae9e5;
+  --system:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+  font:17px/1.3 var(--system); color:var(--mh-ink);
+  background:var(--mat); font-synthesis:none;
+  -webkit-font-smoothing:antialiased;
+}
+* { box-sizing:border-box; }
+body { margin:0; }
+body, button, input { -webkit-tap-highlight-color:transparent; }
+button,input { font:inherit; color:inherit; letter-spacing:inherit; }
+button { cursor:pointer; padding:0; border:0; background:none; appearance:none; }
+button:disabled { cursor:default; }
+:where(button, a, input):focus-visible { outline:3px solid #7998ff; outline-offset:3px; }
+[hidden] { display:none !important; }
+.preview {
+  min-height:100vh; min-height:100dvh;
+  display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:9px; padding:10px 0 25px;
+}
+.tools { display:flex; align-items:center; justify-content:space-between; width:var(--tools-width,388px); }
+.tools a, .tools button {
+  display:flex; align-items:center; justify-content:center; gap:7px; color:#4a4b53;
+  text-decoration:none; min-height:44px; padding:0 10px; font-size:14px; font-weight:550;
+  letter-spacing:-.2px;
+}
+.tools :is(a,button):hover { color:var(--mh-blue); }
+#board { display:flex; width:max-content; }
+[data-overview] body { width:max-content; }
+[data-overview] .preview { min-height:0; padding:0; }
+[data-overview] .tools { display:none; }
+[data-overview] #board { gap:24px; padding:40px; background:var(--mat); }
+[data-overview] .device { cursor:pointer; }
+[data-overview] .screen { pointer-events:none; }
+.device {
+  flex:none; position:relative; border-radius:60px;
+  background:#101012; padding:7px;
+  box-shadow:inset 0 0 0 1px #505054,inset 0 0 0 2px #303034,
+             0 2px 3px #201d1812,0 12px 24px -8px #201d182e;
+}
+.screen {
+  isolation:isolate; position:relative;
+  width:390px; height:844px; background:var(--paper);
+  overflow:hidden; border-radius:53px; letter-spacing:-.025em;
+  --start:105px; --end:48px;
+}
+.sysbar {
+  position:absolute; inset:0 0 auto; height:58px;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 32px 0 49px; color:#090a0d; pointer-events:none;
+  z-index:99;
+}
+.sysbar time { font-size:17px; line-height:22px; font-weight:610; letter-spacing:-.4px; }
+.island {
+  position:absolute; top:11px; left:50%; transform:translateX(-50%);
+  width:122px; height:35px; border-radius:23px; background:#020203;
+}
+.island::after {
+  content:""; position:absolute; width:9px; height:9px; right:14px; top:13px;
+  border-radius:50%; background:radial-gradient(circle at 42% 42%,#14162a,#080913 45%,#14151e 75%);
+}
+.home-line {
+  position:absolute; bottom:8px; height:5px; width:135px; left:50%;
+  transform:translateX(-50%); background:#101114; border-radius:8px;
+  z-index:99; pointer-events:none;
+}
+.flow-page {
+  display:flex; flex-direction:column; height:100%; overflow-y:auto; overscroll-behavior:contain;
+  scrollbar-width:none; padding:var(--start) 25px var(--end); text-align:center;
+}
+.flow-page::-webkit-scrollbar { display:none; }
+.flow-page>* { flex:none; }
+.flow-page :is(h1,h2,p) { margin:0; }
+.flow-page h1 {
+  font:790 34px/1.08 var(--system);
+  letter-spacing:-1.35px; text-wrap:balance;
+  outline:none;
+}
+.flow-page .lead {
+  color:#3e404a; font-size:18px; line-height:24px; letter-spacing:-.38px;
+  margin:13px auto 0; max-width:332px; text-wrap:balance;
+}
+.flow-page .art {
+  display:flex; width:100%; height:150px; align-items:center; justify-content:center;
+  margin:0 auto 21px; position:relative; isolation:isolate;
+}
+.flow-page .art img { display:block; width:220px; height:150px; user-select:none; }
+.flow-page .art.brand img { width:222px; height:222px; transform:translate(-9px,1px); }
+.flow-page .art.brand::before {
+  content:""; position:absolute; left:50%; top:94%; width:87px; height:6px; border-radius:50%;
+  background:#0b20871a; transform:translateX(-50%); filter:blur(4px); z-index:-1;
+}
+.flow-page .bottom { margin-top:auto; padding-top:32px; }
+.flow-page .primary, .flow-page .secondary {
+  display:flex; align-items:center; justify-content:center; width:100%; min-height:50px;
+  border-radius:28px; color:#fff; font-size:17px; font-weight:630; line-height:22px;
+  padding:12px 14px; letter-spacing:-.32px;
+}
+.flow-page .primary { background:var(--mh-blue); min-height:53px; }
+.flow-page .primary:disabled { background:#e1e2e8; color:#747682; }
+.flow-page .primary[aria-busy] { color:#fff; background:var(--mh-blue); }
+.flow-page .secondary { color:var(--mh-blue); font-weight:560; margin-top:5px; }
+.flow-page button:not(:disabled):active { opacity:.63; }
+.flow-page .back-main {
+  position:absolute; left:17px; top:60px; z-index:1; display:grid;
+  place-items:center; width:44px; height:44px; border-radius:50%;
+  background:white; box-shadow:0 0 0 .65px #17171b21,0 3px 7px #14141a09;
+}
+.intro { padding-top:calc(var(--start) - 13px); padding-bottom:calc(var(--end) - 10px); }
+.intro .art { margin-bottom:15px; }
+.intro h1 { font-size:36px; font-weight:810; line-height:1.04; letter-spacing:-1.45px; }
+.intro h1 span { color:var(--mh-blue); display:block; }
+.intro .lead { max-width:295px; }
+.perks { margin:39px 4px 0; display:grid; gap:26px; }
+.perk, .visibility-note, .server-note {
+  display:flex; text-align:left; align-items:flex-start; gap:15px;
+}
+.perk svg { margin-top:2px; color:var(--mh-blue); flex:none; }
+.perk h2, .flow-page .row-title { font-size:17px; font-weight:660; letter-spacing:-.32px; line-height:22px; }
+.perk p, .flow-page .row-subtitle {
+  font-size:16px; line-height:21px; letter-spacing:-.24px;
+  color:var(--mh-quiet); margin-top:3px;
+}
+.perk p { text-wrap:balance; }
+.name-editor, .server-choice, .friend-choices {
+  margin-top:37px; border:1px solid #dfe0e5; background:#fff;
+  border-radius:21px;
+}
+.name-editor, .server-choice {
+  display:flex; gap:14px; align-items:center;
+  text-align:left; padding:15px 16px;
+}
+.name-editor { cursor:text; }
+.name-editor:focus-within { outline:2px solid var(--mh-blue); outline-offset:-1px; }
+.name-editor input {
+  appearance:none; border:none; outline:none; background:none; flex:1; min-width:0;
+  font-size:19px; font-weight:540; line-height:26px; letter-spacing:-.32px; min-height:44px;
+  padding:0; caret-color:var(--mh-blue);
+}
+.name-editor input::placeholder { color:#85858e; font-weight:400; }
+.name-editor .initials {
+  width:46px; height:46px; display:grid; place-items:center; border-radius:50%; flex:none;
+  color:var(--mh-ink); background:var(--mh-lime);
+  font-size:21px; font-weight:680; letter-spacing:-.48px;
+}
+.name-editor .initials:has(svg) { background:#e9ecff; color:var(--mh-blue); }
+.visibility-note, .server-note { gap:10px; margin:21px 8px 0; color:var(--mh-quiet); }
+.visibility-note svg, .server-note svg { flex:none; margin-top:1px; }
+.visibility-note h2, .server-note h2 { font-size:15px; font-weight:630; line-height:20px; letter-spacing:-.16px; color:#393a44; }
+.visibility-note p, .server-note p { font-size:15px; line-height:20px; letter-spacing:-.16px; margin-top:3px; }
+.connect-main { padding-bottom:calc(var(--end) - 10px); }
+.server-choice { padding:17px 16px; gap:13px; border-color:#afbcfa; }
+.server-choice .server-icon {
+  display:grid; place-items:center;
+  width:46px; height:46px; background:#edf0ff; border-radius:14px; color:var(--mh-blue);
+}
+.server-choice .row-title { font-size:18px; }
+.server-choice .row-subtitle { margin-top:1px; font-size:15px; }
+.server-choice .selected { margin-left:auto; color:var(--mh-blue); }
+.friend-choices { text-align:left; margin-top:35px; }
+.friend-choices button {
+  display:flex; align-items:center; text-align:left; position:relative; gap:13px;
+  padding:15px 14px 15px 17px; width:100%; min-height:86px; border-radius:20px;
+}
+.friend-choices button+button::before {
+  content:""; height:1px; position:absolute; top:0; left:62px; right:0; background:#e0e1e5;
+}
+.friend-choices button>svg { flex:none; color:var(--mh-blue); }
+.friend-choices .row-title,.friend-choices .row-subtitle { display:block; }
+.friend-choices .row-subtitle { font-size:15px; line-height:20px; letter-spacing:-.16px; }
+.friend-choices .forward { margin-left:auto; color:#898a93; }
+@media (prefers-reduced-motion:no-preference) {
+  .flow-page.enter { animation:enter-main .27s cubic-bezier(.18,.67,.29,1) both; }
+  .flow-page.enter.reversed { animation:back-main .23s ease-out both; }
+  @keyframes enter-main { from { opacity:0; transform:translateX(19px); } to { opacity:1; transform:none; } }
+  @keyframes back-main { from { opacity:0; transform:translateX(-19px); } to { opacity:1; transform:none; } }
+  .flow-page button { transition:opacity .15s,background .17s; }
+}
+@media (max-width:499px) {
+  :root:not([data-overview]):not([data-embed]) { background:var(--paper); }
+  :root:not([data-overview]):not([data-embed]) .preview { padding:0; }
+  :root:not([data-overview]):not([data-embed]) :is(.tools,.sysbar,.home-line) { display:none; }
+  :root:not([data-overview]):not([data-embed]) .device { border-radius:0; box-shadow:none; padding:0; }
+  :root:not([data-overview]):not([data-embed]) .screen {
+    width:100vw; height:100vh; height:100dvh; border-radius:0;
+    --start:calc(env(safe-area-inset-top) + clamp(53px,8dvh,84px)); --end:calc(env(safe-area-inset-bottom) + 22px);
+  }
+  :root:not([data-overview]):not([data-embed]) .back-main { top:calc(env(safe-area-inset-top) + 7px); }
+}
+@media (max-width:370px), (max-width:499px) and (max-height:740px) {
+  :root:not([data-overview]):not([data-embed]) .flow-page { padding-left:20px; padding-right:20px; }
+  :root:not([data-overview]):not([data-embed]) .flow-page .art { height:110px; margin-bottom:12px; }
+  :root:not([data-overview]):not([data-embed]) .flow-page .art img { scale:.76; }
+  :root:not([data-overview]):not([data-embed]) .flow-page h1 { font-size:30px; }
+  :root:not([data-overview]):not([data-embed]) .flow-page .lead { font-size:17px; line-height:22px; margin-top:9px; }
+  :root:not([data-overview]):not([data-embed]) :is(.perks,.server-choice,.name-editor,.friend-choices) { margin-top:23px; }
+  :root:not([data-overview]):not([data-embed]) .perks { gap:16px; }
+  :root:not([data-overview]):not([data-embed]) .flow-page .bottom { padding-top:21px; }
+}
+</style>
+<link rel="stylesheet" href="sheets.css">
+<link rel="stylesheet" href="appearance.css">
+</head>
+<body>
+<div class="preview">
+  <nav class="tools" aria-label="Prototype">
+    <a href="?board=1">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="9.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/>
+      </svg>All screens
+    </a>
+    <div role="group" aria-label="Theme" class="switcher">
+      <button type="button" data-theme="pop">Pop</button>
+      <button type="button" data-theme="glass">Glass</button>
+    </div>
+    <div role="group" aria-label="Color scheme" class="switcher">
+      <button type="button" data-mode="light">Light</button>
+      <button type="button" data-mode="dark">Dark</button>
+    </div>
+    <button id="restart" type="button">
+      <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55" aria-hidden="true">
+        <path d="M3 3v4h4M3.3 6.7a6.1 6.1 0 1 1 .1 5"/>
+      </svg>Restart
+    </button>
+  </nav>
+  <main id="board">
+    <div class="device">
+      <div id="demo" class="screen">
+        <div class="sysbar" aria-hidden="true">
+          <time>9:41</time><span class="island"></span>
+          <svg width="74" height="15" viewBox="0 0 74 15" fill="currentColor">
+            <rect x="0" y="8.5" width="3.3" height="4.7" rx="1"/><rect x="4.8" y="6.1" width="3.3" height="7.1" rx="1"/><rect x="9.6" y="3.6" width="3.3" height="9.6" rx="1"/><rect x="14.4" y="1.1" width="3.3" height="12.1" rx="1"/>
+            <path d="M24.2 4.65Q32.5-2.85 40.8 4.65L39 6.6Q32.5.81 26 6.6ZM27.15 7.83Q32.5 2.92 37.85 7.83L36 9.84Q32.5 6.7 29 9.84ZM30.05 11.02Q32.5 8.86 34.95 11.02L32.87 13.27Q32.5 13.62 32.13 13.27Z"/>
+            <rect x="47.25" y="1.4" width="23.5" height="12.3" rx="3.9" fill="none" stroke="currentColor" stroke-opacity=".4"/>
+            <rect x="48.85" y="3" width="20.3" height="9.1" rx="2.35"/><path d="M72.3 5.2Q75.5 7.5 72.3 9.8Z" opacity=".48"/>
+          </svg>
+        </div>
+        <section class="flow-page intro" data-scene="1" aria-labelledby="welcome">
+          <div class="art brand"><img alt="" draggable="false"></div>
+          <h1 id="welcome" tabindex="-1">Welcome to <span>MagHop</span></h1>
+          <p class="lead">Chat with friends without a phone number.</p>
+          <div class="perks">
+            <div class="perk">
+              <svg width="35" height="35" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="1.8" y="5.6" width="32.4" height="24.8" rx="6.3"/><circle cx="12" cy="14" r="3.5"/>
+                <path d="M5.9 24.7c.8-3.1 3-4.9 6.1-4.9s5.3 1.8 6.1 4.9M21 13.5h8M21 18.5h5.3"/>
+              </svg>
+              <div><h2>Your new identity</h2><p>We’ll create an address on this device so friends can message you.</p></div>
+            </div>
+            <div class="perk">
+              <svg width="35" height="35" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11.5 14.5V10a6.5 6.5 0 0 1 13 0v4.5"/><rect x="6.1" y="14.5" width="23.8" height="17.6" rx="5.3"/>
+                <circle cx="18" cy="22.2" r="1.8" fill="currentColor" stroke="none"/><path d="M18 22v3.4"/>
+              </svg>
+              <div><h2>Private conversations</h2><p>Only you and the person you’re chatting with can read your messages.</p></div>
+            </div>
+          </div>
+          <div class="bottom">
+            <button type="button" class="primary" data-next="2">Get started</button>
+            <button type="button" class="secondary" data-option="identity">I already have an identity</button>
+          </div>
+        </section>
+        <section class="flow-page name-main" data-scene="2" aria-labelledby="pick-name" hidden>
+          <button type="button" class="back-main" aria-label="Back" data-next="1">
+            <svg width="23" height="23" viewBox="0 0 23 23" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.9" aria-hidden="true"><path d="m14.1 3.4-8 8.1 8 8.1"/></svg>
+          </button>
+          <div class="art"><img src="art/identity.svg" alt="" draggable="false"></div>
+          <h1 id="pick-name" tabindex="-1">Choose your name</h1>
+          <p class="lead">This is how people will see you in chats. A nickname works, too.</p>
+          <label class="name-editor">
+            <span class="initials" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9"><circle cx="13" cy="8" r="4.4"/><path d="M4.6 22c.7-4.3 3.7-6.6 8.4-6.6s7.7 2.3 8.4 6.6"/></svg></span>
+            <input id="name" aria-label="Your name" aria-describedby="name-error privacy" placeholder="Name or nickname" type="text" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" dir="auto">
+          </label>
+          <p id="name-error" aria-live="polite"></p>
+          <div class="visibility-note" id="privacy">
+            <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+              <circle cx="10" cy="10" r="8.25"/><ellipse cx="10" cy="10" rx="3.6" ry="8.25"/><path d="M2.4 7.2h15.2M2.4 12.8h15.2"/>
+            </svg>
+            <div><h2>Your name and status are public.</h2><p>Your status starts as “Hello! I’m using MagHop”. You can change both in Settings.</p></div>
+          </div>
+          <div class="bottom">
+            <button type="button" class="primary" id="create-identity" disabled data-next="3">Create my identity</button>
+          </div>
+        </section>
+        <section class="flow-page connect-main" data-scene="3" aria-labelledby="connect-title" hidden>
+          <div class="art"><img src="art/connect.svg" alt="" draggable="false"></div>
+          <h1 id="connect-title" tabindex="-1">Connect to MagHop</h1>
+          <p class="lead">A server helps deliver your messages over the internet. It can’t read them.</p>
+          <div class="server-choice" role="group" aria-label="Selected server">
+            <span class="server-icon">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <rect x="2.5" y="3.4" width="23" height="9.1" rx="2.8"/><rect x="2.5" y="15.5" width="23" height="9.1" rx="2.8"/>
+                <path d="M7.1 8h.1M7.1 20h.1" stroke-width="2.7"/><path d="M13.5 8H21M13.5 20H21"/>
+              </svg>
+            </span>
+            <div><h2 class="row-title">Prometheus One</h2><p class="row-subtitle">Recommended</p></div>
+            <svg class="selected" width="25" height="25" viewBox="0 0 25 25" aria-hidden="true">
+              <circle cx="12.5" cy="12.5" r="12" fill="currentColor"/><path d="m6.8 12.65 3.75 3.7 7.7-8.05" stroke="white" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.35"/>
+            </svg>
+          </div>
+          <div class="server-note">
+            <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="10" cy="10" r="8.25"/><circle cx="10" cy="6.05" r="1.07" fill="currentColor" stroke="none"/><path d="M8.8 9.15H10v5h1.2"/>
+            </svg>
+            <div><h2>Not sure which server to use?</h2><p>Just tap Connect to use Prometheus One. You can change it later in Settings.</p></div>
+          </div>
+          <div class="bottom">
+            <button type="button" class="primary" id="start-connection">Connect</button>
+            <button type="button" class="secondary" data-option="connection">Other ways to connect</button>
+          </div>
+        </section>
+        <section class="flow-page ready-main" data-scene="4" aria-labelledby="connected" hidden>
+          <div class="art"><img src="art/ready.svg" alt="" draggable="false"></div>
+          <h1 id="connected" tabindex="-1">You’re connected</h1>
+          <p class="lead">Add a friend or show them your code to start chatting.</p>
+          <div class="friend-choices">
+            <button type="button" data-option="friend">
+              <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12.1" cy="10.1" r="5.5"/><path d="M2 25.9c.4-5.3 4.3-7.4 10.1-7.4S22 20.6 22.4 25.9q.1 1-1 1H3q-1 0-1-1zM25.2 8.5v9.2m-4.6-4.6h9.2"/>
+              </svg>
+              <span><span class="row-title">Add a friend</span><span class="row-subtitle">Scan their QR code or enter their address.</span></span>
+              <svg class="forward" width="11" height="17" viewBox="0 0 11 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 2 6.5 6.5L2 15"/></svg>
+            </button>
+            <button type="button" data-option="code">
+              <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <rect x="3.3" y="3.3" width="9.7" height="9.7" rx="1.8"/><rect x="19" y="3.3" width="9.7" height="9.7" rx="1.8"/><rect x="3.3" y="19" width="9.7" height="9.7" rx="1.8"/>
+                <path d="M8.1 8.1h.1M23.8 8.1h.1M8.1 23.8h.1" stroke-width="3"/><path d="M19 19h4.5v4.7H19v5m4.5 0h5.2v-5m0-4.7v.1"/>
+              </svg>
+              <span><span class="row-title">Show my code</span><span class="row-subtitle">Let a friend scan your screen to add you.</span></span>
+              <svg class="forward" width="11" height="17" viewBox="0 0 11 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 2 6.5 6.5L2 15"/></svg>
+            </button>
+          </div>
+          <div class="bottom"><button type="button" class="primary" data-option="chats">Open chats</button></div>
+        </section>
+        <div class="home-line" aria-hidden="true"></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>
+(function(){
+  const params=setupParams;
+  const overview=params.get("board")==="1";
+  const board=document.querySelector("#board");
+  const phone=board.querySelector(".device");
+  const demo=document.querySelector("#demo");
+  const pages=Array.from(demo.querySelectorAll(".flow-page"));
+  const nameInput=demo.querySelector("#name");
+  const nameError=demo.querySelector("#name-error");
+  const utf8=new TextEncoder();
+  const initials=demo.querySelector(".initials");
+  const person=initials.innerHTML;
+  const identityButton=demo.querySelector("#create-identity");
+  const connectButton=demo.querySelector("#start-connection");
+  const sheetScenes={identity:1,connection:3,friend:4,code:4,chats:4};
+  const sheetKey=Object.hasOwn(sheetScenes,params.get("sheet"))?params.get("sheet"):null;
+  const firstScene=sheetScenes[sheetKey]||([1,2,3,4].includes(Number(params.get("step")))?Number(params.get("step")):1);
+  const themeSwitch=document.querySelectorAll(".tools button[data-theme],.tools button[data-mode]");
+  const allScreens=document.querySelector(".tools a");
+  let followSystem=!["light","dark"].includes(initialMode);
+  function prototypeURL(state){
+    const query=new URLSearchParams({theme:root.dataset.theme,mode:root.dataset.mode,...state});
+    if(params.get("radio")==="0") query.set("radio","0");
+    return "?"+query;
+  }
+  function renderAppearance(){
+    const {mode,theme}=root.dataset;
+    const logo=theme==="glass"
+      ? "../kit/LaunchMark.imageset/LaunchMark"+(mode==="dark"?"-dark":"")+"@3x.png"
+      : "art/mark-pop-"+mode+".svg";
+    document.querySelectorAll(".art.brand img").forEach(img=>{
+      if(img.getAttribute("src")!==logo) img.src=logo;
+    });
+    document.querySelector('meta[name="theme-color"]').content=getComputedStyle(root).getPropertyValue("--paper").trim();
+    allScreens.href=prototypeURL({board:1});
+    themeSwitch.forEach(button=>{
+      button.setAttribute("aria-pressed",String(button.dataset.theme===theme||button.dataset.mode===mode));
+    });
+    document.dispatchEvent(new Event("appearancechange"));
+  }
+  renderAppearance();
+  systemDark.addEventListener("change",event=>{
+    if(followSystem){
+      root.dataset.mode=event.matches?"dark":"light";
+      renderAppearance();
+    }
+  });
+  themeSwitch.forEach(button=>button.addEventListener("click",()=>{
+    if(button.dataset.theme) root.dataset.theme=button.dataset.theme;
+    if(button.dataset.mode){ root.dataset.mode=button.dataset.mode; followSystem=false; }
+    renderAppearance();
+    const sheet=demo.querySelector(".mhs-layer")?.dataset.page;
+    const state=Object.hasOwn(sheetScenes,sheet)?{sheet}:{step};
+    // A standalone file preview can restrict history updates. The preview still works.
+    try { history.replaceState(null,"",prototypeURL(state)); } catch {}
+  }));
+  const graphemes=typeof Intl.Segmenter==="function"?new Intl.Segmenter(undefined,{granularity:"grapheme"}):null;
+  let step=1,timer;
+  function firstLetter(word){
+    return graphemes?graphemes.segment(word)[Symbol.iterator]().next().value.segment:Array.from(word)[0];
+  }
+  function syncName(){
+    const name=nameInput.value.trim();
+    const tooLong=utf8.encode(name).byteLength>64;
+    identityButton.disabled=!name||tooLong;
+    nameInput.setAttribute("aria-invalid",String(tooLong));
+    const message=tooLong?"Choose a shorter name.":"";
+    if(nameError.textContent!==message) nameError.textContent=message;
+    if(!name){initials.innerHTML=person;return;}
+    const words=name.split(/\s+/u);
+    initials.textContent=(firstLetter(words[0])+(words.length>1?firstLetter(words[words.length-1]):"")).toLocaleUpperCase();
+  }
+  if(overview||firstScene>1){nameInput.value="Alex";syncName();}
+  if(overview){
+    demo.removeAttribute("id");
+    const frames=pages.map((page,index)=>{
+      const frame=phone.cloneNode(true);
+      frame.querySelectorAll(".flow-page").forEach((part,i)=>{
+        if(i!==index) part.remove(); else part.hidden=false;
+      });
+      frame.tabIndex=0;
+      frame.setAttribute("role","link");
+      frame.setAttribute("aria-label","Preview "+page.querySelector("h1").textContent);
+      frame.onclick=()=>{location.search=prototypeURL({step:index+1});};
+      frame.onkeydown=event=>{if(event.key==="Enter") frame.click();};
+      return frame;
+    });
+    board.replaceChildren(...frames);
+    function fitBoard(){
+      const width=document.documentElement.clientWidth;
+      board.style.zoom=width>500&&width<1768?String(width/1768):"1";
+    }
+    fitBoard(); window.addEventListener("resize",fitBoard);
+    return;
+  }
+  function fit(){
+    const compact=root.hasAttribute("data-embed")||window.matchMedia("(max-width:499px)").matches;
+    const ratio=compact?1:Math.max(.4,Math.min(1,(window.innerHeight-88)/858));
+    phone.style.zoom=String(ratio);
+  }
+  fit(); window.addEventListener("resize",fit);
+  function clearConnecting(){
+    clearTimeout(timer);
+    connectButton.removeAttribute("aria-busy");
+    connectButton.disabled=false; connectButton.textContent="Connect";
+    demo.querySelector('[data-option="connection"]').disabled=false;
+  }
+  function show(next,instant=false){
+    next=Number(next); if(![1,2,3,4].includes(next)) return;
+    clearConnecting(); syncName();
+    const active=pages[next-1];
+    pages.forEach(page=>{
+      page.hidden=page!==active;
+      page.classList.remove("enter","reversed");
+    });
+    if(!instant&&step!==next){
+      active.classList.add("enter");
+      if(next<step) active.classList.add("reversed");
+      active.querySelector("h1").focus({preventScroll:true});
+    }
+    active.scrollTop=0; step=next;
+  }
+  window.goStep=next=>{
+    window.closeSheet?.();
+    if(Number(next)===1) nameInput.value="";
+    show(next);
+  };
+  show(firstScene,true);
+  nameInput.addEventListener("input",syncName);
+  nameInput.addEventListener("keydown",event=>{
+    if(event.key==="Enter"&&!event.isComposing){event.preventDefault();nameInput.blur();}
+  });
+  demo.querySelectorAll(".flow-page [data-next]").forEach(button=>{
+    button.addEventListener("click",()=>show(button.dataset.next));
+  });
+  demo.querySelectorAll(".flow-page [data-option]").forEach(button=>{
+    button.addEventListener("click",()=>window.openSheet(button.dataset.option));
+  });
+  connectButton.addEventListener("click",()=>{
+    connectButton.setAttribute("aria-busy","true"); connectButton.textContent="Connecting…";
+    connectButton.disabled=true; demo.querySelector('[data-option="connection"]').disabled=true;
+    timer=setTimeout(()=>show(4),540);
+  });
+  document.querySelector("#restart").addEventListener("click",()=>{
+    if(typeof window.closeSheet==="function") window.closeSheet();
+    nameInput.value=""; show(1);
+  });
+})();
+</script>
+<script src="sheets.js"></script>
+</body>
+</html>
