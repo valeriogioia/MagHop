@@ -47,7 +47,7 @@
     return action?b(action,bits+'<span class="net-tip">'+i('chevron',13)+'</span>','row',attrs):'<div class="net-row">'+bits+'</div>';
   };
   const closeControl='<button class="pad-dismiss" aria-label="Close" data-act="close">×</button>';
-  const win=(title,body,tools='',cls='',leading=closeControl)=>'<section role="dialog" aria-modal="true" aria-label="'+e(title||'MagHop')+'" class="net-window '+cls+'"><div class="net-header"><div class="net-controls">'+leading+'</div><h2>'+title+'</h2><div class="net-tools">'+tools+'</div></div><div class="net-body">'+body+'</div></section>';
+  const win=(title,body,tools='',cls='',leading=closeControl,footer='')=>'<section role="dialog" aria-modal="true" aria-label="'+e(title||'MagHop')+'" class="net-window '+cls+'"><div class="net-header"><div class="net-controls">'+leading+'</div><h2>'+title+'</h2><div class="net-tools">'+tools+'</div></div><div class="net-body">'+body+'</div>'+footer+'</section>';
   const intro=(sym,title,copy,inner)=>win('',(sym?'<div class="net-symbol">'+i(sym,29)+'</div>':'<img class="net-brand" src="mockups/mvp-app-icon.png" alt="MagHop">')+'<h3>'+title+'</h3><p class="net-description">'+copy+'</p>'+inner,'','net-intro');
   const back=(a='back')=>b(a,'Back','quiet');
   const action=(a,s)=>b(a,s,'btn','data-net-default'+(['setup','saveHost'].includes(a)&&serverError()?' disabled':''));
@@ -95,7 +95,7 @@
       serverOption('prometheus',prometheus.label,endpoint(prometheus))+
       serverOption('custom','Custom server','Use your own address and port.')+
       (available?serverOption('radio','LoRa radio','Use an RNode over Bluetooth or Wi-Fi.'):'')+'</div>'+
-      (available?'<div role="status" id="net-radio-hint" class="net-radio-hint"'+(N.serverChoice==='radio'?'':' hidden')+'>Large files may not send. Offline delivery needs a relay your radio can reach.</div>':'')+
+      (available?'<div role="status" id="net-radio-hint" class="net-radio-hint"'+(N.serverChoice==='radio'?'':' hidden')+'>Large files may not send. Offline delivery needs a server.</div>':'')+
       pair('chooseServer',choiceAction(),'screen:'+(N.issue==='setup-denied'?N.issue:N.nameStep)));
   }
   /** Keep each label and its subtitle inside the native radio target. */
@@ -269,25 +269,44 @@
       radio.status='ready';updateRoutes();M.render();M.toast('Radio connected.');
     },900);
   }
+  const canAnnounce=()=>ready()&&(!combined()||tcpOnline()||N.radio.status==='ready'&&!N.radio.listenOnly);
+  function connectionActions(){
+    const detail=canAnnounce()?'Broadcast your address and public name.':'Connect to announce.';
+    const command=b('announce',R.icon+'<span class="net-meta"><strong>Announce now</strong><small>'+detail+'</small></span>',
+      'row',!canAnnounce()||N.announcing?'disabled':'');
+    return '<details class="net-connection-actions"><summary aria-label="More connection actions">'+i('more',24)+'</summary>'+command+'</details>';
+  }
+  document.addEventListener('pointerdown',event=>{
+    const menu=document.querySelector('.net-connection-actions[open]');
+    if(menu&&!menu.contains(event.target))menu.open=false;
+  });
   function radioOverview(){
     if(N.sub==='radio')return radioSettings();
+    const noServers=!N.servers.length;
     if(N.sub==='servers')return win('TCP servers',serverList(tcpOnline())+
       (N.servers.length?foot(b('all',tcpOnline()?'Disconnect all servers':'Connect all servers','quiet')):''),
-      '','',b('back','Back','link','aria-label="Back to Connection"'));
+      '',noServers?'net-no-servers':'',b('back','Back','link','aria-label="Back to Connection"'));
     const online=ready(),servers=N.servers.filter(s=>s.status==='Connected');
     const hasTCPPeers=servers.some(s=>s.peers);
     const count=servers.length?'<span class="net-success"><span class="net-dot"></span>'+servers.length+' connected</span>':status({status:'Disconnected'});
-    const summary=face('network',online?'Connected':'Disconnected',online?'Last announce · 09:39':'Connect to announce.',
+    const summary=noServers?status({status:online?'Connected':'Disconnected'}):
+      face('network',online?'Connected':'Disconnected',online?'Last announce · 09:39':'Connect to announce.',
       b('announce',N.announcing?'Announce requested.':'Announce now','quiet',!online||N.announcing?'disabled':''));
+    // The sample RNode peer announced on this radio. Sending an announce leaves the received time alone.
+    const peer=noServers&&N.radio.status==='ready'&&ActivePeers.samples.find(person=>person.addr===R.peer);
+    const last=noServers?head('Last announce')+stack(row('','clock','Last announce received',peer?peer.heard+' min ago':'None yet')):'';
     return win('Connection',summary+
       stack((!N.servers.length&&!hasSavedRadio()?row('add','plus','Add server'):
         row('servers','server','TCP servers',N.servers.length?N.servers.length+' saved':'None saved',N.servers.length?count:''))+radioRow())+
       stack(row('screen:'+relayPage(),'message','Offline delivery','',relayMode()))+
-      WidePeers.rows('connection',online,hasTCPPeers,N.radio.status==='ready')+
+      WidePeers.rows('connection',online,hasTCPPeers,N.radio.status==='ready')+last+
       stack(row('screen:activity','log','Activity log',N.log.length?'2 warnings in the last hour':'')),
-      '',hasTCPPeers?'net-routes':'net-routes net-short');
+      noServers?connectionActions():'',noServers?'net-routes net-no-servers':hasTCPPeers?'net-routes':'net-routes net-short',
+      noServers?'':closeControl,noServers?foot(b('close','Open chats','btn')):'');
   }
   function radioBack(){
+    const menu=document.querySelector('.net-connection-actions[open]');
+    if(menu){menu.open=false;menu.querySelector('summary').focus();return true}
     if(!combined()||!N.sub)return false;
     show(({edit:'detail',remove:'detail',detail:'servers',add:'servers'})[N.sub]||'');
     return true;
@@ -659,11 +678,21 @@
       case 'dropRadio':
         N.radio.status='disconnected';updateRoutes();show('');return;
       case 'reconnectRadio':reconnectRadio();return;
-      case 'announce':
-        if(!ready()||N.announcing)return;
-        N.announcing=true;M.render();M.toast('Announce requested.');
-        setTimeout(()=>{N.announcing=false;if(document.querySelector('[data-act="net:announce"]'))M.render()},1750);
+      case 'announce':{
+        if(!canAnnounce()||N.announcing)return;
+        const menu=button?.closest('.net-connection-actions');
+        N.announcing=true;
+        if(menu){menu.open=false;button.disabled=true;menu.querySelector('summary').focus()}
+        else M.render();
+        M.toast('Announce requested.');
+        setTimeout(()=>{
+          N.announcing=false;
+          const control=document.querySelector('[data-act="net:announce"]');
+          if(control?.closest('.net-connection-actions'))control.disabled=!canAnnounce();
+          else if(control)M.render();
+        },1750);
         return;
+      }
       case 'all':{
         const disconnect=combined()?tcpOnline():ready();
         N.servers.forEach(s=>s.status=disconnect?'Disconnected':'Connected');

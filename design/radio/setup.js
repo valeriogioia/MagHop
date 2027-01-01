@@ -73,7 +73,7 @@
     'invalid-frequency':['Invalid frequency','Enter a number in MHz. The radio keeps its confirmed settings while you edit.'],
     'unsupported-frequency':['Unsupported frequency','The radio cannot use this value. Try 867.200 MHz.'],
     'listen-only':['Listen only','The same note covers a restricted frequency and a channel that crosses a band edge. Use Band edge to compare. Apply keeps reception on.'],
-    'band-edge':['Channel crosses the band edge','The center frequency alone is insufficient. Change Bandwidth to 125 kHz to see the sample restriction clear.'],
+    'band-edge':['Channel crosses the band edge','At 434.790 MHz the 250 kHz channel extends past the band edge. Try 867.200 MHz and 125 kHz for a send-capable example.'],
     'power-warning':['Power warning','Change the frequency or power to compare the two simulated checks. Apply needs no extra confirmation.'],
     ...Object.fromEntries(Object.entries(problems).map(([id,p])=>[id,[p.title,p.help]]))
   };
@@ -83,6 +83,8 @@
     'first-radio':['LoRa radio','Continue to the radio methods. No server is saved or contacted.'],
     'first-method':['First radio','Choose Bluetooth LE or Wi-Fi. Back preserves the connection choice and drafts.'],
     'first-connected':['First connection ready','The radio is the only saved route. Open chats finishes first setup. Use the status in Chats to manage connections.'],
+    'first-both':['Server and radio saved','The first server attempt failed. The radio connected. Open TCP servers to check the saved server or Open chats to finish.'],
+    'first-wifi-failed':['First Wi-Fi attempt failed','Edit address keeps the address, port and radio settings. Keep or correct the values, then continue through review and connect again.'],
     'first-failed':['First radio unavailable','Try again, choose a server instead, or finish setup offline. In Chats, select Disconnected to return to the saved radio.'],
     'first-listen':['First radio · Listen only','You can finish setup while listening. Edit the frequency or add a server to send.'],
     'no-servers':['Radio without servers','Open TCP servers to add the first one. Select the radio to edit or remove it.'],
@@ -102,7 +104,12 @@
   const listenAdvice='You can receive messages, but you can’t send on this frequency.';
   const params=new URLSearchParams(location.search);
   let first,choice,servers,serverDraft,returnToResult,externalSetup,externalName,openedChats,supportsRadio;
-  const firstResult=()=>!connected&&failure?'first-failed':!connected&&listenOnly()?'first-listen':'first-connected';
+  function firstResult(){
+    if(servers.length&&saved)return 'first-both';
+    if(failure)return failure==='endpoint'?'first-wifi-failed':'first-failed';
+    return listenOnly()?'first-listen':'first-connected';
+  }
+  const iPadSheet=()=>device()==='ipad'&&['first-both','no-servers','empty-servers','no-routes'].includes(view);
   const emptyRoutes=()=>!servers.length&&!saved;
   const confirming=()=>['remove','remove-last','remove-server','remove-only-radio'].includes(view);
   const choices=()=>['first-choice','first-radio'].includes(view);
@@ -113,13 +120,15 @@
   // The numbers below are gallery fixtures. In the app, use the driver's results.
   const defaults={frequency:'867.200',bandwidth:125,sf:9,coding:5,tx:14};
   const frequencyErrors={syntax:'Enter a frequency in MHz, for example 867.200.',range:'This radio doesn’t support that frequency. Choose another.'};
-  const tuningSamples={'listen-only':'868.650','band-edge':'869.900','power-warning':'867.200','invalid-frequency':'867..2','unsupported-frequency':'86.720'};
+  const tuningSamples={'listen-only':'868.650','band-edge':'434.790','power-warning':'867.200','invalid-frequency':'867..2','unsupported-frequency':'86.720'};
   const mhz=raw=>Number(raw.trim().replace(',','.'));
   function checkFrequency(raw){
     if(!/^\d+(?:[.,]\d{1,6})?$/.test(raw.trim()))return frequencyErrors.syntax;
     return mhz(raw)<137||mhz(raw)>3000?frequencyErrors.range:'';
   }
-  const receiveOnly=({frequency,bandwidth})=>mhz(frequency)===868.65||(mhz(frequency)===869.9&&bandwidth>=250);
+  // Both sample centers stay receive-only at the available widths. Real decisions come from the engine.
+  const bandEdge=({frequency})=>mhz(frequency)===mhz(tuningSamples['band-edge']);
+  const receiveOnly=config=>mhz(config.frequency)===mhz(tuningSamples['listen-only'])||bandEdge(config);
   const listenOnly=()=>!!saved&&receiveOnly(settings);
   const routeState=()=>listenOnly()?state('Listen only',false):state('Connected');
   let settings,draft,method,reducedFrom,tuning;
@@ -152,16 +161,17 @@
     externalSetup=scene==='first-method'&&params.get('origin')==='setup';
     externalName=scene==='first-choice'&&params.get('origin')==='duo-name'&&history.length>1;
     returnToResult=openedChats=false;
-    const solo=['remove-last','only-server'].includes(scene);
+    const solo=['remove-last','only-server','first-both'].includes(scene);
     servers=solo?[primaryServer]:Object.hasOwn(firstScenes,scene)?[]:initialServers.slice();
     serverDraft={name:'',host:'',port:'4242'};
-    if(['first-connected','first-failed','first-listen','no-servers','empty-servers','remove-last','remove-only-radio'].includes(scene)){
+    if(['first-connected','first-both','first-failed','first-wifi-failed','first-listen','no-servers','empty-servers','remove-last','remove-only-radio'].includes(scene)){
       saved=method='bt';
+      if(scene==='first-wifi-failed'){saved=method='wifi';failure='endpoint'}
       if(scene==='first-failed')failure=Object.hasOwn(problems,params.get('problem'))?params.get('problem'):'initial';
       if(scene==='first-listen')settings.frequency='868.650';
       draft={...settings};
     }
-    connected=!!servers.length;err='';
+    connected=!!servers.length&&scene!=='first-both';err='';
     host=['error','setup','review','wifi-denied'].includes(scene)||saved==='wifi'?demo.host:'';
     port=demo.port;endpoint={...demo};
     if(scene==='error')err='Can’t reach the radio. Check its address and port.';
@@ -200,13 +210,13 @@
     if(!failure)return row(saved,name,kind(),routeState(),'detail')+(listenOnly()?'':limitNote());
     const {text,action,label}=problem();
     const note=mac()?text.replace('In Settings','In System Settings'):text;
-    const button=(!first||connected)&&action?btn(action,label,'link','aria-describedby="reason"'+(retrying?' disabled':'')):'';
+    const button=(!first||servers.length)&&action?btn(action,label,'link','aria-describedby="reason"'+(retrying?' disabled':'')):'';
     const progress=failure==='pairing'?'Pairing…':failure==='unconfirmed'?'Checking…':'Connecting…';
     return row(saved,name,kind(),state(retrying?progress:'Disconnected',false),!first&&(openedChats||!servers.length)?'detail':'')+
       '<div class="radio-issue">'+icon('info',18)+'<div><p id="reason" role="status">'+note+'</p>'+button+'</div></div>';
   }
 
-  const radioHint='Large files may not send. Offline delivery needs a relay your radio can reach.';
+  const radioHint='Large files may not send. Offline delivery needs a server.';
   const globe='<svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>';
   function connectionChoice(){
     const options=[
@@ -267,18 +277,30 @@
       row('bt','Add radio','Bluetooth LE or Wi-Fi','','choose')+row('server','Add server','Host or IP address and port','','addServer'))+
       '<p class="note">Add a radio or a server to send and receive messages.</p>';
   }
+  const canAnnounce=()=>connected||(radioReady()&&!limited&&!listenOnly());
+  function sheetActions(){
+    const detail=canAnnounce()?'Broadcast your address and public name.':'Connect to announce.';
+    const command=btn('announce',icon('radio',21)+'<span>Announce now<small>'+detail+'</small></span>','line',canAnnounce()?'':'disabled');
+    return '<details class="sheet-actions"><summary aria-label="More connection actions"><svg aria-hidden="true" width="23" height="6" fill="currentColor"><circle cx="3" cy="3" r="2.4"/><circle cx="11.5" cy="3" r="2.4"/><circle cx="20" cy="3" r="2.4"/></svg></summary>'+command+'</details>';
+  }
   function overview(){
     const tcp=servers.length?row('server','TCP servers',servers.length+' saved',state(connected?'1 connected':'Disconnected',connected),'servers'):
       row('server','TCP servers','None saved','','empty-servers');
     const radio=supportsRadio?radioRow():'';
-    const details=btn('announce','Announce now','outline',connected||(radioReady()&&!limited&&!listenOnly())?'':'disabled');
+    const details=btn('announce','Announce now','outline',canAnnounce()?'':'disabled');
     const statusText=overviewStatus();
-    const summary=wide()?`<div class="summary"><i>${icon('network',24)}</i><div><h2>${statusText}</h2><small>${mac()&&servers.length?(connected?'1':'0')+' of '+servers.length+(servers.length===1?' TCP server connected':' TCP servers connected'):servers.length?'Last announce · '+announce:'Radio only'}</small></div>${details}</div>`:
+    const summary=wide()&&!iPadSheet()?`<div class="summary"><i>${icon('network',24)}</i><div><h2>${statusText}</h2><small>${mac()&&servers.length?(connected?'1':'0')+' of '+servers.length+(servers.length===1?' TCP server connected':' TCP servers connected'):servers.length?'Last announce · '+announce:'Radio only'}</small></div>${details}</div>`:
       '<div class="summary">'+state(statusText,statusText==='Connected')+'</div>';
     const routes=mac()&&servers.length?caption('TCP servers')+serverRows()+(radio?caption('Radio')+group(radio):''):group(tcp+radio);
     const relay=row('chat','Offline delivery','', '<small>Automatic</small>');
     const peers=`<label class="mh-field">${icon('search',16)}<input type="search" aria-label="Search active peers" placeholder="Name or address"></label>
       ${caption('Active peers · '+(connected?3:radioReady()?1:0),'Last 30 min')}<div class="group peers"></div>`;
+    if(iPadSheet()){
+      // The newest peer in this fixture was heard in an announce. Sending one never changes that time.
+      const last=linked()?ActivePeers.samples[0].heard+' min ago':'None yet';
+      return summary+routes+caption('Messaging')+group(relay)+peers+
+        caption('Last announce')+group(row('clock','Last announce received',last));
+    }
     return summary+routes+(mac()?'':group(relay))+peers+(wide()?group((mac()?relay:'')+row('clock','Activity log','2 warnings in the last hour')):'');
   }
 
@@ -393,7 +415,8 @@
   function body(){
     switch(view){
       case 'first-choice':case 'first-radio':return connectionChoice();
-      case 'first-connected':case 'first-failed':case 'first-listen':return firstOutcome();
+      case 'first-connected':case 'first-failed':case 'first-wifi-failed':case 'first-listen':return firstOutcome();
+      case 'first-both':return overview();
       case 'empty-servers':return emptyServers();
       case 'no-routes':return noRoutes();
       case 'chats':return chats();
@@ -401,7 +424,7 @@
       case 'first-method':
       case 'choose':return '<p class="lead">How does this device connect to your RNode?</p>'+
         group(row('bt','Bluetooth LE','Find a nearby radio.','','search')+row('wifi','Wi-Fi','Enter the radio’s address and port.','','wifi'))+
-        '<p class="note">Both options use LoRa to send and receive messages.</p>';
+        '<p class="note">'+(view==='first-method'&&device()==='iphone'?radioHint:'Both options use LoRa to send and receive messages.')+'</p>';
       case 'search':return group('<div class="line" role="status"><i class="spinner" aria-hidden="true"></i>Searching for radios…</div>')+
         '<p class="note">Keep your radio on and nearby.</p>';
       case 'bt-first-off':return group('<div class="line" role="status">'+icon('bt')+'<span>Bluetooth is off. Turn it on to find nearby radios.</span></div>');
@@ -423,7 +446,7 @@
   function detailExample(){
     const invalid=checkFrequency(draft.frequency);
     if(invalid)return invalid===frequencyErrors.syntax?'invalid-frequency':'unsupported-frequency';
-    if(receiveOnly(draft))return mhz(draft.frequency)===869.9?'band-edge':'listen-only';
+    if(receiveOnly(draft))return bandEdge(draft)?'band-edge':'listen-only';
     if(draft.tx>=20&&mhz(draft.frequency)===867.2)return 'power-warning';
     return reducedFrom?'power':null;
   }
@@ -457,28 +480,33 @@
     updateGallery();
     const head={
       'first-choice':supportsRadio?'Choose a connection':'Choose a server','first-radio':'Choose a connection','first-method':'Add radio',
-      'first-connected':'Connection','first-failed':'Connection','first-listen':'Connection',
+      'first-connected':'Connection','first-both':'Connection','first-failed':'Connection','first-wifi-failed':'Connection','first-listen':'Connection',
       'empty-servers':'TCP servers','remove-only-radio':'Radio settings','only-server':'Server details',
       'remove-last':'Server details','remove-server':'Server details','no-servers':'Connection','no-routes':'Connection',
       addServer:first?'Connect to a server':'Add server',chats:'Chats',choose:'Add radio',wifi:'Connect over Wi-Fi',error:'Connect over Wi-Fi',busy:'Review your radio','wifi-denied':'Review your radio',
       scan:'Bluetooth LE',search:'Bluetooth LE','bt-first-off':'Bluetooth LE',setup:'Radio settings',review:'Review your radio',detail:'Radio settings',
       remove:'Radio settings',servers:'TCP servers',tcp:'Server details'}[view];
-    const firstResultPage=first&&['first-connected','first-failed','first-listen'].includes(view);
-    const navBack=choices()?!wide():view!=='chats'&&!firstResultPage;
+    const firstResultPage=first&&view===firstResult();
+    const sheet=iPadSheet();
+    const finish=view==='first-both'||(sheet&&view!=='empty-servers');
+    const navBack=choices()?!wide():view!=='chats'&&!firstResultPage&&!finish;
     const nav=navBack&&(head||openedChats)?
-      btn('back',icon('back',choices()?22:18)+(choices()?'':'Back'),'link','aria-label="Back"'):(mac()&&!first?traffic():'');
-    const onboarding=first&&wide();
+      btn('back',icon('back',choices()?22:18)+(choices()?'':'Back'),'link','aria-label="Back"'):(mac()&&(!first||finish)?traffic():'');
+    const onboarding=first&&!finish&&wide();
     const symbol=view==='first-method'?'radio':firstResultPage?(failure?'info':'network'):null;
     const heading=header(head||'Connection');
     const close='<a class="link" aria-label="Open full Connection reference" href="'+{mac:'../MagHop-macOS.html?screen=connection-radio',ipad:'../MagHop-iPadOS.html?screen=connection-radio',iphone:'../MagHop-iOS.html?screen=mvp-rnBoth#library',duo:'../MagHop-iPhone-Duo.html?screen=connection-radio'}[device()]+'">'+icon('close',18)+'</a>';
     const newStyle=first||Object.hasOwn(firstScenes,view)||view==='chats'||view==='addServer';
     const titleIcon=choices()?'<div class="intro-icon">'+globe+'</div>':onboarding&&symbol?'<div class="intro-icon">'+icon(symbol,30)+'</div>':'';
-    const barHeading=wide()&&!onboarding;
+    const barHeading=wide()&&!onboarding&&!sheet;
     const closeLink=!head&&!mac()&&device()!=='duo'&&!openedChats?close:'';
     el.innerHTML=status()+(onboarding&&mac()?'<div class="intro-traffic">'+traffic()+'</div>':'')+
-      '<section class="setup '+(head?'subpage ':'')+(first?'initial ':'')+(newStyle?'route-view ':'')+(choices()?'route-choice':'')+'">'+
+      '<section class="setup '+(head?'subpage ':'')+(first&&!finish?'initial ':'')+(sheet?'connection-sheet ':'')+(newStyle?'route-view ':'')+(choices()?'route-choice':'')+'">'+
       '<header>'+nav+(barHeading?heading:'')+closeLink+'</header>'+
-      '<div class="screen-body">'+titleIcon+(barHeading?'':heading)+body()+'</div><div class="announce" role="status"></div></section>';
+      (sheet&&finish?sheetActions():'')+
+      '<div class="screen-body">'+titleIcon+(barHeading?'':heading)+body()+'</div>'+
+      (finish?'<footer>'+btn('openChats','Open chats','primary')+'</footer>':'')+
+      '<div class="announce" role="status"></div></section>';
     if($('#frequency'))refreshFields();
     if(confirming()){
       $('.setup').inert=true;
@@ -532,6 +560,7 @@
     if(view==='busy')return go('review','connect');
     if(view==='review'||view==='wifi-denied')return go('setup','review');
     if(view==='setup')return method==='wifi'?go('wifi','host'):go('scan','pair');
+    if(view==='wifi'&&first&&failure==='endpoint')return go(firstResult(),'wifi');
     if(['wifi','error','scan','search','bt-first-off'].includes(view))
       return go(first?'first-method':'choose',method==='wifi'?'wifi':'search');
     if((view==='tcp'||view==='only-server')&&!mac())return go('servers','tcp');
@@ -546,7 +575,7 @@
   function failSetup(reason){
     saved=method;failure=reason;
     if(method==='wifi')endpoint={host,port};
-    go('first-failed');
+    go(firstResult());
   }
   function confirmSettings(){
     // The tuning sample confirms as entered. The power sample simulates a hardware adjustment.
@@ -580,11 +609,19 @@
     timer=setTimeout(()=>{if(failure==='initial')confirmSettings();ready(saved)},650);
   }
   el.addEventListener('keydown',e=>{
-    if(e.key==='Escape')back();
+    if(e.key==='Escape'){
+      const menu=$('.sheet-actions[open]');
+      if(menu){menu.open=false;menu.querySelector('summary').focus();return}
+      back();
+    }
     if(confirming()&&e.key==='Tab'){
       e.preventDefault();
       $(e.target.dataset.act==='cancel'?'[data-act="forget"]':'[data-act="cancel"]').focus();
     }
+  });
+  document.addEventListener('click',e=>{
+    const menu=$('.sheet-actions[open]');
+    if(menu&&!menu.contains(e.target))menu.open=false;
   });
   el.addEventListener('click',e=>{
     const action=e.target.closest('button')?.dataset.act;
@@ -630,7 +667,17 @@
         if(first)return go(firstResult());
         paint();
         $(listenOnly()?'#frequency':'#tx').focus();return;
-      case 'announce':announce='09:42';paint(action);$('.announce').textContent=listenOnly()?'Announce sent via TCP':'Announce sent';return;
+      case 'announce':
+        if(iPadSheet()){
+          const menu=$('.sheet-actions');
+          menu.open=false;menu.querySelector('summary').focus();
+          const receipt=$('.announce');
+          receipt.textContent='Announce requested.';
+          clearTimeout(timer);
+          timer=setTimeout(()=>{receipt.textContent=''},3000);
+          return;
+        }
+        announce='09:42';paint(action);$('.announce').textContent=listenOnly()?'Announce sent via TCP':'Announce sent';return;
       case 'tcpToggle':connected=!connected;return go(home(),mac()?'tcp':'servers');
       case 'wifi':method='wifi';if(view==='detail'){host=endpoint.host;port=endpoint.port}return go('wifi');
       case 'search':
@@ -710,7 +757,7 @@
     go('setup');
   });
   function sample(){
-    if(view==='review'&&first)return failSetup('initial');
+    if(view==='review'&&first)return failSetup(method==='wifi'?'endpoint':'initial');
     if(view==='first-failed'||(['detail','no-servers'].includes(view)&&['bt-off','bt-denied'].includes(failure)))return retry();
     if(view==='remove-last'){
       if(failure){failure=null;settings.frequency=defaults.frequency}
@@ -722,8 +769,8 @@
     if(view==='search')return go('scan');
     if(view==='wifi-denied')return connect();
     if(view==='detail'){
-      const edge=mhz(draft.frequency)===869.9;
-      draft.frequency=edge?'868.650':'869.900';
+      const edge=bandEdge(draft);
+      draft.frequency=tuningSamples[edge?'listen-only':'band-edge'];
       draft.bandwidth=edge?125:250;
       return paint('title');
     }

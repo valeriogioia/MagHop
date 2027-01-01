@@ -66,7 +66,7 @@
     custom: ['Custom server','If a friend or a community runs a server, ask them for its address and port.',
       info('server','Enter the address and leave the port at 4242 unless they give you a different one.')],
     radio: ['LoRa radio','You’ll need an RNode radio. Pair it over Bluetooth or Wi-Fi and match the radio settings of the people nearby.',
-      info('radio','Large files may not send. Offline delivery needs a relay your radio can reach.')],
+      info('radio','Large files may not send. Offline delivery needs a server.')],
     friend: ['Add a friend','With a friend? Scan their code. If they’re somewhere else, ask them to send you their address.',
       list([
         ['scan','scan','Scan QR code','Try it with Maya’s sample code.'],
